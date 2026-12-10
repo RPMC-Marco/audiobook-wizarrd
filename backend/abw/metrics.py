@@ -9,8 +9,11 @@ def collect() -> dict:
     c = db.conn()
     today = date.today().isoformat()
     one = lambda sql, *a: c.execute(sql, a).fetchone()[0] or 0
-    missing = one("SELECT COUNT(*) FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.owned=0 AND b.ignored IS NULL AND e.monitored=1"
-                  " AND (b.release_date IS NULL OR b.release_date<=?)", today)
+    # NULL gilt als überwacht, wenn die Fassung ein Buch im Bestand hat, wie in api.load. 0 bleibt aus.
+    missing = one("SELECT COUNT(*) FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.owned=0 AND b.ignored IS NULL"
+                  " AND (b.release_date IS NULL OR b.release_date<=?)"
+                  " AND (e.monitored=1 OR (e.monitored IS NULL AND EXISTS"
+                  " (SELECT 1 FROM book o WHERE o.edition_id=e.id AND o.owned=1)))", today)
     upcoming = c.execute("SELECT b.title, b.release_date, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
                          " WHERE b.owned=0 AND b.ignored IS NULL AND b.release_date>? ORDER BY b.release_date LIMIT 1", (today,)).fetchone()
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
