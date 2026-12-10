@@ -2,7 +2,7 @@
 
 Upstream **0.13.0**. Extension **0.1.0**, mode **preview**.
 
-Proposed tag: `ext-v0.1.0`. It is not created. No image is published. No production container is changed by this preparation.
+Tag `ext-v0.1.0` is published. The image tag is not `latest`, and speech-to-text is not included. A production host change is a separate decision from this document.
 
 ## Included
 
