@@ -12,13 +12,22 @@ from . import config, db, langs
 REGION = {x.code: x.chapters for x in langs.LANGS}
 
 
+def chapter_region(lang: str) -> str:
+    """Audnexus-Region der konfigurierten Marktplatz-Region, sonst der Sprach-Standard."""
+    provider = getattr(config, "ABS_PROVIDER", {}).get(lang)
+    for code, pair in config.REGIONS.items():
+        if pair[1] == provider:
+            return code
+    return REGION.get(lang, "us")
+
+
 def candidates_sql() -> str:
     return ("SELECT id FROM book WHERE owned=1 AND num_files=1 AND COALESCE(num_chapters, 0) <= 1 AND asin IS NOT NULL AND length(asin)=10"
             " AND abs_item_id IS NOT NULL AND id NOT IN (SELECT book_id FROM chapter_job)")
 
 
 def fetch(asin: str, lang: str) -> dict | None:
-    r = httpx.get(f"https://api.audnex.us/books/{asin}/chapters", params={"region": REGION[lang]}, timeout=30)
+    r = httpx.get(f"https://api.audnex.us/books/{asin}/chapters", params={"region": chapter_region(lang)}, timeout=30)
     if r.status_code in (400, 404):
         return None
     r.raise_for_status()
