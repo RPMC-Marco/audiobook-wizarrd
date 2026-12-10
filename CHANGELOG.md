@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-Extension 0.1.0 candidate on AudioBook Wizarrd 0.13.0. Not tagged and not published.
+Extension 0.1.0 candidate on AudioBook Wizarrd 0.13.0. Proposed tag `ext-v0.1.0`. Not created and not published.
+
+Week totals use the same day boundary as upstream: the session day seven days ago through today. Another client that applies a rolling cutoff can drop that oldest day.
 
 Read-only extension on AudioBook Wizarrd 0.13.0.
 

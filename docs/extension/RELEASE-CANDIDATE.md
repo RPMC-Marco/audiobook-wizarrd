@@ -1,31 +1,27 @@
 # Extension 0.1.0 release candidate
 
-Upstream version remains **0.13.0**. Extension version is **0.1.0**, operating mode **preview**.
+Upstream **0.13.0**. Extension **0.1.0**, mode **preview**.
 
-This candidate is for review. It is not tagged, not pushed to a registry, and not a production deployment.
+Proposed tag: `ext-v0.1.0`. It is not created. No image is published. No production container is changed by this preparation.
 
-## What this release is
+## Included
 
-- The nine original read-only MCP tools.
-- Library, progress, session, rating, queue, and ownership tools.
-- Probabilistic listening reports: taste, gaps, binge, stalled, what to start, catalogue coverage.
-- Metadata and chapter previews. `apply` is always false. There is no apply tool.
+- Module 1: library, progress, sessions, stats, ratings, queue, and ownership.
+- Module 2: taste, gaps, binge, stalled, what to start, catalogue coverage.
+- Module 4: read-only metadata and chapter previews. See `KNOWN-LIMITATIONS.md`.
+- Core fixes: null monitoring follows the library page, MCP listening hours follow the linked account, chapter fetch uses the configured shop region, and API keys resolve that linked account.
+- Existing upstream AudioBook Wizarrd behaviour, including the original nine read-only MCP tools.
 
-## What is intentionally later
+## Image plan
 
-Persistent preferences, story-completion tracking, metadata application, rollback of metadata changes, unattended automation, and assisted matching are later milestones. They are not part of 0.1.0.
+Pushing `ext-v0.1.0` runs `.github/workflows/release-image.yml`. The image name is the repository in lowercase, the tag is `ext-v0.1.0`, and speech-to-text is left off. There is no `latest` tag and no deploy step. Record the digest from that run before any host is pointed at it.
 
-## Known limitations
+The upstream `v*` release workflow is not used for this tag.
 
-- Collections, playlists, and Audiobookshelf author records are not exposed.
-- Progress lists return at most 100 books. Series and queue tools have their own caps, documented in `MCP-TOOLS.json`.
-- Taste ranks finished books. It does not use another product's score weights. Genres and tags are included only when `include_catalogue` is true.
-- Listening hours are summed session seconds after the existing plausibility cap. They will not match a client that sums raw player time.
-- Catalogue status describes the shop listing. It does not say the story is finished.
-- A chapter or metadata preview stays a review when duration, narrator, title, or edition disagree. A different shop listing is not proposed as a replacement unless the recording is treated as equivalent, and nothing is written.
-- `ABW_EXT=0` restores the original tool list. It does not disable the core fixes for missing-book counts, personal listening hours, or chapter region.
-- The separate upstream fix branches do not yet include the API-key link lookup. That lookup is on the integration branch.
+## Not in this release
 
-## Rollback
+Persistent preferences, story-completion tracking, metadata application, rollback of metadata edits, unattended automation, and assisted matching.
 
-Do not point a production compose file at this candidate. The running production image stays the pinned 0.13.0 digest. Removing a test container does not change that image. A later rollout, if approved, is a compose pin change and is reversed by pinning the previous digest again.
+## Rollback shape
+
+Keep the previous image digest pinned. A host change is one image line and a recreate of that container. Do not delete the data directory. `ABW_EXT=0` is an emergency switch for the extension tools, not a return to the previous image. The previous image is the rollback.
