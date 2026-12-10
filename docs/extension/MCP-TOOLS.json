@@ -1,0 +1,711 @@
+{
+  "source": "tools/list on the isolated extended instance after the API-key link fix",
+  "protocol": "MCP 2025-06-18, JSON-RPC over POST",
+  "authentication": "Bearer API key of one local user. The key has that user rights. Write tools stay hidden unless mcp_write or mcp_pick is enabled. Extension tools do not use those switches.",
+  "permissions": "Personal tools follow the caller. An unlinked user gets empty progress, sessions, stats, ratings and queue. Admin-only original tools: unsure_books, book_hits, pick_history.",
+  "total": 31,
+  "original_count": 9,
+  "added_count": 22,
+  "original_tools": [
+    "find_series",
+    "series_missing",
+    "upcoming",
+    "notifications",
+    "library_stats",
+    "search_audible",
+    "unsure_books",
+    "book_hits",
+    "pick_history"
+  ],
+  "added_tools": [
+    "server_info",
+    "search_library",
+    "get_item",
+    "series_detail",
+    "list_series",
+    "my_progress",
+    "my_sessions",
+    "my_stats",
+    "reading_queue",
+    "my_ratings",
+    "check_owned",
+    "taste",
+    "series_gaps",
+    "binge_ready",
+    "stalled_report",
+    "start_next",
+    "catalogue_status",
+    "maintain_queue",
+    "maintain_report",
+    "series_audit",
+    "maintain_preview",
+    "chapter_preview"
+  ],
+  "pagination": {
+    "list_series": "limit default 30, max 100, offset",
+    "search_library": "max 30",
+    "my_sessions": "limit default 20, max 50, offset",
+    "my_progress": "at most 100 books, no offset",
+    "series_gaps": "at most 50",
+    "binge_ready": "at most 30",
+    "maintain_queue": "at most 100 listed; count is the full number",
+    "maintain_report": "counts every match; lists at most 50"
+  },
+  "output_schemas": "The server publishes input schemas only. Outputs are JSON objects or arrays described by each tool. Preview tools always include apply false.",
+  "limitations": [
+    "No separate output JSON Schema.",
+    "Genres and tags stay empty unless taste is called with include_catalogue.",
+    "Collections, playlists and Audiobookshelf author ids are not tools.",
+    "Chapter and catalogue preview can call public shop endpoints. They do not write.",
+    "ABW_EXT=0 removes the added tools. Bugfixes in the core package stay."
+  ],
+  "tools": [
+    {
+      "name": "find_series",
+      "description": "Search the library’s series by name or author. Returns each series’ language versions with volumes in the library, missing and announced volumes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Part of the series or author name"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "series_missing",
+      "description": "Missing and announced volumes of a series (id from find_series), with release date and status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "upcoming",
+      "description": "Audiobooks announced for the coming days; by default only the user’s marked series and authors.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "default": 60
+          },
+          "only_followed": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "notifications",
+      "description": "The user’s latest notifications (new in the library, announced, released, recommendations).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 20
+          },
+          "unread_only": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "library_stats",
+      "description": "Key figures: books in the library, missing volumes, running downloads, open reviews, listening hours this week, next release.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "search_audible",
+      "description": "Search the Audible catalogue (title, author, series). Returns ASIN, language and whether it is already in the library.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "en",
+              "de",
+              "fr",
+              "nl"
+            ],
+            "default": "en"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "unsure_books",
+      "description": "Volumes under “Select a result”: missing volumes for which the search found only uncertain results. With the number of open results and who requested the book.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "book_hits",
+      "description": "Saved results for a volume (book_id from unsure_books), rated under today’s rules: title, source, size in MB, age, score (0 to 100), verdict safe/uncertain/rejected and the individual reasons. Plus the wanted volume with its Audible runtime and narrator. Does not search again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "book_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "pick_history",
+      "description": "Earlier decisions to learn from: chosen results with score and reasons at start, rating under today’s rules and the arrival check result (passed, failed with reason, rejected by hand). Downloads that failed for technical reasons (dead NZB, no source) say nothing about the result and are left out unless include_failed is set. Quality upgrades are left out. scope: unsure = chosen by hand below 70 points (default), manual = everything chosen by hand, all = automation too. declined=true returns rejected results instead (without check result).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "unsure",
+              "manual",
+              "all"
+            ],
+            "default": "unsure"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "any",
+              "passed",
+              "rejected"
+            ],
+            "default": "any"
+          },
+          "include_failed": {
+            "type": "boolean",
+            "default": false
+          },
+          "declined": {
+            "type": "boolean",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "server_info",
+      "description": "Extension version, your role, whether an account is linked, and the configured libraries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "search_library",
+      "description": "Search visible books by title, author, series, or narrator. At most 30.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string"
+          },
+          "narrator": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "get_item",
+      "description": "One visible book, including this user's progress.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "book_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "series_detail",
+      "description": "One series: editions, book states, and this user's progress.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "list_series",
+      "description": "Paged series list. Optional name or author query.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_progress",
+      "description": "This user's progress only. status: finished, in_progress, or all.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_sessions",
+      "description": "Listening sessions for the linked account. Empty when the account is not linked.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_stats",
+      "description": "Listening hours for the linked account over 7, 30, and 365 days, and all time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "reading_queue",
+      "description": "This user's reading queue and the next book in each entry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_ratings",
+      "description": "This user's star ratings and finished books that are still unrated.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "check_owned",
+      "description": "Whether titles are in the library. Matches a book title or a series name. Up to 20.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "taste",
+      "description": "Finished-book taste: authors, narrators, and series. Pass include_catalogue for shop tags. Probabilistic.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "series_gaps",
+      "description": "Started series with a released volume missing. Nothing left unheard on the shelf ranks first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "binge_ready",
+      "description": "Started series with several owned books still unfinished.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "stalled_report",
+      "description": "Barely started, paused (including books at 90 to 99 percent), and series waiting on a release.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "start_next",
+      "description": "Unstarted owned series by an author who already appears in taste.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "catalogue_status",
+      "description": "Catalogue coverage for one series: unmatched, caught_up, gap, or upcoming.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number"
+          },
+          "abandoned_percent": {
+            "type": "number"
+          },
+          "binge_unheard": {
+            "type": "number"
+          },
+          "top_n": {
+            "type": "integer"
+          },
+          "series_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "maintain_queue",
+      "description": "Owned books with a missing identifier, a runtime disagreement, missing chapters, or a recent add. Preview only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "recent_days": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "maintain_report",
+      "description": "Batch preview of the maintenance queue. Does not search the catalogue and does not write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "recent_days": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "series_audit",
+      "description": "Series numbering, missing identifiers, narrator disagreement, and omnibus rows. Preview only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "maintain_preview",
+      "description": "Rank catalogue candidates for one book. Canada is preferred. A different Canadian recording is not proposed. Preview only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "book_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "chapter_preview",
+      "description": "Validate chapters for region ca against the file duration. Keeps timestamps when they already align. Preview only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": "integer"
+          },
+          "asin": {
+            "type": "string"
+          },
+          "file_s": {
+            "type": "number"
+          },
+          "file_chapters": {
+            "type": "array"
+          },
+          "audible_chapters": {
+            "type": "array"
+          },
+          "runtime_ms": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "book_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    }
+  ]
+}

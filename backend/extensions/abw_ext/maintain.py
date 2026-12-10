@@ -19,7 +19,7 @@ def _guard_visible(user: dict, book_id: int) -> dict:
     return store.book_by_id(user["id"], book_id)
 
 
-def maintain_queue(args: dict, user: dict) -> dict:
+def _queue_rows(args: dict, user: dict) -> list[dict]:
     from datetime import date, timedelta
     from abw import db
     days = int(args.get("recent_days") or 14)
@@ -45,16 +45,21 @@ def maintain_queue(args: dict, user: dict) -> dict:
         if reasons:
             rows.append({"book_id": b["id"], "title": b["title"], "series": b["series"], "asin": asin or None,
                          "added_at": b.get("added_at"), "reasons": reasons})
+    return rows
+
+
+def maintain_queue(args: dict, user: dict) -> dict:
+    rows = _queue_rows(args, user)
     return {"mode": ACTIVE_MODE, "apply": False, "count": len(rows), "books": rows[:100]}
 
 
 def maintain_report(args: dict, user: dict) -> dict:
-    queued = maintain_queue(args, user)
+    rows = _queue_rows(args, user)
     groups: dict[str, int] = {}
-    for b in queued["books"]:
+    for b in rows:
         for reason in b["reasons"]:
             groups[reason] = groups.get(reason, 0) + 1
-    return {"mode": ACTIVE_MODE, "apply": False, "counts": groups, "books": queued["books"][:50]}
+    return {"mode": ACTIVE_MODE, "apply": False, "counts": groups, "truncated": len(rows) > 50, "books": rows[:50]}
 
 
 def series_audit(args: dict, user: dict) -> dict:

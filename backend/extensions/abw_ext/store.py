@@ -13,8 +13,13 @@ def _api():
 
 
 def abs_user_id(user: dict) -> str | None:
-    value = user.get("abs_user_id")
-    return value or None
+    from abw import auth
+    return auth.linked_account(user)[0]
+
+
+def abs_name(user: dict) -> str | None:
+    from abw import auth
+    return auth.linked_account(user)[1]
 
 
 def series_graph(user_id: int) -> dict:
@@ -123,7 +128,7 @@ def sessions(user: dict, limit: int, offset: int) -> dict:
     c = _db().conn()
     total = c.execute("SELECT COUNT(*) FROM listen_session WHERE abs_user_id=? AND seconds>0", (linked,)).fetchone()[0]
     rows = c.execute(
-        "SELECT id, title, author, day, started, seconds FROM listen_session WHERE abs_user_id=? AND seconds>0"
+        "SELECT id, username, title, author, day, started, seconds FROM listen_session WHERE abs_user_id=? AND seconds>0"
         " ORDER BY started DESC LIMIT ? OFFSET ?",
         (linked, limit, offset)).fetchall()
     return {"linked": True, "total": total, "offset": offset, "sessions": [dict(r) for r in rows]}

@@ -62,6 +62,9 @@ def test_stats_are_not_the_sum_of_every_account(lib):
     other = access.my_stats({}, lib["bea_user"])
     assert other["hours_7"] == 5.0
     assert access.my_sessions({}, {"id": lib["ada"], "abs_user_id": None})["linked"] is False
+    looked_up = access.my_stats({}, {"id": lib["ada"]})
+    assert looked_up["linked"] is True and looked_up["hours_7"] == 2.0
+    assert access.server_info({}, {"id": lib["ada"]})["linked_name"] == "Ada"
 
 
 def test_series_detail_counts_null_monitor_as_the_library_does(lib):

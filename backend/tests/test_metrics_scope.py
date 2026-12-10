@@ -54,7 +54,7 @@ def test_personal_hours_do_not_replace_the_aggregate():
         via_mcp = mcp.call("library_stats", {}, {"id": 1, "abs_user_id": "metric-user-a"}, lambda uid: {}, lambda uid: [])
         assert via_mcp["listening_hours_week"] == 2.0
         assert via_mcp["listening_hours_scope"] == "user"
-        unlinked = mcp.call("library_stats", {}, {"id": 1}, lambda uid: {}, lambda uid: [])
+        unlinked = mcp.call("library_stats", {}, {"id": 1, "abs_user_id": None}, lambda uid: {}, lambda uid: [])
         assert unlinked["listening_hours_week"] == 0
     finally:
         c.execute("DELETE FROM listen_session WHERE id LIKE 'metric-scope-%'")

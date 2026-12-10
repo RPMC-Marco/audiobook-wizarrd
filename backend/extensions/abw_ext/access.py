@@ -29,7 +29,7 @@ def server_info(args: dict, user: dict) -> dict:
         "user_id": user.get("id"),
         "role": user.get("role"),
         "linked": bool(store.abs_user_id(user)),
-        "linked_name": user.get("abs_name"),
+        "linked_name": store.abs_name(user),
         "libraries": libs,
     }
 

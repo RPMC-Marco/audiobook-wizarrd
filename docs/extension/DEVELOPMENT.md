@@ -39,6 +39,12 @@ The workflow token stays read-only.
 
 `ABW_EXT=0` is the runtime switch if a new upstream release breaks the loader.
 
+## First extension candidate
+
+Upstream stays `0.13.0`. The extension version is `0.1.0`, mode `preview`. A future tag would be `ext-v0.1.0` and is not created until the candidate is approved. Personal acceptance notes stay outside this repository.
+
+`ABW_EXT=0` removes the extension tools and leaves the core bugfixes in place. Those fixes are not behind the extension switch.
+
 ## License
 
 GNU GPL-3.0, the same as AudioBook Wizarrd by Moritz Frey. Keep `LICENSE`. The extension is part of that program when it is distributed with it. The BiffstaGaming server is MIT and is a behavioural reference only. Its source is not included here.

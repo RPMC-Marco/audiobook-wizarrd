@@ -63,6 +63,27 @@ def get(user_id: int):
     return db.conn().execute("SELECT * FROM user WHERE id=?", (user_id,)).fetchone()
 
 
+def linked_account(user: dict | None) -> tuple[str | None, str | None]:
+    """Audiobookshelf id and display name for this caller.
+
+    An explicit empty ``abs_user_id`` stays unlinked. API keys only carry id, name and role, so a missing key is
+    read from the user row. ``abs_active`` 0 is treated as unlinked.
+    """
+    if not user:
+        return None, None
+    if "abs_user_id" in user:
+        if not user.get("abs_user_id"):
+            return None, None
+        return user.get("abs_user_id"), user.get("abs_name")
+    uid = user.get("id")
+    if not uid:
+        return None, None
+    row = db.conn().execute("SELECT abs_user_id, abs_name, abs_active FROM user WHERE id=?", (uid,)).fetchone()
+    if not row or not row["abs_user_id"] or row["abs_active"] == 0:
+        return None, None
+    return row["abs_user_id"], row["abs_name"]
+
+
 def users() -> list[dict]:
     return [{**_public(r), "created": r["created"], "goodreads": bool(r["goodreads_user"]), "has_password": "$" in r["hash"],
              "abs_user_id": r["abs_user_id"], "abs_name": r["abs_name"] if r["abs_user_id"] else None,
@@ -350,7 +371,8 @@ def token_user(token: str | None, kind: str) -> dict | None:
     if not token:
         return None
     c = db.conn()
-    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.user_id, u.id, u.name, u.role FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
+    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.user_id, u.id, u.name, u.role,"
+                    " u.abs_user_id, u.abs_name, u.abs_active FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
                     " WHERE t.token_hash=? AND t.kind=?", (_digest(token), kind)).fetchone()
     if not row:
         return None
@@ -360,6 +382,9 @@ def token_user(token: str | None, kind: str) -> dict | None:
         user = dict(OPEN_USER)
     else:
         user = _public(row)
+        if row["abs_user_id"] and row["abs_active"] != 0:
+            user["abs_user_id"] = row["abs_user_id"]
+            user["abs_name"] = row["abs_name"]
     if kind == "api":
         user["key"] = row["token_name"]  # Name des Schlüssels: zeigt später, welcher Assistent etwas gestartet hat
     c.execute("UPDATE user_token SET last_used=? WHERE id=?", (_stamp(), row["token_id"]))
