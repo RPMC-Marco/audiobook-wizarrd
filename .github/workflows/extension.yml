@@ -41,13 +41,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg WHISPER=0 -t audiobook-wizarrd:ci .
-      - run: docker save audiobook-wizarrd:ci | gzip > /tmp/ci-image.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ci-image
-          path: /tmp/ci-image.tar.gz
-          retention-days: 1
-          compression-level: 0
 
   baseline:
     runs-on: ubuntu-24.04
