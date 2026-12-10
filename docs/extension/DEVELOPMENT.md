@@ -41,7 +41,7 @@ The workflow token stays read-only.
 
 ## First extension candidate
 
-Upstream stays `0.13.0`. The extension version is `0.1.0`, mode `preview`. A future tag would be `ext-v0.1.0` and is not created until the candidate is approved. Personal acceptance notes stay outside this repository.
+Upstream stays `0.13.0`. The extension version is `0.1.0`, mode `preview`. Published image tags are `ext-v0.1.0` and `ext-v0.1.1`. Personal acceptance notes stay outside this repository.
 
 `ABW_EXT=0` removes the extension tools and leaves the core bugfixes in place. Those fixes are not behind the extension switch.
 

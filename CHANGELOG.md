@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-12-10
+
+Production image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.1` at `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`, promoted from `ext-v0.1.1-rc1` without a rebuild. Rollback remains `ext-v0.1.0` at `sha256:1247d92ff4a6ca77636d1fdb8ccceeeb5ba6bef6ade0e1de766283b32c0eb5ad`. Extension 0.1.0 is unchanged. No `latest` tag. Speech-to-text is not included.
+
+- Scheduled search and the quality upgrade run when a search source and its download client are both configured. A download client on its own does not count, and Usenet is not required.
+
 ## [0.1.0] - 2026-12-10
 
 Extension 0.1.0 on AudioBook Wizarrd 0.13.0. Tag `ext-v0.1.0`. Image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.0`. No `latest` tag. Speech-to-text is not included.
