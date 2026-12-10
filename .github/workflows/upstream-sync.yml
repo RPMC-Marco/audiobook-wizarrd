@@ -1,0 +1,32 @@
+# Manual check that a newer upstream revision still passes our tests. Does not push.
+name: Upstream compatibility
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Official tag or branch to merge
+        default: v0.13.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Merge upstream without committing
+        run: |
+          git config user.email "ci@users.noreply.github.com"
+          git config user.name "CI"
+          git fetch https://github.com/moritzfrey95-beep/audiobook-wizarrd.git "${{ inputs.ref }}"
+          git merge --no-commit --no-ff FETCH_HEAD
+      - run: python -m pytest -q
+        working-directory: backend
+      - run: python scripts/privacy_scan.py

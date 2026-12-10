@@ -18,6 +18,7 @@ RUN if [ "$WHISPER" = "1" ]; then pip install --no-cache-dir -r requirements-whi
 ARG EXTRA_PIP=""
 RUN if [ -n "$EXTRA_PIP" ]; then pip install --no-cache-dir $EXTRA_PIP; fi
 COPY backend/abw ./abw
+COPY backend/extensions/abw_ext ./abw_ext
 COPY --from=ui /ui/dist ./static
 ENV ABW_STATIC_DIR=/app/static ABW_DATA_DIR=/data PYTHONUNBUFFERED=1
 COPY docker-entrypoint.sh /usr/local/bin/abw-entrypoint

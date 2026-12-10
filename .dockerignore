@@ -5,3 +5,14 @@
 .claude
 data
 .env
+.env.*
+secrets
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+security
+docs/private
+phase3
+*.pem
+id_rsa
+id_ed25519

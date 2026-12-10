@@ -10,6 +10,7 @@ Treffer sieht und wählt nur ein Schlüssel eines Administrators, wie in der Obe
 Trefferliste eines Bandes; die Quellen fragt der MCP-Server nie neu (API-Limits der Indexer).
 """
 import json
+import os
 from datetime import date, timedelta
 
 from . import __version__, activity, audible, config, db, i18n, library, metrics, notifications, scoring, search
@@ -246,6 +247,9 @@ def _series_brief(s: dict) -> dict:
 
 
 def call(name: str, args: dict, user: dict, load, calendar) -> object:
+    # Erweiterung unter backend/extensions. ABW_EXT=0 oder ein fehlendes Paket lässt die bisherigen Werkzeuge unverändert.
+    if name in _EXTRA:
+        return _EXTRA[name](args, user)
     uid = user["id"]
     if name == "find_series":
         q = db.norm(args.get("query") or "")
@@ -276,7 +280,7 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
         res = notifications.listing(uid, limit=min(int(args.get("limit") or 20), 100), unread_only=bool(args.get("unread_only")))
         return [{k: n[k] for k in ("kind", "title", "body", "created", "read_at")} for n in res["items"]]
     if name == "library_stats":
-        return metrics.collect()
+        return metrics.collect(user.get("abs_user_id"), personal=True)
     if name == "search_audible":
         lang = args.get("lang") or "en"
         owned = {r["asin"] for r in db.conn().execute("SELECT asin FROM book WHERE owned=1 AND asin IS NOT NULL")}
@@ -354,3 +358,29 @@ def handle(msg: dict, user: dict, load, calendar, to: str = "de") -> dict | None
         except Exception as exc:  # noqa: BLE001 - Fehler gehen als Werkzeug-Ergebnis an das Modell
             return _ok(rid, {"content": [{"type": "text", "text": i18n.tr(str(exc), to)[:500]}], "isError": True})
     return _err(rid, -32601, i18n.tr(f"Methode nicht unterstützt: {method}", to))
+
+
+_EXTRA: dict = {}
+
+
+def register_tool(name: str, spec: dict, handler) -> None:
+    """Read-only extension tool. Refuses a name the server already provides."""
+    if name in TOOLS or name in _EXTRA:
+        raise ValueError(name)
+    spec = dict(spec)
+    spec.setdefault("ext", True)
+    TOOLS[name] = spec
+    _EXTRA[name] = handler
+
+
+def _load_extension() -> None:
+    if os.environ.get("ABW_EXT", "1") == "0":
+        return
+    try:
+        from abw_ext import attach
+    except ImportError:
+        return
+    attach(register_tool)
+
+
+_load_extension()
