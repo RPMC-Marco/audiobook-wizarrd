@@ -41,7 +41,14 @@ def _rank(r: dict) -> tuple:
 
 
 def can_start() -> bool:
-    return usenet.sab_configured() or torrent.configured() or any(s.can_start() for s in plugins.sources())
+    """Mindestens eine Quelle kann suchen und den Download ihrem Client übergeben.
+
+    Ein eingerichteter Client allein genügt nicht. Usenet braucht Indexer und SABnzbd oder NZBGet,
+    AudioBookBay braucht Prowlarr-Indexer und den Torrent-Client, eine Erweiterung braucht beides:
+    configured() und can_start().
+    """
+    plugin_ready = any(s.configured() and s.can_start() for s in plugins.sources())
+    return (usenet.configured() and usenet.sab_configured()) or torrent.configured() or plugin_ready
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 BLOCKING = ("failed", "rejected")  # diese Releases werden nicht noch einmal angeboten
@@ -803,8 +810,8 @@ def auto_run(progress=lambda msg: None) -> str:
     """Suchlauf: fällige fehlende Bände suchen, sichere Treffer sofort laden."""
     if db.setting("auto_search") != "1":
         return "Automatik ist ausgeschaltet"
-    if not (usenet.configured() and usenet.sab_configured()):
-        return "Usenet oder SABnzbd ist nicht eingerichtet"
+    if not can_start():
+        return "Keine Download-Quelle ist eingerichtet"
     from . import space
     try:
         space.check()

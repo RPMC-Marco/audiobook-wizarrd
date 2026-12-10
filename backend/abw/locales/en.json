@@ -316,6 +316,7 @@
  "Keine Audiodateien im Download": "No audio files included in the download",
  "Keine Audiodateien im Ordner": "No audio files in the folder",
  "Keine Audiodateien in {0}": "No audio files in {0}",
+ "Keine Download-Quelle ist eingerichtet": "No download source has been set up",
  "Keine Einzelbücher von diesem Autor": "No individual books by this author",
  "Keine Quelle für E-Books eingerichtet (Prowlarr mit SABnzbd oder qBittorrent fehlt)": "No source for e-books has been set up (Prowlarr with SABnzbd or qBittorrent is missing)",
  "Keine Seeder, der Torrent ist wahrscheinlich tot": "No seeders; the torrent is probably dead",
