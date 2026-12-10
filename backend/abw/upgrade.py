@@ -11,7 +11,7 @@ eine andere Aufnahme (anderer Sprecher), die nicht ersetzt werden soll.
 """
 from datetime import datetime, timedelta, timezone
 
-from . import db, search, usenet
+from . import db, search
 
 WAIT_DAYS = [1, 3, 7, 14, 30]  # nach erfolgloser Suche
 BETTER = 1.25  # Treffer braucht so viel mehr Daten je Minute wie der Bestand
@@ -98,8 +98,8 @@ def run(progress=lambda msg: None) -> str:
     """Aufgabe: je Lauf bis zu drei fällige Bücher mit schwacher Datenrate."""
     if db.setting("auto_upgrade") != "1":
         return "Qualitäts-Upgrade ist ausgeschaltet"
-    if not (usenet.configured() and usenet.sab_configured()):
-        return "Usenet oder SABnzbd ist nicht eingerichtet"
+    if not search.can_start():
+        return "Keine Download-Quelle ist eingerichtet"
     c = db.conn()
     due = [b for b in candidates() if b["reason"] == "weak" and _due(c, b["id"])][:3]
     if not due:

@@ -411,6 +411,7 @@
  "Keine Audiodateien im Ordner": "Aucun fichier audio dans le dossier",
  "Keine Audiodateien in {0}": "Aucun fichier audio dans {0}",
  "Keine Audiodateien zum Herunterladen": "Aucun fichier audio à télécharger",
+ "Keine Download-Quelle ist eingerichtet": "Aucune source de téléchargement n'est configurée",
  "Keine Einzelbücher von diesem Autor": "Aucun livre indépendant de cet auteur",
  "Keine Goodreads-Wunschliste eingerichtet": "Aucune liste d'envies Goodreads configurée",
  "Keine Quelle für E-Books eingerichtet (Prowlarr mit SABnzbd oder qBittorrent fehlt)": "Aucune source configurée pour les e-books (Prowlarr avec SABnzbd ou qBittorrent manquant)",
