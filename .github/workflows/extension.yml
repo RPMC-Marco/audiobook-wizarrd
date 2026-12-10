@@ -1,5 +1,6 @@
 name: Extension CI
-on:
+"on":
+  workflow_dispatch:
   push:
     branches: [dev, release, "ext/**", "fix/**"]
   pull_request:
@@ -40,6 +41,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg WHISPER=0 -t audiobook-wizarrd:ci .
+      - run: docker save audiobook-wizarrd:ci | gzip > /tmp/ci-image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-image
+          path: /tmp/ci-image.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  baseline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: baseline/v0.13.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - run: python -m pytest -q --tb=no
+        working-directory: backend
 
   secrets:
     runs-on: ubuntu-24.04
