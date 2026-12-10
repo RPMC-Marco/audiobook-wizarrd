@@ -276,7 +276,7 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
         res = notifications.listing(uid, limit=min(int(args.get("limit") or 20), 100), unread_only=bool(args.get("unread_only")))
         return [{k: n[k] for k in ("kind", "title", "body", "created", "read_at")} for n in res["items"]]
     if name == "library_stats":
-        return metrics.collect()
+        return metrics.collect(user.get("abs_user_id"), personal=True)
     if name == "search_audible":
         lang = args.get("lang") or "en"
         owned = {r["asin"] for r in db.conn().execute("SELECT asin FROM book WHERE owned=1 AND asin IS NOT NULL")}
