@@ -52,6 +52,8 @@ def can_start() -> bool:
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 BLOCKING = ("failed", "rejected")  # diese Releases werden nicht noch einmal angeboten
+# Technische Abruffehler: nichts angekommen, keine Audioprüfung. Automatik lässt sie liegen;
+# «Trotzdem herunterladen» darf denselben Treffer von Hand noch einmal starten. Die alte Zeile bleibt stehen.
 GONE_STATUS = (404, 410)  # Antwort beim Abruf eines Treffers, den es beim Anbieter nicht mehr gibt
 DECLINED_PENALTY = 5  # Abzug für einen Treffer, den du mit «Kein Treffer passt» schon abgelehnt hast
 SAME_TAKE_PENALTY = 40  # Abzug für einen Treffer, der nach der Grösse dieselbe Aufnahme ist wie ein an der Laufzeit durchgefallener Download
@@ -114,15 +116,56 @@ def unhide(book_id: int, guid: str) -> None:
     db.conn().execute("DELETE FROM book_hide WHERE book_id=? AND guid=?", (book_id, guid))
 
 
+def technical_failure(row: dict) -> bool:
+    """Download endete beim Abruf, bevor eine Audioprüfung stattfand (kein «checks», Zustand failed).
+    «Treffer gibt es nicht mehr» bleibt dauerhaft gesperrt: ein erneuter Start ändert daran nichts."""
+    if (row.get("state") or "") != "failed":
+        return False
+    if row.get("checks"):
+        return False
+    err = row.get("error") or ""
+    if "nicht mehr" in err and "HTTP" in err:
+        return False
+    return True
+
+
+def _blocking_failure_reasons(book_id: int) -> dict[str, str]:
+    """GUIDs, die automatisch nicht noch einmal geladen werden: Prüfung durchgefallen, von Hand verworfen, oder Abruf
+    vor der Prüfung gescheitert. Technische Fehler bleiben sichtbar, dürfen aber von Hand wiederholt werden."""
+    c = db.conn()
+    out: dict[str, str] = {}
+    for r in c.execute(
+        "SELECT guid, error, state, checks FROM download WHERE book_id=? AND state IN ('failed','rejected') AND guid IS NOT NULL ORDER BY id",
+        (book_id,),
+    ):
+        if r["state"] == "failed" and technical_failure(dict(r)):
+            continue
+        out[r["guid"]] = r["error"] or "Download ist gescheitert oder bei der Prüfung durchgefallen"
+    for r in c.execute(
+        "SELECT d.guid, d.error FROM download d JOIN book b ON b.id=d.book_id WHERE d.state='rejected' AND d.guid IS NOT NULL"
+        " AND d.checks LIKE '%\"kind\": \"pack_other\"%' AND b.edition_id=(SELECT edition_id FROM book WHERE id=?) ORDER BY d.id",
+        (book_id,),
+    ):
+        out[r["guid"]] = r["error"]
+    return out
+
+
 def rejected_reasons(book_id: int) -> dict[str, str]:
     """Treffer (GUID), die für diesen Band nicht mehr geladen werden sollen, mit dem Grund. Gescheitert oder durchgefallen gilt je Band;
     ein Sammelpack, das nach Länge und Aufbau eine andere Aufnahme ist, gilt für die ganze Serie (er passt auf alle ihre Bände nicht)."""
+    return _blocking_failure_reasons(book_id)
+
+
+def technical_failure_reasons(book_id: int) -> dict[str, str]:
+    """GUIDs mit einem gescheiterten Abruf ohne Audioprüfung (von Hand wiederholbar)."""
     c = db.conn()
-    out = {r["guid"]: r["error"] or "Download ist gescheitert oder bei der Prüfung durchgefallen"
-           for r in c.execute("SELECT guid, error FROM download WHERE book_id=? AND state IN ('failed','rejected') AND guid IS NOT NULL ORDER BY id", (book_id,))}
-    for r in c.execute("SELECT d.guid, d.error FROM download d JOIN book b ON b.id=d.book_id WHERE d.state='rejected' AND d.guid IS NOT NULL"
-                       " AND d.checks LIKE '%\"kind\": \"pack_other\"%' AND b.edition_id=(SELECT edition_id FROM book WHERE id=?) ORDER BY d.id", (book_id,)):
-        out[r["guid"]] = r["error"]
+    out: dict[str, str] = {}
+    for r in c.execute(
+        "SELECT guid, error, state, checks FROM download WHERE book_id=? AND state='failed' AND guid IS NOT NULL ORDER BY id",
+        (book_id,),
+    ):
+        if technical_failure(dict(r)):
+            out[r["guid"]] = r["error"] or "Download ist beim Abruf gescheitert"
     return out
 
 
@@ -143,6 +186,7 @@ def _mark_blocked(book_id: int, results: list[dict]) -> None:
     c = db.conn()
     takes = wrong_takes(book_id)
     failed = rejected_reasons(book_id)
+    technical = technical_failure_reasons(book_id)
     declined = {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))}
     hid = hidden(book_id)
     for r in results:
@@ -150,7 +194,17 @@ def _mark_blocked(book_id: int, results: list[dict]) -> None:
         r.pop("hidden_until", None)
         if r["guid"] in hid:
             r["hidden_until"] = hid[r["guid"]]
-        if r["verdict"] == "verworfen" and r["score"] == 0:
+        tech = technical.get(r["guid"])
+        if tech:
+            r["technical_retry"] = True
+            r["reasons"].insert(
+                0,
+                {
+                    "points": 0,
+                    "text": "Vorheriger Versuch ist vor der Audioprüfung gescheitert; von Hand noch einmal starten: " + tech[:240],
+                },
+            )
+        if r["verdict"] == "verworfen" and r["score"] == 0 and not r.get("technical_retry"):
             continue
         if r["guid"] in failed:
             r.update(verdict="verworfen", score=0)
@@ -200,8 +254,12 @@ def dismiss(book_id: int) -> int:
 
 
 def best_sure(results: list[dict]) -> dict | None:
-    """Treffer für die Automatik: der beste sichere, den du nicht ausgeblendet hast."""
-    return next((r for r in results if r["verdict"] == "sicher" and not r.get("hidden_until")), None)
+    """Treffer für die Automatik: der beste sichere, den du nicht ausgeblendet hast.
+    Ein Abruf, der vor der Audioprüfung scheiterte, wird nicht automatisch wiederholt."""
+    return next(
+        (r for r in results if r["verdict"] == "sicher" and not r.get("hidden_until") and not r.get("technical_retry")),
+        None,
+    )
 
 
 def same_take(size, takes: list[tuple[int, str]]) -> tuple[int, str] | None:
@@ -331,6 +389,8 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False)
         raise ValueError("Für dieses Buch läuft schon ein Download")
     if release.get("guid") and (why := rejected_reasons(book_id).get(release["guid"])):
         raise ValueError(f"Dieser Treffer wurde schon geladen und bei der Prüfung verworfen, ein zweiter Download bringt dasselbe: {why[:300]}")
+    if auto and release.get("guid") and (why := technical_failure_reasons(book_id).get(release["guid"])):
+        raise ValueError(f"Dieser Treffer ist beim Abruf gescheitert; die Automatik startet ihn nicht erneut: {why[:300]}")
     # Ein Sammelband passt auf mehrere Bände: derselbe Treffer wird nur einmal geladen und dann aufgeteilt
     if release.get("guid") and db.conn().execute(
             "SELECT 1 FROM download WHERE guid=? AND bundle IS NOT NULL AND state IN ('queued','downloading','arrived','review')", (release["guid"],)).fetchone():

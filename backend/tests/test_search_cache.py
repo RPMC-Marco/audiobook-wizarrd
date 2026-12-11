@@ -19,6 +19,9 @@ def test_stored_results_are_returned_without_searching_again(monkeypatch):
 
     c.execute("INSERT INTO download(book_id, source, release_title, guid, marker, state, created, updated) VALUES(?,?,?,?,?,?,?,?)",
               (bid, "usenet", "R", "g1", "abw-test-cache", "failed", "2026", "2026"))
+    cached = search.guided(bid, fresh=False)["results"][0]
+    assert cached.get("technical_retry") is True and cached["verdict"] != "verworfen"
+    c.execute("UPDATE download SET checks=? WHERE guid='g1'", ('[{"name":"Laufzeit","status":"fail"}]',))
     assert search.guided(bid, fresh=False)["results"][0]["verdict"] == "verworfen"
     assert search.guided(bid, fresh=True) and len(calls) == 2
 

@@ -9,6 +9,7 @@ interface Reason { points: number; text: string }
 interface Result {
   source: string; seeders?: number | null; guid: string; title: string; indexer: string | null; size: number | null; age_days: number | null; grabs: number | null
   score: number; verdict: 'sicher' | 'möglich' | 'unsicher' | 'verworfen'; reasons: Reason[]; hidden_until?: string
+  technical_retry?: boolean
 }
 interface BookInfo {
   id: number; title: string; author: string | null; narrator: string | null; sequence: string | null; series: string | null
@@ -71,7 +72,7 @@ function ResultRow({ r, canStart, onStart, onHide }: { r: Result; canStart: bool
         <Button variant={r.verdict === 'sicher' ? 'primary' : 'ghost'} disabled={!canStart} onClick={onStart}
           title={canStart ? undefined : t('Kein Download-Programm eingerichtet')}>
           <Download size={15} aria-hidden />
-          {r.verdict === 'verworfen' ? t('Trotzdem herunterladen') : t('Herunterladen')}
+          {r.verdict === 'verworfen' ? t('Trotzdem herunterladen') : r.technical_retry ? t('Erneut herunterladen') : t('Herunterladen')}
         </Button>
       </div>
       {open && (
