@@ -156,6 +156,11 @@ def _query_match_sets(queries: list[str]) -> tuple[frozenset[str], list[str]]:
     return frozenset(words), phrases
 
 
+def _compact_alnum(text: str) -> str:
+    """Lowercase letters and digits only — for compact-release filenames without spaces."""
+    return re.sub(r"[^a-z0-9]", "", scoring.plain(text))
+
+
 def _matches_summary(row: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
     if (row.get("status") or "") != "downloaded":
         return False
@@ -164,12 +169,27 @@ def _matches_summary(row: dict, sig_words: frozenset[str], phrases: list[str]) -
         return False
     if any(ph in plain for ph in phrases):
         return True
+    hay_c = _compact_alnum(plain)
+    if hay_c:
+        for ph in phrases:
+            ph_c = _compact_alnum(ph)
+            if len(ph_c) >= 6 and ph_c in hay_c:
+                return True
     if not sig_words:
         return False
     hay_words = set(scoring.words(plain))
     overlap = sig_words & hay_words
     need = len(sig_words) if len(sig_words) <= 2 else max(2, (len(sig_words) + 1) // 2)
-    return len(overlap) >= need
+    if len(overlap) >= need:
+        return True
+    # Compact token gate: all significant words appear in the filename; digits in phrases must match.
+    if hay_c and len(sig_words) >= 1:
+        words_ok = all(len(w) >= 3 and w in hay_c for w in sig_words)
+        if words_ok:
+            nums = [d for ph in phrases for d in re.findall(r"\d+", ph)]
+            if not nums or any(d in hay_c for d in nums):
+                return True
+    return False
 
 
 def _prune_plugin_state() -> None:
@@ -225,20 +245,43 @@ class _RdApi:
         r.raise_for_status()
         return True
 
+    @staticmethod
+    def _total_count(r: httpx.Response) -> int | None:
+        total = r.headers.get("X-Total-Count")
+        try:
+            return int(total) if total is not None else None
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _parse_list_body(r: httpx.Response) -> list[dict]:
+        if not r.content.strip():
+            raise RuntimeError("Real-Debrid Inventory: leere Antwort")
+        try:
+            data = r.json()
+        except ValueError as exc:
+            raise RuntimeError(f"Real-Debrid Inventory: ungültiges JSON ({exc})") from exc
+        if not isinstance(data, list):
+            raise RuntimeError("Real-Debrid Inventory: Torrent-Liste hat ein unerwartetes Format")
+        return data
+
     def list_torrents(self, offset: int, limit: int) -> tuple[list[dict], int | None]:
-        r = self._http.get("/torrents", params={"offset": offset, "limit": limit})
+        """List one page; ``offset`` is items already collected (must be a multiple of ``limit`` except 0)."""
+        if limit < 1:
+            limit = _page_limit()
+        page = (offset // limit) + 1
+        r = self._http.get("/torrents", params={"page": page, "limit": limit})
         if r.status_code == 429:
             raise RuntimeError("Real-Debrid Inventory: API-Limit erreicht")
         if r.status_code == 401:
             raise RuntimeError("Real-Debrid Inventory: API-Schlüssel ungültig")
-        r.raise_for_status()
-        total = r.headers.get("X-Total-Count")
-        try:
-            count = int(total) if total is not None else None
-        except ValueError:
-            count = None
-        data = r.json()
-        return (data if isinstance(data, list) else []), count
+        count = self._total_count(r)
+        if r.status_code == 204 or (r.status_code == 200 and not r.content.strip()):
+            return [], count
+        if r.status_code != 200:
+            r.raise_for_status()
+            return [], count
+        return self._parse_list_body(r), count
 
     def torrent_info(self, tid: str) -> dict | None:
         r = self._http.get(f"/torrents/info/{tid}")

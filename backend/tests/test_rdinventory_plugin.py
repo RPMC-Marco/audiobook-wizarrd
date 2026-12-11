@@ -18,8 +18,12 @@ class RdBackend:
         self.torrents: dict[str, dict] = {}
         self.list_rows: list[dict] = []
         self.calls: list[tuple[str, str]] = []
+        self.list_params: list[dict] = []
         self.fail_user = False
+        self.fail_list_401 = False
         self.fail_list_429 = False
+        self.fail_list_bad_json = False
+        self.fail_list_wrong_shape = False
 
     def add(self, tid: str, info: dict) -> None:
         info = {**info, "id": tid}
@@ -44,13 +48,25 @@ class RdBackend:
                 return httpx.Response(401)
             return httpx.Response(200, json={"id": 1, "username": "u"})
         if path == "/torrents":
+            self.list_params.append(dict(request.url.params))
             if self.fail_list_429:
                 return httpx.Response(429)
-            offset = int(request.url.params.get("offset", 0))
+            if self.fail_list_401:
+                return httpx.Response(401)
+            if self.fail_list_bad_json:
+                return httpx.Response(200, content=b"not-json", headers={"X-Total-Count": "0"})
+            if self.fail_list_wrong_shape:
+                return httpx.Response(200, json={"torrents": []}, headers={"X-Total-Count": "0"})
+            if "offset" in request.url.params:
+                return httpx.Response(204)
             limit = int(request.url.params.get("limit", 100))
-            page = self.list_rows[offset : offset + limit]
+            page_no = int(request.url.params.get("page", 1))
+            start = (page_no - 1) * limit
+            chunk = self.list_rows[start : start + limit]
             total = len(self.list_rows)
-            return httpx.Response(200, json=page, headers={"X-Total-Count": str(total)})
+            if not chunk:
+                return httpx.Response(204, headers={"X-Total-Count": str(total)})
+            return httpx.Response(200, json=chunk, headers={"X-Total-Count": str(total)})
         if path.startswith("/torrents/info/"):
             tid = path.rsplit("/", 1)[-1]
             info = self.torrents.get(tid)
