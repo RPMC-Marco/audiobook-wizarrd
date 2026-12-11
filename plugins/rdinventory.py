@@ -286,23 +286,69 @@ _GENERIC_LIST_NAMES = frozenset(
 
 
 def _worth_detail_lookup(row: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
-    """Cheap pre-filter before torrent_info: summary match or a strong token on the list row."""
+    """Cheap pre-filter before torrent_info — bias toward discovery, not premature skips."""
     if _matches_summary(row, sig_words, phrases):
         return True
     if not sig_words and not phrases:
         return False
     plain = _filename_plain(row)
+    hay_c = _compact_alnum(plain) if plain else ""
+    for ph in phrases:
+        if ph in plain:
+            return True
+        ph_c = _compact_alnum(ph)
+        if len(ph_c) >= 6 and hay_c and ph_c in hay_c:
+            return True
     if plain and (len(plain) < 10 or plain in _GENERIC_LIST_NAMES):
         return True
-    if not sig_words:
-        return False
-    hay_c = _compact_alnum(plain) if plain else ""
     for w in sig_words:
-        if len(w) < 4:
+        if len(w) < 3:
             continue
         if w in plain or (hay_c and w in hay_c):
             return True
     return False
+
+
+def _relevance_blob(info: dict) -> tuple[str, str]:
+    audio_names = " ".join(Path(p).name for p in _audio_paths_from_info(info))
+    parent = _title(info)
+    plain = scoring.plain(f"{parent} {audio_names}")
+    return plain, _compact_alnum(plain)
+
+
+def _potentially_relevant(row: dict, info: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
+    """True when the torrent might match the search — native scoring decides eligibility."""
+    if _matches_candidate(row, info, sig_words, phrases):
+        return True
+    plain, hay_c = _relevance_blob(info)
+    if not plain:
+        return False
+    tokens = [w for w in sig_words if len(w) >= 3 and (w in plain or (hay_c and w in hay_c))]
+    if not tokens:
+        return False
+    nums = [d for ph in phrases for d in re.findall(r"\d+", ph)]
+    if nums and hay_c and not any(d in hay_c for d in nums):
+        return False
+    need = 1 if len(sig_words) <= 2 else 2
+    return len(tokens) >= need
+
+
+def _mapping_diagnostic(tid: str, info: dict, map_err: str) -> str:
+    label = _title(info)[:80] or tid
+    return f"Real-Debrid Inventory: «{label}» ({tid}): Abruf unsicher — {map_err}"
+
+
+def _build_search_hit(info: dict, pairs: list[tuple[dict, str]]) -> dict:
+    tid = str(info.get("id") or "")
+    title = _hit_title(info, pairs) if pairs else _title(info)
+    size = _selected_size(info, pairs if pairs else None)
+    return {
+        "guid": f"{GUID_PREFIX}{tid}",
+        "source": KEY,
+        "title": title,
+        "indexer": "Real-Debrid",
+        "size": size,
+    }
 
 
 def _audio_paths_from_info(info: dict) -> list[str]:
@@ -717,25 +763,21 @@ class RDInventory:
                         errors.append(str(exc))
                         continue
                     if not info:
+                        if (row.get("status") or "") == "downloaded" and _matches_summary(row, sig_words, phrases):
+                            label = (_filename_plain(row) or tid)[:80]
+                            errors.append(
+                                f"Real-Debrid Inventory: «{label}» ({tid}): in Real-Debrid nicht als fertiges Hörbuch verfügbar"
+                            )
                         continue
-                    if not _matches_candidate(row, info, sig_words, phrases):
+                    if not _potentially_relevant(row, info, sig_words, phrases):
                         continue
                     pairs, map_err = _map_audio_links(info)
                     if map_err:
-                        label = _title(info)[:80] or tid
-                        errors.append(f"Real-Debrid Inventory: «{label}» ({tid}): {map_err}")
-                        continue
-                    guid = f"{GUID_PREFIX}{tid}"
-                    results.append(
-                        {
-                            "guid": guid,
-                            "source": KEY,
-                            "title": _hit_title(info, pairs),
-                            "indexer": "Real-Debrid",
-                            "size": _selected_size(info, pairs),
-                        }
-                    )
-                    _info_cache[guid] = info
+                        errors.append(_mapping_diagnostic(tid, info, map_err))
+                        pairs = []
+                    hit = _build_search_hit(info, pairs)
+                    results.append(hit)
+                    _info_cache[hit["guid"]] = info
         except httpx.HTTPError:
             errors.append("Real-Debrid Inventory: Verbindung fehlgeschlagen")
         except RuntimeError as exc:

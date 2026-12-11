@@ -249,8 +249,8 @@ def test_list_detail_schema_mismatch_filtered(rd):
         "links": ["only-one-link"],
     }
     hits, errs = src.search(["Broken Empire"])
-    assert not hits
-    assert any("fehlender Link" in e for e in errs)
+    assert len(hits) == 1 and hits[0]["guid"] == "rd:9"
+    assert any("Abruf unsicher" in e for e in errs)
 
 
 def test_api_errors(rd):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from abw import config, db, dlclients, plugins, scoring, search
+from abw import config, db, dlclients, plugins, scoring, search, torrent, usenet
 from test_rdinventory_plugin import PLUGIN_DIR, RdBackend
 
 
@@ -227,8 +227,32 @@ def test_search_reports_mapping_error_not_silent(rd):
         },
     )
     hits, errs = src.search(["Two Audio"])
-    assert not hits
-    assert any("fehlender Link" in e for e in errs)
+    assert len(hits) == 1
+    assert hits[0]["guid"] == "rd:bad"
+    assert any("Abruf unsicher" in e and "fehlender Link" in e for e in errs)
+
+
+def test_unsafe_mapping_still_scored_in_guided(rd, monkeypatch):
+    _, backend, _ = rd
+    db.init()
+    bid = db.conn().execute(
+        "INSERT INTO book(lang, title, author, owned, runtime_min, sequence) VALUES('en','Two Audio','Author',0,600,'1')"
+    ).lastrowid
+    backend.add(
+        "bad2",
+        {
+            "status": "downloaded",
+            "filename": "Two Audio Broken",
+            "files": [_audio("1.m4b"), _audio("2.m4b")],
+            "links": ["one"],
+        },
+    )
+    monkeypatch.setattr(usenet, "configured", lambda: False)
+    monkeypatch.setattr(torrent, "configured", lambda: False)
+    res = search.guided(bid, fresh=True)
+    hit = next((r for r in res["results"] if r["source"] == "rdinventory"), None)
+    assert hit is not None and "score" in hit
+    assert any("Abruf unsicher" in e for e in res["errors"])
 
 
 def test_duplicate_protection_unchanged(rd):
