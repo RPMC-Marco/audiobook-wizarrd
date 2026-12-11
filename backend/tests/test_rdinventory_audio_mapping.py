@@ -212,6 +212,7 @@ def test_pair_files_m4b_jpg(rd):
     triples = rdi._pair_files(info, StubApi())
     assert len(triples) == 1
     assert triples[0][0].endswith(".m4b")
+    assert triples[0][-1] == "direct"
 
 
 def test_search_reports_mapping_error_not_silent(rd):

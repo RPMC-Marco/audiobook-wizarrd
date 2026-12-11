@@ -5,12 +5,15 @@ selects files, or deletes account records.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -39,7 +42,13 @@ SUPPLEMENTARY = {
     ".sfv",
     ".md5",
 }
+ARCHIVE = {".rar", ".zip", ".cbr"}
 ADOPT_BLOCKING = ("queued", "downloading", "arrived", "verified", "review", "imported", "done", "split")
+EXTRACT_OVERHEAD = 1.15
+SIZE_TOLERANCE = 2048
+MAX_ARCHIVE_RATIO = 50
+UNAR_BIN = os.environ.get("ABW_UNAR", "unar")
+LSAR_BIN = os.environ.get("ABW_LSAR", "lsar")
 ADOPT_LOCK = threading.Lock()
 
 _cache: dict = {"at": 0.0, "rows": [], "truncated": False}
@@ -121,6 +130,51 @@ def _names_compatible(path: str, remote: str) -> bool:
     if not left or not right:
         return True
     return left == right or left in right or right in left
+
+
+def _is_archive_name(name: str) -> bool:
+    return Path(name).suffix.lower() in ARCHIVE
+
+
+def _fmt_bytes(n: int) -> str:
+    if n >= 1_000_000_000:
+        return f"{n / 1_000_000_000:.2f} GB"
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f} MB"
+    return f"{n} B"
+
+
+def _unrestrict_size(meta: dict) -> int:
+    try:
+        return int(meta.get("filesize") or meta.get("file_size") or meta.get("bytes") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _archive_matches_selection(info: dict, remote: str, remote_size: int) -> bool:
+    """True when RD likely packed selected files into one archive (size ≈ selected total)."""
+    if not _is_archive_name(remote):
+        return False
+    selected = _selected_files(info)
+    if len(selected) < 2:
+        return False
+    expected = sum(int(f.get("bytes") or 0) for f in selected)
+    if expected <= 0 or remote_size <= 0:
+        return False
+    return abs(remote_size - expected) <= max(SIZE_TOLERANCE * 4, int(expected * 0.02))
+
+
+def _pair_kind(info: dict, path: str, remote: str, remote_size: int) -> str:
+    if _is_archive_name(remote) and _archive_matches_selection(info, remote, remote_size):
+        return "archive"
+    if remote and not _names_compatible(path, remote):
+        t_ext = Path(path).suffix.lower() or "(ohne)"
+        r_ext = Path(remote).suffix.lower() or "(ohne)"
+        raise RuntimeError(
+            "Real-Debrid Inventory: Dateiname passt nicht zum Link "
+            f"(erwartet «{Path(path).name}» {t_ext}, erhalten «{Path(remote).name}» {r_ext})"
+        )
+    return "direct"
 
 
 def _parse_guid(guid: str) -> str:
@@ -597,41 +651,249 @@ def _adopted(tid: str, guid: str, info: dict) -> None:
                 raise ValueError("Diese Aufnahme wurde in Real-Debrid schon über einen anderen Torrent übernommen")
 
 
-def _pair_files(info: dict, api: _RdApi) -> list[tuple[str, str, int]]:
+def _pair_files(info: dict, api: _RdApi) -> list[tuple[str, str, int, str]]:
     mapped, err = _map_audio_links(info)
     if err:
         raise RuntimeError(f"Real-Debrid Inventory: Dateizuordnung unklar ({err})")
-    out: list[tuple[str, str, int]] = []
-    seen: set[str] = set()
-    for entry, link in mapped:
-        path = _file_path(entry)
-        meta = api.unrestrict_link(link)
-        url = meta["download"]
-        remote = meta.get("filename") or ""
-        if remote and not _names_compatible(path, remote):
-            raise RuntimeError("Real-Debrid Inventory: Dateiname passt nicht zum Link")
-        rel = str(_safe_rel(path))
-        if rel in seen:
-            raise RuntimeError("Real-Debrid Inventory: doppelter Zielpfad")
-        seen.add(rel)
-        out.append((path, url, int(entry.get("bytes") or 0)))
-    if not out:
-        raise RuntimeError("Real-Debrid Inventory: keine Audio-Dateien ausgewählt")
+    if len(mapped) > 1:
+        out: list[tuple[str, str, int, str]] = []
+        seen: set[str] = set()
+        for entry, link in mapped:
+            path = _file_path(entry)
+            meta = api.unrestrict_link(link)
+            url = meta["download"]
+            remote = meta.get("filename") or ""
+            kind = _pair_kind(info, path, remote, _unrestrict_size(meta))
+            if kind == "archive":
+                raise RuntimeError(
+                    "Real-Debrid Inventory: Archiv erkannt, aber mehrere Audio-Links; "
+                    "Entpacken eines Sammel-Archivs ist nur bei einem Download-Link vorgesehen"
+                )
+            rel = str(_safe_rel(path))
+            if rel in seen:
+                raise RuntimeError("Real-Debrid Inventory: doppelter Zielpfad")
+            seen.add(rel)
+            out.append((path, url, int(entry.get("bytes") or 0), "direct"))
+        return out
+    entry, link = mapped[0]
+    path = _file_path(entry)
+    meta = api.unrestrict_link(link)
+    url = meta["download"]
+    remote = meta.get("filename") or ""
+    kind = _pair_kind(info, path, remote, _unrestrict_size(meta))
+    if kind == "archive":
+        expected = sum(int(f.get("bytes") or 0) for f in _selected_files(info))
+        return [(remote, url, expected, "archive")]
+    rel = str(_safe_rel(path))
+    return [(path, url, int(entry.get("bytes") or 0), "direct")]
+
+
+def _disk_free(path: Path) -> int:
+    path.mkdir(parents=True, exist_ok=True)
+    return shutil.disk_usage(path).free
+
+
+def _member_rel(name: str) -> Path:
+    rel = _safe_rel(name.replace("\\", "/"))
+    if str(rel) in ("", ".", "datei") and (".." in name or name.startswith("/") or name.startswith("\\")):
+        raise RuntimeError("Real-Debrid Inventory: unsicherer Pfad im Archiv")
+    text = name.replace("\\", "/")
+    if text.startswith("/") or text.startswith("\\") or ".." in Path(text).parts:
+        raise RuntimeError(f"Real-Debrid Inventory: unsicherer Pfad im Archiv («{Path(name).name}»)")
+    return rel
+
+
+def _expected_audio_by_name(info: dict) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for f in _selected_audio_files(info):
+        name = Path(_file_path(f)).name.lower()
+        out[name] = int(f.get("bytes") or 0)
     return out
 
 
-def _plan_marker(marker: str, tid: str, pairs: list[tuple[str, str, int]]) -> None:
-    expected = sum(max(1, size) for _, _, size in pairs)
+def _list_zip_members(archive: Path) -> list[tuple[str, int]]:
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            if zf.pwd is not None:
+                raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
+            out = []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                if info.flag_bits & 0x1:
+                    raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
+                out.append((info.filename, int(info.file_size)))
+            return out
+    except zipfile.BadZipFile as exc:
+        raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden") from exc
+
+
+def _unar_available() -> bool:
+    return shutil.which(UNAR_BIN) is not None and shutil.which(LSAR_BIN) is not None
+
+
+def _list_rar_members(archive: Path) -> list[tuple[str, int]]:
+    if not _unar_available():
+        raise RuntimeError(
+            "Real-Debrid Inventory: Archiv erkannt (.rar); Entpacken nicht möglich, unar fehlt im Container"
+        )
+    try:
+        proc = subprocess.run(
+            [LSAR_BIN, "-j", str(archive)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except FileNotFoundError as extra:
+        raise RuntimeError(
+            "Real-Debrid Inventory: Archiv erkannt (.rar); Entpacken nicht möglich, unar fehlt im Container"
+        ) from extra
+    err = ((proc.stderr or "") + (proc.stdout or "")).lower()
+    if "password" in err or "encrypted" in err:
+        raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
+    if proc.returncode != 0:
+        raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden")
+    try:
+        data = json.loads(proc.stdout)
+    except ValueError as extra:
+        raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden") from extra
+    rows = data if isinstance(data, list) else (data.get("lsarContents") if isinstance(data, dict) else None)
+    members: list[tuple[str, int]] = []
+    for item in rows or []:
+        if not isinstance(item, dict):
+            continue
+        n = item.get("XADFileName") or item.get("name")
+        if not n or str(n).endswith("/"):
+            continue
+        sz = item.get("XADFileSize") or item.get("size") or 0
+        try:
+            members.append((str(n), int(sz)))
+        except (TypeError, ValueError):
+            members.append((str(n), 0))
+    if not members:
+        raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden")
+    return members
+
+
+def _extract_zip(archive: Path, dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            rel = _member_rel(info.filename)
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+
+
+def _extract_rar(archive: Path, dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [UNAR_BIN, "-force-overwrite", "-no-directory", "-output-directory", str(dest), str(archive)],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    err = ((proc.stderr or "") + (proc.stdout or "")).lower()
+    if "password" in err or "encrypted" in err:
+        raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
+    if proc.returncode != 0:
+        raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden")
+
+
+def _validate_extracted(dest: Path, info: dict) -> None:
+    expected = _expected_audio_by_name(info)
+    found: dict[str, Path] = {}
+    for f in dest.rglob("*"):
+        if not f.is_file():
+            continue
+        if f.is_symlink():
+            raise RuntimeError("Real-Debrid Inventory: Archiv enthält eine symbolische Verknüpfung")
+        key = f.name.lower()
+        if key in expected:
+            found[key] = f
+    missing = [n for n in expected if n not in found]
+    if missing:
+        raise RuntimeError(
+            "Real-Debrid Inventory: erwartete Audio-Datei fehlt im Archiv "
+            f"(«{missing[0]}»)"
+        )
+    for name, want in expected.items():
+        got = found[name].stat().st_size
+        if want and abs(got - want) > SIZE_TOLERANCE:
+            raise RuntimeError(
+                "Real-Debrid Inventory: extrahierte Dateigrösse weicht von den Torrent-Angaben ab "
+                f"(«{Path(name).name}»: erwartet {_fmt_bytes(want)}, erhalten {_fmt_bytes(got)})"
+            )
+
+
+def _finalize_extracted(extract_root: Path, part: Path, info: dict) -> None:
+    """Move extracted audio (and keep folder layout) into the download part dir."""
+    audio_names = {Path(_file_path(f)).name.lower() for f in _selected_audio_files(info)}
+    keep: list[Path] = []
+    for f in extract_root.rglob("*"):
+        if f.is_file() and f.name.lower() in audio_names:
+            keep.append(f)
+    if not keep:
+        raise RuntimeError("Real-Debrid Inventory: erwartete Audio-Datei fehlt im Archiv")
+    for src in keep:
+        rel = src.relative_to(extract_root)
+        dest = part / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.resolve() != src.resolve():
+            shutil.move(str(src), str(dest))
+
+
+def _extract_downloaded_archive(archive: Path, part: Path, info: dict, packed_size: int) -> None:
+    ext = archive.suffix.lower()
+    members = _list_zip_members(archive) if ext == ".zip" else _list_rar_members(archive)
+    uncompressed = sum(sz for _, sz in members) or packed_size
+    if packed_size and uncompressed > packed_size * MAX_ARCHIVE_RATIO:
+        raise RuntimeError("Real-Debrid Inventory: Archiv-Angaben sind unplausibel (zu stark komprimiert)")
+    need = int(uncompressed * EXTRACT_OVERHEAD) + packed_size
+    free = _disk_free(part)
+    if free < need:
+        raise RuntimeError(
+            "Real-Debrid Inventory: zu wenig Speicherplatz zum Entpacken "
+            f"(benötigt etwa {_fmt_bytes(need)}, frei {_fmt_bytes(free)})"
+        )
+    for name, _sz in members:
+        _member_rel(name)
+    work = part / ".extract"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        if ext == ".zip":
+            _extract_zip(archive, work)
+        else:
+            _extract_rar(archive, work)
+        _validate_extracted(work, info)
+        _finalize_extracted(work, part, info)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+
+
+def _plan_marker(marker: str, tid: str, pairs: list[tuple], info: dict | None = None) -> None:
+    expected = sum(max(1, t[2] if len(t) > 2 else 1) for t in pairs)
     _marker_plans[marker] = {
         "tid": tid,
-        "pairs": [(p, u) for p, u, _ in pairs],
+        "pairs": [(t[0], t[1], t[3] if len(t) > 3 else "direct") for t in pairs],
         "expected": expected,
         "fails": 0,
         "next_try": 0.0,
+        "info": info,
     }
 
 
-def _fetch_files(root: Path, marker: str, pairs: list[tuple[str, str]], expected: int) -> None:
+def _fetch_files(root: Path, marker: str, pairs: list, expected: int, info: dict | None = None) -> None:
     final = root / marker
     part = root / (".teil-" + marker)
     st = _fetching.setdefault(marker, {"done": 0, "total": expected, "error": None})
@@ -639,7 +901,9 @@ def _fetch_files(root: Path, marker: str, pairs: list[tuple[str, str]], expected
     try:
         shutil.rmtree(part, ignore_errors=True)
         with httpx.Client(timeout=httpx.Timeout(60, read=300), follow_redirects=True) as http:
-            for name, url in pairs:
+            for item in pairs:
+                name, url = item[0], item[1]
+                kind = item[2] if len(item) > 2 else "direct"
                 dest = part / _safe_rel(name)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with http.stream("GET", url) as resp:
@@ -651,8 +915,14 @@ def _fetch_files(root: Path, marker: str, pairs: list[tuple[str, str]], expected
                             handle.write(chunk)
                             written += len(chunk)
                             st["done"] += len(chunk)
-                    if limit and abs(written - limit) > 2048:
+                    if limit and abs(written - limit) > SIZE_TOLERANCE:
                         raise RuntimeError("Real-Debrid Inventory: unvollständige Datei")
+                if kind == "archive":
+                    if not info:
+                        raise RuntimeError("Real-Debrid Inventory: Archiv erkannt; Entpacken ohne Torrent-Metadaten nicht möglich")
+                    _extract_downloaded_archive(dest, part, info, written)
+        if not any(p.is_file() and p.name != DONE_FILE for p in part.rglob("*")):
+            raise RuntimeError("Real-Debrid Inventory: nach dem Abruf keine Audio-Datei vorhanden")
         (part / DONE_FILE).write_text("ok")
         if final.exists():
             shutil.rmtree(final)
@@ -671,7 +941,7 @@ def _fetch_files(root: Path, marker: str, pairs: list[tuple[str, str]], expected
         shutil.rmtree(part, ignore_errors=True)
 
 
-def _local(root: Path, marker: str, pairs: list[tuple[str, str]], expected: int) -> dict:
+def _local(root: Path, marker: str, pairs: list, expected: int, info: dict | None = None) -> dict:
     if (root / marker / DONE_FILE).is_file():
         return {"progress": 1.0, "state": "done"}
     plan = _marker_plans.get(marker) or {}
@@ -693,7 +963,7 @@ def _local(root: Path, marker: str, pairs: list[tuple[str, str]], expected: int)
             st = {"done": 0, "total": expected, "error": None}
             st["thread"] = threading.Thread(
                 target=_fetch_files,
-                args=(root, marker, pairs, expected),
+                args=(root, marker, pairs, expected, info or plan.get("info")),
                 daemon=True,
                 name="abw-rd-inv",
             )
@@ -819,18 +1089,20 @@ class RDInventory:
         if (root / marker / DONE_FILE).is_file():
             return {"state": "arrived", "progress": 1.0}
         plan = _marker_plans.get(marker)
+        info = None
         if plan and plan.get("tid") == tid and plan.get("pairs"):
             pairs = plan["pairs"]
             expected = int(plan.get("expected") or 1)
+            info = plan.get("info")
         else:
             info = api.torrent_info(tid)
             if not info:
                 return {"state": "failed", "error": "Torrent nicht mehr in Real-Debrid"}
             triples = _pair_files(info, api)
-            pairs = [(p, u) for p, u, _ in triples]
-            expected = sum(max(1, s) for _, _, s in triples)
-            _plan_marker(marker, tid, triples)
-        local = _local(root, marker, pairs, expected)
+            pairs = [(t[0], t[1], t[3] if len(t) > 3 else "direct") for t in triples]
+            expected = sum(max(1, t[2]) for t in triples)
+            _plan_marker(marker, tid, triples, info)
+        local = _local(root, marker, pairs, expected, info)
         if local.get("state") == "done":
             return {"state": "arrived", "progress": 1.0}
         if local.get("state") == "failed":
