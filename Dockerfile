@@ -8,7 +8,7 @@ RUN npx vite build
 FROM python:3.13-slim
 LABEL org.opencontainers.image.title="AudioBook Wizarrd" org.opencontainers.image.version="0.13.0"
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg unar && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt backend/requirements-whisper.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 # Optional Spracherkennung (gross): compose ABW_WHISPER=1
