@@ -25,7 +25,7 @@ No upstream `backend/abw` code, frontend, database schema, dependencies, or prod
 | Production baseline tag | `ext-v0.1.1` |
 | Baseline implementation commit | `e26cbca` (scheduler `can_start()` / plugin-only readiness) |
 | Branch | `feature/rdinventory-plugin` (from `dev` @ `03f534f`) |
-| Report / plugin commit | *(see git log after merge to `dev`)* |
+| Report / plugin commit | `6a2a57c` on `dev` |
 
 ## 4. Upstream core modification count
 
@@ -131,9 +131,8 @@ Coverage includes: disabled-by-default, registration, `can_start`/scheduler read
 
 | Environment | Passed | Failed | Skipped | Notes |
 |-------------|-------:|-------:|--------:|-------|
-| **Docker Linux** (`python:3.13` + ffmpeg) | — | — | — | Docker CLI not available on dev host |
-| **Windows** (Python 3.13, `tests/` minus `test_data_dir.py`) | 586 | 17 | 0 | Failures are existing platform-specific tests (folders/trash/restructure paths), unrelated to plugin |
-| **Extension CI** (`.github/workflows/extension.yml`) | *pending push* | | | Ubuntu 24.04 + ffmpeg — authoritative for release gate |
+| **Extension CI Linux** ([run 48681109939](https://github.com/RPMC-Marco/audiobook-wizarrd/actions/runs/48681109939)) | **620** | **0** | **0** | Ubuntu 24.04, Python 3.13, ffmpeg — full `backend` pytest |
+| Windows dev host (optional, minus `test_data_dir.py`) | 586 | 17 | 0 | Platform-specific failures only; not used as gate |
 
 No test invokes RD add/select/delete endpoints (mock fails the test if called).
 
