@@ -527,7 +527,7 @@ def test_real_unar_rar_with_artwork(rd, tmp_path):
 def test_real_unar_rar_multi_audio(rd, tmp_path):
     _, _, rdi, _ = rd
     one, two = b"1" * 2048, b"2" * 3072
-    packed = _rar4_store({"Disc/01.mp3": one, "Disc/02.mp3": two})
+    packed = _rar4_store({"01.mp3": one, "02.mp3": two})
     part = tmp_path / "rarmulti"
     part.mkdir()
     archive = part / "disc.rar"
