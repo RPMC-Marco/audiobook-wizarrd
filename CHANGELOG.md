@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-11
+
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.2`. Adds Debian `unar`/`lsar` for RAR extraction. A technically failed acquisition (`state=failed`, no audiobook checks) can be retried by hand; verification failures and explicit rejections stay blocked. Digest is recorded from the `ext-v0.1.2` image workflow. Rollback remains `ext-v0.1.1` at `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`. No `latest` tag. Speech-to-text is not included.
+
 ## [0.1.1] - 2026-12-10
 
 Production image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.1` at `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`, promoted from `ext-v0.1.1-rc1` without a rebuild. Rollback remains `ext-v0.1.0` at `sha256:1247d92ff4a6ca77636d1fdb8ccceeeb5ba6bef6ade0e1de766283b32c0eb5ad`. Extension 0.1.0 is unchanged. No `latest` tag. Speech-to-text is not included.

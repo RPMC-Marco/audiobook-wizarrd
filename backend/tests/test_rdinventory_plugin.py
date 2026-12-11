@@ -246,7 +246,7 @@ def test_list_detail_schema_mismatch_filtered(rd):
         "status": "downloaded",
         "filename": "Joe Abercrombie Broken Empire",
         "files": [_audio_file("a.m4b"), _audio_file("b.m4b")],
-        "links": ["only-one-link"],
+        "links": ["one", "two", "three"],
     }
     hits, errs = src.search(["Broken Empire"])
     assert len(hits) == 1 and hits[0]["guid"] == "rd:9"

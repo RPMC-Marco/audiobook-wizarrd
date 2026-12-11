@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import io
+import shutil
+import struct
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -50,6 +53,37 @@ def _extra(path: str, nbytes: int = 100) -> dict:
     return {"path": path, "selected": 1, "bytes": nbytes}
 
 
+def _rar4_store(members: dict[str, bytes]) -> bytes:
+    """Minimal RAR 2.0/4 stored archive for unar/lsar tests (not a general RAR writer)."""
+    def hdr_crc(payload: bytes) -> bytes:
+        return struct.pack("<H", zlib.crc32(payload) & 0xFFFF)
+
+    out = bytearray(b"Rar!\x1a\x07\x00")
+    main = struct.pack("<BHH", 0x73, 0, 13) + b"\x00" * 6
+    out += hdr_crc(main) + main
+    for name, data in members.items():
+        name_b = name.replace("\\", "/").encode("utf-8")
+        body = struct.pack(
+            "<BHHI I B I I B B H I",
+            0x74,
+            0x8000,
+            32 + len(name_b),
+            len(data),
+            len(data),
+            2,
+            zlib.crc32(data) & 0xFFFFFFFF,
+            0,
+            20,
+            0x30,
+            len(name_b),
+            0x20,
+        ) + name_b
+        out += hdr_crc(body) + body + data
+    end = struct.pack("<BHH", 0x7B, 0, 7)
+    out += hdr_crc(end) + end
+    return bytes(out)
+
+
 def _zip_bytes(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -79,6 +113,26 @@ def test_pair_files_archive_when_rar_size_matches(rd):
     triples = rdi._pair_files(info, Api())
     assert triples[0][-1] == "archive"
     assert triples[0][0].endswith(".rar")
+
+
+def test_pair_files_multi_audio_single_archive_link(rd):
+    _, _, rdi, _ = rd
+    a, b, art = 4000, 5000, 80
+
+    class Api:
+        def unrestrict_link(self, link: str) -> dict:
+            return {
+                "download": "https://cdn.example/box.zip",
+                "filename": "Saga 1-2.zip",
+                "filesize": a + b + art + 40,
+            }
+
+    info = {
+        "files": [_audio("Disc/01.mp3", a), _audio("Disc/02.mp3", b), _extra("cover.jpg", art)],
+        "links": ["only"],
+    }
+    triples = rdi._pair_files(info, Api())
+    assert len(triples) == 1 and triples[0][-1] == "archive"
 
 
 def test_direct_m4b_not_treated_as_archive(rd):
@@ -153,6 +207,86 @@ def test_password_zip(rd, tmp_path, monkeypatch):
     torrent = {"files": [_audio("a.m4b", 20)], "links": ["l"]}
     with pytest.raises(RuntimeError, match="passwort"):
         rdi._extract_downloaded_archive(archive, part, torrent, archive.stat().st_size)
+
+
+def test_duplicate_member_names_rejected(rd, tmp_path):
+    _, _, rdi, _ = rd
+    packed = _zip_bytes({"Book/a.m4b": b"A" * 100, "book/a.m4b": b"B" * 100})
+    part = tmp_path / "p"
+    part.mkdir()
+    archive = part / "dup.zip"
+    archive.write_bytes(packed)
+    info = {"files": [_audio("Book/a.m4b", 100)], "links": ["l"]}
+    with pytest.raises(RuntimeError, match="doppelter Dateiname"):
+        rdi._extract_downloaded_archive(archive, part, info, len(packed))
+
+
+def test_symlink_member_rejected(rd, tmp_path):
+    import stat
+    import zipfile
+
+    _, _, rdi, _ = rd
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        info = zipfile.ZipInfo("wanted.m4b")
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, "/tmp/evil")
+    part = tmp_path / "p"
+    part.mkdir()
+    archive = part / "link.zip"
+    archive.write_bytes(buf.getvalue())
+    torrent = {"files": [_audio("wanted.m4b", 9)], "links": ["l"]}
+    with pytest.raises(RuntimeError, match="symbolische Verknüpfung"):
+        rdi._extract_downloaded_archive(archive, part, torrent, archive.stat().st_size)
+
+
+def test_ambiguous_basename_not_used(rd, tmp_path):
+    _, _, rdi, _ = rd
+    packed = _zip_bytes({"ch.mp3": b"x" * 80})
+    part = tmp_path / "p"
+    part.mkdir()
+    archive = part / "amb.zip"
+    archive.write_bytes(packed)
+    info = {
+        "files": [_audio("Vol1/ch.mp3", 80), _audio("Vol2/ch.mp3", 80)],
+        "links": ["l"],
+    }
+    with pytest.raises(RuntimeError, match="mehrdeutig"):
+        rdi._extract_downloaded_archive(archive, part, info, len(packed))
+
+
+def test_unique_basename_matches_when_archive_is_flat(rd, tmp_path):
+    _, _, rdi, _ = rd
+    audio = b"Q" * 120
+    packed = _zip_bytes({"wanted.m4b": audio, "cover.jpg": b"j" * 10})
+    part = tmp_path / "p"
+    part.mkdir()
+    archive = part / "flat.zip"
+    archive.write_bytes(packed)
+    info = {
+        "files": [_audio("Book/wanted.m4b", len(audio)), _extra("Book/cover.jpg", 10)],
+        "links": ["l"],
+    }
+    rdi._extract_downloaded_archive(archive, part, info, len(packed))
+    assert (part / "Book" / "wanted.m4b").read_bytes() == audio
+
+
+def test_same_basename_in_two_folders_matches_path(rd, tmp_path):
+    _, _, rdi, _ = rd
+    one, two = b"1" * 90, b"2" * 91
+    packed = _zip_bytes({"Vol1/ch.mp3": one, "Vol2/ch.mp3": two})
+    part = tmp_path / "p"
+    part.mkdir()
+    archive = part / "ok.zip"
+    archive.write_bytes(packed)
+    info = {
+        "files": [_audio("Vol1/ch.mp3", len(one)), _audio("Vol2/ch.mp3", len(two))],
+        "links": ["l"],
+    }
+    rdi._extract_downloaded_archive(archive, part, info, len(packed))
+    assert (part / "Vol1" / "ch.mp3").read_bytes() == one
+    assert (part / "Vol2" / "ch.mp3").read_bytes() == two
 
 
 def test_malicious_path(rd, tmp_path):
@@ -264,6 +398,124 @@ def test_fetch_zip_archive_arrives_without_archive_file(rd, monkeypatch, tmp_pat
     assert (root / marker / "Wanted.m4b").is_file()
     assert not list((root / marker).glob("*.zip"))
     assert (root / marker / ".abw-fertig").is_file()
+
+
+def test_plugin_archive_errors_have_english_text():
+    from abw import i18n
+
+    assert "password-protected" in i18n.tr("Real-Debrid Inventory: Archiv ist passwortgeschützt", "en")
+    assert "missing from the archive" in i18n.tr(
+        "Real-Debrid Inventory: erwartete Audio-Datei fehlt im Archiv («Book.m4b»)", "en"
+    )
+    assert "insufficient space" in i18n.tr(
+        "Real-Debrid Inventory: zu wenig Speicherplatz zum Entpacken (benötigt etwa 10 MB, frei 1 MB)", "en"
+    )
+
+
+def test_fetch_zip_multi_audio_single_link(rd, monkeypatch, tmp_path):
+    import time
+
+    import httpx
+
+    src, backend, rdi, root = rd
+    from abw import db, search, torrent, usenet
+
+    db.init()
+    a, b = b"A" * 3000, b"B" * 4000
+    packed = _zip_bytes({"Disc/01.mp3": a, "Disc/02.mp3": b, "art.jpg": b"j" * 40})
+    backend.add(
+        "mp3s",
+        {
+            "status": "downloaded",
+            "filename": "Disc",
+            "files": [_audio("Disc/01.mp3", len(a)), _audio("Disc/02.mp3", len(b)), _extra("art.jpg", 40)],
+            "links": ["lnk-zip"],
+            "bytes": len(packed),
+        },
+    )
+
+    class Api:
+        def unrestrict_link(self, link: str) -> dict:
+            return {
+                "download": "https://cdn.example/disc.zip",
+                "filename": "Disc.zip",
+                "filesize": len(packed),
+            }
+
+    monkeypatch.setattr(rdi._RdApi, "unrestrict_link", Api.unrestrict_link)
+
+    def dl_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=packed, headers={"Content-Length": str(len(packed))})
+
+    real_client = httpx.Client
+
+    def client_factory(*args, **kwargs):
+        base = kwargs.get("base_url") or ""
+        if isinstance(base, str) and base.startswith("https://api.real-debrid.com"):
+            kw = {k: v for k, v in kwargs.items() if k != "transport"}
+            return real_client(transport=httpx.MockTransport(backend.handler), **kw)
+        return real_client(transport=httpx.MockTransport(dl_handler), timeout=kwargs.get("timeout"), follow_redirects=True)
+
+    monkeypatch.setattr(rdi.httpx, "Client", client_factory)
+    monkeypatch.setattr(usenet, "configured", lambda: False)
+    monkeypatch.setattr(torrent, "configured", lambda: False)
+    bid = db.conn().execute(
+        "INSERT INTO book(lang, title, author, owned, runtime_min) VALUES('en','Disc','Auth',0,1)"
+    ).lastrowid
+    res = search.guided(bid, fresh=True)
+    hit = next(r for r in res["results"] if r["source"] == "rdinventory")
+    did = search.grab(bid, hit)
+    marker = db.conn().execute("SELECT marker FROM download WHERE id=?", (did,)).fetchone()["marker"]
+    for _ in range(80):
+        search.track()
+        st = db.conn().execute("SELECT state, error FROM download WHERE id=?", (did,)).fetchone()
+        if st["state"] in ("arrived", "failed"):
+            break
+        time.sleep(0.05)
+    assert st["state"] == "arrived", st["error"]
+    assert (root / marker / "Disc" / "01.mp3").read_bytes() == a
+    assert (root / marker / "Disc" / "02.mp3").read_bytes() == b
+    assert not (root / marker / "art.jpg").exists()
+    assert not list((root / marker).glob("*.zip"))
+
+
+@pytest.mark.skipif(shutil.which("unar") is None or shutil.which("lsar") is None, reason="unar/lsar not installed")
+def test_real_unar_rar_with_artwork(rd, tmp_path):
+    _, _, rdi, _ = rd
+    audio, cover = b"A" * 4096, b"J" * 128
+    packed = _rar4_store({"Synth Book.m4b": audio, "cover.jpg": cover})
+    part = tmp_path / "rarpart"
+    part.mkdir()
+    archive = part / "synth.rar"
+    archive.write_bytes(packed)
+    info = {
+        "files": [_audio("Synth Book.m4b", len(audio)), _extra("cover.jpg", len(cover))],
+        "links": ["l"],
+    }
+    rdi._extract_downloaded_archive(archive, part, info, len(packed))
+    dest = part / "Synth Book.m4b"
+    assert dest.is_file() and dest.read_bytes() == audio
+    assert not (part / "cover.jpg").exists()
+    assert not archive.exists()
+    assert not (part / ".extract").exists()
+
+
+@pytest.mark.skipif(shutil.which("unar") is None or shutil.which("lsar") is None, reason="unar/lsar not installed")
+def test_real_unar_rar_multi_audio(rd, tmp_path):
+    _, _, rdi, _ = rd
+    one, two = b"1" * 2048, b"2" * 3072
+    packed = _rar4_store({"Disc/01.mp3": one, "Disc/02.mp3": two})
+    part = tmp_path / "rarmulti"
+    part.mkdir()
+    archive = part / "disc.rar"
+    archive.write_bytes(packed)
+    info = {
+        "files": [_audio("Disc/01.mp3", len(one)), _audio("Disc/02.mp3", len(two))],
+        "links": ["l"],
+    }
+    rdi._extract_downloaded_archive(archive, part, info, len(packed))
+    assert (part / "Disc" / "01.mp3").read_bytes() == one
+    assert (part / "Disc" / "02.mp3").read_bytes() == two
 
 
 def test_rar_without_unrar(rd, tmp_path, monkeypatch):

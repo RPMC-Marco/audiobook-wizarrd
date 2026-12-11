@@ -11,8 +11,8 @@ def _book(c, title="Retry Book"):
     ).lastrowid
 
 
-def _dl(c, book_id, guid, state, error, checks=None):
-    marker = f"abw-retry-{book_id}-{guid}"
+def _dl(c, book_id, guid, state, error, checks=None, marker=None):
+    marker = marker or f"abw-retry-{book_id}-{guid}-{c.execute('SELECT COALESCE(MAX(id),0)+1 FROM download').fetchone()[0]}"
     return c.execute(
         "INSERT INTO download(book_id, source, release_title, guid, marker, state, error, checks, auto, created, updated)"
         " VALUES(?,?,?,?,?,?,?,?,0,'2026','2026')",
@@ -120,6 +120,41 @@ def test_mark_blocked_keeps_score_for_technical_retry():
     assert hit["verdict"] != "verworfen" or hit["score"] > 0
     assert any("vor der Audioprüfung" in x["text"] for x in hit["reasons"])
     assert search.best_sure([hit]) is None
+
+
+def test_verification_takes_precedence_over_earlier_technical_failure(monkeypatch):
+    db.init()
+    c = db.conn()
+    bid = _book(c, "Mixed History")
+    _dl(c, bid, "g-mix", "failed", "Verbindung fehlgeschlagen", None)
+    _dl(
+        c,
+        bid,
+        "g-mix",
+        "rejected",
+        "Laufzeit passt nicht",
+        '[{"name": "Laufzeit", "status": "fail", "text": "zu kurz"}]',
+    )
+    assert "g-mix" in search.rejected_reasons(bid)
+    assert "g-mix" not in search.technical_failure_reasons(bid)
+    book, sib = search.book_ctx(bid)
+    hit = {"guid": "g-mix", "title": "Mixed History Author", "source": "usenet", "size": 1, "technical_retry": True}
+    hit.update(scoring.score(book, hit, sib))
+    search._mark_blocked(bid, [hit])
+    assert not hit.get("technical_retry")
+    assert hit["verdict"] == "verworfen"
+    monkeypatch.setattr(search, "ensure_release", lambda b, r: None)
+    with __import__("pytest").raises(ValueError, match="schon geladen"):
+        search.grab(bid, {"guid": "g-mix", "title": "x", "source": "usenet"})
+
+
+def test_empty_checks_json_is_still_technical():
+    db.init()
+    c = db.conn()
+    bid = _book(c, "Empty Checks")
+    _dl(c, bid, "g-empty", "failed", "Netzwerkfehler", "[]")
+    assert "g-empty" in search.technical_failure_reasons(bid)
+    assert "g-empty" not in search.rejected_reasons(bid)
 
 
 def test_http_gone_stays_blocked():

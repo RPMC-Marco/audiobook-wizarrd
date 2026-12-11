@@ -41,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg WHISPER=0 -t audiobook-wizarrd:ci .
+      - run: docker run --rm --entrypoint sh audiobook-wizarrd:ci -c "command -v unar && command -v lsar && unar -v"
 
   baseline:
     runs-on: ubuntu-24.04

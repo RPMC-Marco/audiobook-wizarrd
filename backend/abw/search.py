@@ -121,8 +121,17 @@ def technical_failure(row: dict) -> bool:
     «Treffer gibt es nicht mehr» bleibt dauerhaft gesperrt: ein erneuter Start ändert daran nichts."""
     if (row.get("state") or "") != "failed":
         return False
-    if row.get("checks"):
-        return False
+    raw = row.get("checks")
+    if raw:
+        if isinstance(raw, str):
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                return False
+        else:
+            parsed = raw
+        if parsed:
+            return False
     err = row.get("error") or ""
     if "nicht mehr" in err and "HTTP" in err:
         return False
@@ -157,13 +166,17 @@ def rejected_reasons(book_id: int) -> dict[str, str]:
 
 
 def technical_failure_reasons(book_id: int) -> dict[str, str]:
-    """GUIDs mit einem gescheiterten Abruf ohne Audioprüfung (von Hand wiederholbar)."""
+    """GUIDs mit einem gescheiterten Abruf ohne Audioprüfung (von Hand wiederholbar).
+    Eine spätere Prüfung oder Ablehnung derselben GUID hat Vorrang."""
+    blocked = set(_blocking_failure_reasons(book_id))
     c = db.conn()
     out: dict[str, str] = {}
     for r in c.execute(
         "SELECT guid, error, state, checks FROM download WHERE book_id=? AND state='failed' AND guid IS NOT NULL ORDER BY id",
         (book_id,),
     ):
+        if r["guid"] in blocked:
+            continue
         if technical_failure(dict(r)):
             out[r["guid"]] = r["error"] or "Download ist beim Abruf gescheitert"
     return out
@@ -192,10 +205,11 @@ def _mark_blocked(book_id: int, results: list[dict]) -> None:
     for r in results:
         r.pop("declined", None)
         r.pop("hidden_until", None)
+        r.pop("technical_retry", None)
         if r["guid"] in hid:
             r["hidden_until"] = hid[r["guid"]]
         tech = technical.get(r["guid"])
-        if tech:
+        if tech and r["guid"] not in failed:
             r["technical_retry"] = True
             r["reasons"].insert(
                 0,

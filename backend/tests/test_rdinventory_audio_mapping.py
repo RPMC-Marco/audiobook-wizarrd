@@ -102,9 +102,16 @@ def test_map_eight_book_collection(rd):
     assert err is None and len(pairs) == 8
 
 
-def test_map_missing_audio_link(rd):
+def test_map_multi_audio_one_link_is_archive_candidate(rd):
     _, _, rdi = rd
     info = {"files": [_audio("1.m4b"), _audio("2.m4b")], "links": ["only"]}
+    pairs, err = rdi._map_audio_links_for_test(info)
+    assert err is None and len(pairs) == 1
+
+
+def test_map_three_audio_two_links_still_unclear(rd):
+    _, _, rdi = rd
+    info = {"files": [_audio("1.m4b"), _audio("2.m4b"), _audio("3.m4b")], "links": ["a", "b"]}
     pairs, err = rdi._map_audio_links_for_test(info)
     assert not pairs and err and "fehlender Link" in err
 
@@ -191,7 +198,7 @@ def test_ambiguous_pair_files_error(rd):
             return {"download": f"https://cdn.example/{link}.mp3", "filename": "ok.mp3"}
 
     info = {"files": [_audio("a.m4b"), _audio("b.m4b")], "links": ["one"]}
-    with pytest.raises(RuntimeError, match="fehlender Link"):
+    with pytest.raises(RuntimeError, match="keine passende Archivdatei"):
         rdi._pair_files(info, StubApi())
 
 
@@ -215,6 +222,23 @@ def test_pair_files_m4b_jpg(rd):
     assert triples[0][-1] == "direct"
 
 
+def test_search_multi_audio_one_link_is_not_mapping_error(rd):
+    src, backend, _ = rd
+    backend.add(
+        "pack",
+        {
+            "id": "pack",
+            "status": "downloaded",
+            "filename": "Saga Books 1-2",
+            "files": [_audio("Saga 1.m4b"), _audio("Saga 2.m4b")],
+            "links": ["one-rar"],
+        },
+    )
+    hits, errs = src.search(["Saga Books"])
+    assert len(hits) == 1
+    assert not any("Abruf unsicher" in e for e in errs)
+
+
 def test_search_reports_mapping_error_not_silent(rd):
     src, backend, _ = rd
     backend.add(
@@ -224,13 +248,13 @@ def test_search_reports_mapping_error_not_silent(rd):
             "status": "downloaded",
             "filename": "Two Audio Broken",
             "files": [_audio("1.m4b"), _audio("2.m4b")],
-            "links": ["one"],
+            "links": ["one", "two", "three"],
         },
     )
     hits, errs = src.search(["Two Audio"])
     assert len(hits) == 1
     assert hits[0]["guid"] == "rd:bad"
-    assert any("Abruf unsicher" in e and "fehlender Link" in e for e in errs)
+    assert any("Abruf unsicher" in e and "zusätzliche Links" in e for e in errs)
 
 
 def test_unsafe_mapping_still_scored_in_guided(rd, monkeypatch):
@@ -245,7 +269,7 @@ def test_unsafe_mapping_still_scored_in_guided(rd, monkeypatch):
             "status": "downloaded",
             "filename": "Two Audio Broken",
             "files": [_audio("1.m4b"), _audio("2.m4b")],
-            "links": ["one"],
+            "links": ["one", "two", "three"],
         },
     )
     monkeypatch.setattr(usenet, "configured", lambda: False)
