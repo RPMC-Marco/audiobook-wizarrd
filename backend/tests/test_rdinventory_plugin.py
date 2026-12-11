@@ -79,12 +79,34 @@ class RdBackend:
                 link = link.split("link=", 1)[1]
             name = "datei.mp3"
             for info in self.torrents.values():
-                for i, lnk in enumerate(info.get("links") or []):
-                    if lnk == link:
-                        paths = [f.get("path") for f in info.get("files") or [] if f.get("selected")]
-                        if i < len(paths) and paths[i]:
+                selected = [f for f in info.get("files") or [] if f.get("selected")]
+                paths = [f.get("path") for f in selected]
+                lks = info.get("links") or []
+                if lks and len(lks) == len(selected):
+                    for i, lnk in enumerate(lks):
+                        if lnk == link and i < len(paths) and paths[i]:
                             name = Path(paths[i]).name
-                        break
+                            break
+                else:
+                    audio_i = 0
+                    for f in selected:
+                        p = f.get("path") or ""
+                        if Path(p).suffix.lower() not in {
+                            ".m4b",
+                            ".m4a",
+                            ".mp3",
+                            ".flac",
+                            ".ogg",
+                            ".opus",
+                            ".aac",
+                            ".wma",
+                            ".mp4",
+                        }:
+                            continue
+                        if audio_i < len(lks) and lks[audio_i] == link:
+                            name = Path(p).name
+                            break
+                        audio_i += 1
             return httpx.Response(200, json={"download": f"https://cdn.example/{link[-8:]}/file.mp3", "filename": name})
         if path.startswith("/torrents/add") or "selectFiles" in path or path.startswith("/torrents/delete"):
             pytest.fail(f"forbidden RD call {request.method} {path}")
@@ -226,8 +248,9 @@ def test_list_detail_schema_mismatch_filtered(rd):
         "files": [_audio_file("a.m4b"), _audio_file("b.m4b")],
         "links": ["only-one-link"],
     }
-    hits, _ = src.search(["Broken Empire"])
+    hits, errs = src.search(["Broken Empire"])
     assert not hits
+    assert any("fehlender Link" in e for e in errs)
 
 
 def test_api_errors(rd):

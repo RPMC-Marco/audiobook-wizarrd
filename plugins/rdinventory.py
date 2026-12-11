@@ -24,6 +24,21 @@ KEY = "rdinventory"
 GUID_PREFIX = "rd:"
 DONE_FILE = ".abw-fertig"
 AUDIO = {".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac", ".wma", ".mp4"}
+SUPPLEMENTARY = {
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".webp",
+    ".txt",
+    ".nfo",
+    ".cue",
+    ".pdf",
+    ".opf",
+    ".url",
+    ".sfv",
+    ".md5",
+}
 ADOPT_BLOCKING = ("queued", "downloading", "arrived", "verified", "review", "imported", "done", "split")
 ADOPT_LOCK = threading.Lock()
 
@@ -117,21 +132,76 @@ def _parse_guid(guid: str) -> str:
     return tid
 
 
+def _file_path(entry: dict) -> str:
+    return entry.get("path") or ""
+
+
+def _is_audio_path(path: str) -> bool:
+    return Path(path).suffix.lower() in AUDIO
+
+
+def _is_supplementary_path(path: str) -> bool:
+    return Path(path).suffix.lower() in SUPPLEMENTARY
+
+
+def _selected_files(info: dict) -> list[dict]:
+    return [f for f in info.get("files") or [] if f.get("selected")]
+
+
+def _selected_audio_files(info: dict) -> list[dict]:
+    return [f for f in _selected_files(info) if _is_audio_path(_file_path(f))]
+
+
 def _has_audio(files: list[dict]) -> bool:
-    for item in files:
-        if not item.get("selected"):
+    return any(_is_audio_path(_file_path(item)) for item in files if item.get("selected"))
+
+
+def _map_audio_links(info: dict) -> tuple[list[tuple[dict, str]], str | None]:
+    """Pair each selected audio file with its Real-Debrid link.
+
+    Supplementary files (cover art, nfo, …) may stay selected but do not consume links when
+    RD returns fewer links than selected rows. Positional 1:1 applies only when counts match.
+    """
+    selected = _selected_files(info)
+    links = list(info.get("links") or [])
+    if not selected:
+        return [], "keine Dateien ausgewählt"
+    audio = _selected_audio_files(info)
+    if not audio:
+        return [], "keine Audio-Dateien"
+    if not links:
+        return [], "keine Download-Links"
+
+    if len(links) == len(selected):
+        pairs: list[tuple[dict, str]] = []
+        for entry, link in zip(selected, links, strict=True):
+            if _is_audio_path(_file_path(entry)):
+                pairs.append((entry, link))
+        return pairs, None
+
+    pairs = []
+    link_i = 0
+    for entry in selected:
+        path = _file_path(entry)
+        if not _is_audio_path(path):
             continue
-        path = item.get("path") or ""
-        if Path(path).suffix.lower() in AUDIO:
-            return True
-    return False
+        if link_i >= len(links):
+            return [], f"fehlender Link für {Path(path).name}"
+        pairs.append((entry, links[link_i]))
+        link_i += 1
+    if link_i < len(links):
+        return [], "zusätzliche Links ohne passende Audio-Datei"
+    return pairs, None
 
 
-def _selected_size(info: dict) -> int:
+def _selected_size(info: dict, pairs: list[tuple[dict, str]] | None = None) -> int:
+    if pairs is not None:
+        total = sum(int(entry.get("bytes") or 0) for entry, _ in pairs)
+        if total:
+            return total
     total = 0
-    for item in info.get("files") or []:
-        if item.get("selected"):
-            total += int(item.get("bytes") or 0)
+    for item in _selected_audio_files(info):
+        total += int(item.get("bytes") or 0)
     return total or int(info.get("bytes") or 0)
 
 
@@ -190,6 +260,84 @@ def _matches_summary(row: dict, sig_words: frozenset[str], phrases: list[str]) -
             if not nums or any(d in hay_c for d in nums):
                 return True
     return False
+
+
+def _matches_audio_paths(info: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
+    for entry in _selected_audio_files(info):
+        pseudo = {
+            "status": "downloaded",
+            "filename": Path(_file_path(entry)).name,
+            "original_filename": Path(_file_path(entry)).name,
+        }
+        if _matches_summary(pseudo, sig_words, phrases):
+            return True
+    return False
+
+
+def _matches_candidate(row: dict, info: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
+    if _matches_summary(row, sig_words, phrases):
+        return True
+    return _matches_audio_paths(info, sig_words, phrases)
+
+
+_GENERIC_LIST_NAMES = frozenset(
+    {"misc", "torrent", "download", "archive", "unknown", "xyz", "audio", "audiobook", "book", "data"}
+)
+
+
+def _worth_detail_lookup(row: dict, sig_words: frozenset[str], phrases: list[str]) -> bool:
+    """Cheap pre-filter before torrent_info: summary match or a strong token on the list row."""
+    if _matches_summary(row, sig_words, phrases):
+        return True
+    if not sig_words and not phrases:
+        return False
+    plain = _filename_plain(row)
+    if plain and (len(plain) < 10 or plain in _GENERIC_LIST_NAMES):
+        return True
+    if not sig_words:
+        return False
+    hay_c = _compact_alnum(plain) if plain else ""
+    for w in sig_words:
+        if len(w) < 4:
+            continue
+        if w in plain or (hay_c and w in hay_c):
+            return True
+    return False
+
+
+def _audio_paths_from_info(info: dict) -> list[str]:
+    return [_file_path(f) for f in _selected_audio_files(info)]
+
+
+def _looks_like_collection(info: dict, audio_paths: list[str]) -> bool:
+    if len(audio_paths) <= 1:
+        return False
+    parent = _title(info)
+    plain = scoring.plain(parent)
+    if scoring.span(parent, "") or scoring.is_multi(plain):
+        return True
+    stems = [scoring.plain(Path(p).stem) for p in audio_paths]
+    nums: set[str] = set()
+    for stem in stems:
+        nums |= set(re.findall(r"\d+", stem))
+    if len(audio_paths) >= 2 and len(nums) >= 2:
+        return True
+    uniq = {s for s in stems if len(s) >= 4}
+    return len(uniq) >= 2 and len(audio_paths) >= 2
+
+
+def _hit_title(info: dict, pairs: list[tuple[dict, str]]) -> str:
+    parent = _title(info)
+    audio_paths = [_file_path(e) for e, _ in pairs]
+    if _looks_like_collection(info, audio_paths):
+        return parent
+    if len(pairs) == 1:
+        inner = Path(_file_path(pairs[0][0])).stem
+        parent_plain = scoring.plain(parent)
+        inner_plain = scoring.plain(inner)
+        if len(inner_plain) >= 8 and (inner_plain not in parent_plain or len(inner_plain) > len(parent_plain) + 4):
+            return inner
+    return parent
 
 
 def _prune_plugin_state() -> None:
@@ -404,16 +552,13 @@ def _adopted(tid: str, guid: str, info: dict) -> None:
 
 
 def _pair_files(info: dict, api: _RdApi) -> list[tuple[str, str, int]]:
-    selected = [f for f in info.get("files") or [] if f.get("selected")]
-    links = info.get("links") or []
-    if not selected or not links or len(selected) != len(links):
-        raise RuntimeError("Real-Debrid Inventory: Dateizuordnung unklar")
+    mapped, err = _map_audio_links(info)
+    if err:
+        raise RuntimeError(f"Real-Debrid Inventory: Dateizuordnung unklar ({err})")
     out: list[tuple[str, str, int]] = []
     seen: set[str] = set()
-    for entry, link in zip(selected, links, strict=True):
-        path = entry.get("path") or ""
-        if Path(path).suffix.lower() not in AUDIO:
-            continue
+    for entry, link in mapped:
+        path = _file_path(entry)
         meta = api.unrestrict_link(link)
         url = meta["download"]
         remote = meta.get("filename") or ""
@@ -562,10 +707,9 @@ class RDInventory:
                     errors.append(
                         f"Real-Debrid Inventory: nur die ersten {_max_scan()} Einträge durchsucht; ältere Torrents fehlen eventuell"
                     )
-                candidates = [row for row in summaries if _matches_summary(row, sig_words, phrases)]
-                for row in candidates:
+                for row in summaries:
                     tid = str(row.get("id") or "")
-                    if not tid:
+                    if not tid or not _worth_detail_lookup(row, sig_words, phrases):
                         continue
                     try:
                         info = api.torrent_info(tid)
@@ -574,18 +718,21 @@ class RDInventory:
                         continue
                     if not info:
                         continue
-                    selected = [f for f in info.get("files") or [] if f.get("selected")]
-                    links = info.get("links") or []
-                    if not selected or len(selected) != len(links):
+                    if not _matches_candidate(row, info, sig_words, phrases):
+                        continue
+                    pairs, map_err = _map_audio_links(info)
+                    if map_err:
+                        label = _title(info)[:80] or tid
+                        errors.append(f"Real-Debrid Inventory: «{label}» ({tid}): {map_err}")
                         continue
                     guid = f"{GUID_PREFIX}{tid}"
                     results.append(
                         {
                             "guid": guid,
                             "source": KEY,
-                            "title": _title(info),
+                            "title": _hit_title(info, pairs),
                             "indexer": "Real-Debrid",
-                            "size": _selected_size(info),
+                            "size": _selected_size(info, pairs),
                         }
                     )
                     _info_cache[guid] = info
@@ -687,3 +834,7 @@ def reset_state() -> None:
 def _matches_summary_for_test(row: dict, queries: list[str]) -> bool:
     sig, phrases = _query_match_sets(queries)
     return _matches_summary(row, sig, phrases)
+
+
+def _map_audio_links_for_test(info: dict) -> tuple[list[tuple[dict, str]], str | None]:
+    return _map_audio_links(info)
