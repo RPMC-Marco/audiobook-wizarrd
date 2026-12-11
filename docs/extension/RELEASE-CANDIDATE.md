@@ -2,7 +2,7 @@
 
 Upstream **0.13.0**. Extension **0.1.0**, mode **preview**.
 
-Production is image tag `ext-v0.1.1` at digest `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`. That digest is the tested `ext-v0.1.1-rc1` image, promoted without a rebuild. It is commit `e26cbca`. The changelog commit that records this release is documentation after that image was built. Rollback is `ext-v0.1.0` at `sha256:1247d92ff4a6ca77636d1fdb8ccceeeb5ba6bef6ade0e1de766283b32c0eb5ad`.
+Production is image tag `ext-v0.1.2` at digest `sha256:594087cbf9977b3bd81f7563c2bf554cc21b4396150de84a165b4c00eda34c48` (commit `7606401`). Rollback is `ext-v0.1.1` at `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`.
 
 `ext-v0.1.1` adds one correction to 0.1.0: scheduled search and the quality upgrade accept any configured source with its download client. A client without a search source does not count. Automatic search, automatic import, automatic cleanup, and quality upgrade stay off until they are turned on deliberately.
 
