@@ -61,7 +61,15 @@ class RdBackend:
             link = request.read().decode() if request.content else ""
             if "link=" in link:
                 link = link.split("link=", 1)[1]
-            return httpx.Response(200, json={"download": f"https://cdn.example/{link[-8:]}/file.mp3"})
+            name = "datei.mp3"
+            for info in self.torrents.values():
+                for i, lnk in enumerate(info.get("links") or []):
+                    if lnk == link:
+                        paths = [f.get("path") for f in info.get("files") or [] if f.get("selected")]
+                        if i < len(paths) and paths[i]:
+                            name = Path(paths[i]).name
+                        break
+            return httpx.Response(200, json={"download": f"https://cdn.example/{link[-8:]}/file.mp3", "filename": name})
         if path.startswith("/torrents/add") or "selectFiles" in path or path.startswith("/torrents/delete"):
             pytest.fail(f"forbidden RD call {request.method} {path}")
         return httpx.Response(404)
@@ -323,7 +331,7 @@ def test_unsafe_paths_on_fetch(rd, monkeypatch, tmp_path):
         return real_client(transport=httpx.MockTransport(dl_handler), timeout=kwargs.get("timeout"), follow_redirects=True)
 
     monkeypatch.setattr(mod.httpx, "Client", client_factory)
-    mod._local(root, marker, pairs)
+    mod._local(root, marker, pairs, sum(len(p[1]) for p in pairs) or 1)
     for _ in range(60):
         if (root / marker / ".abw-fertig").is_file():
             break
