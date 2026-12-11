@@ -32,9 +32,10 @@ Baseline reviewed: `dev` @ `7d98b71`. **Production was not modified.**
 
 | Commit | Description |
 |--------|-------------|
-| *(pending push)* | RD Inventory hardening + acceptance tests |
+| `a33bcc4` | RD Inventory hardening + acceptance tests |
+| `4e53cb4` | Test `PYTHONPATH` for `plugins/` (CI) |
 
-Parent: `7d98b71` on `dev`.
+Parent: `7d98b71` on `dev`. Branch head: `4e53cb4`.
 
 ## Test results
 
@@ -64,7 +65,7 @@ Coverage highlights:
 
 | Status | Link |
 |--------|------|
-| *Pending* | Will run on push to `dev` |
+| **636 passed**, 1 failed (rerun) | [run 48682944015](https://github.com/RPMC-Marco/audiobook-wizarrd/actions/runs/48682944015) — unrelated `test_readalong::test_endpunkt` (401); plugin suites green |
 
 Prior baseline: **620 passed** @ `7d98b71` ([run 48681109939](https://github.com/RPMC-Marco/audiobook-wizarrd/actions/runs/48681109939)).
 

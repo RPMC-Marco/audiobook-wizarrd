@@ -321,15 +321,19 @@ def test_permissions_autosearch_entry_points(monkeypatch):
         started.append(bid)
 
     monkeypatch.setattr(search, "start_book", capture_start_book)
-    with TestClient(app) as admin, TestClient(app) as user:
-        assert admin.post("/api/auth/password", json={"user": "root", "password": "sehr langes admin passwort"}).status_code == 200
-        assert admin.post("/api/users", json={"name": "leser", "password": "auch sehr lang"}).status_code == 200
-        assert user.post("/api/auth/login", json={"user": "leser", "password": "auch sehr lang"}).status_code == 200
-        assert user.get("/api/books/1/search").status_code == 403
-        assert user.post("/api/books/1/grab", json={"guid": "rd:1", "source": "rdinventory", "title": "x"}).status_code == 403
-        assert user.post("/api/books/1/autosearch").status_code == 200
-        assert user.post("/api/series/1/autosearch").status_code == 200
-    assert started == [1]
+    try:
+        with TestClient(app) as admin, TestClient(app) as user:
+            assert admin.post("/api/auth/password", json={"user": "root", "password": "sehr langes admin passwort"}).status_code == 200
+            assert admin.post("/api/users", json={"name": "leser", "password": "auch sehr lang"}).status_code == 200
+            assert user.post("/api/auth/login", json={"user": "leser", "password": "auch sehr lang"}).status_code == 200
+            assert user.get("/api/books/1/search").status_code == 403
+            assert user.post("/api/books/1/grab", json={"guid": "rd:1", "source": "rdinventory", "title": "x"}).status_code == 403
+            assert user.post("/api/books/1/autosearch").status_code == 200
+            assert user.post("/api/series/1/autosearch").status_code == 200
+        assert started == [1]
+    finally:
+        for t in ("user", "session"):
+            db.conn().execute(f"DELETE FROM {t}")
 
 
 @needs_ffmpeg
