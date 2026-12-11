@@ -73,7 +73,7 @@ def test_listed_band_without_unsure_hits_can_still_be_dismissed(monkeypatch):
     mark = lambda: c.execute("INSERT OR REPLACE INTO book_search(book_id, attempts, last_search, next_search, last_result, hits, unsure)"
                              " VALUES(?,1,'2026','2026','unsure',1,1)", (bid,))
     mark()
-    c.execute("INSERT INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)",
+    c.execute("INSERT OR REPLACE INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)",
               (bid, "2026", '{"results": [{"guid": "e1", "title": "Sword Art Online 15 Reki Kawahara EPUB", "verdict": "verworfen", "score": 0, "reasons": []}]}'))
     stored = search.guided(bid, fresh=False)
     assert stored["listed"] and not any(r["verdict"] == "unsicher" for r in stored["results"])

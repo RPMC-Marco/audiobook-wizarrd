@@ -74,8 +74,9 @@ def test_decisions_and_downloads_count_at_once_without_scoring_again(case):
     assert case["listed"]()
     c.execute("DELETE FROM book_reject WHERE book_id=?", (me,))
     assert not case["listed"]()
-    failed = c.execute("INSERT INTO download(book_id, source, release_title, guid, marker, state, created, updated)"
-                       " VALUES(?,'usenet','R','top','abw-test-scores-2','failed','2026','2026')", (me,)).lastrowid
+    failed = c.execute("INSERT INTO download(book_id, source, release_title, guid, marker, state, checks, created, updated)"
+                       " VALUES(?,'usenet','R','top','abw-test-scores-2','failed',?,'2026','2026')",
+                       (me, '[{"name":"Laufzeit","status":"fail"}]')).lastrowid
     assert case["listed"]()
     c.execute("DELETE FROM download WHERE id=?", (failed,))
     assert not case["listed"]()

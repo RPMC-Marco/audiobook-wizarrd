@@ -122,6 +122,15 @@ def test_mark_blocked_keeps_score_for_technical_retry():
     assert search.best_sure([hit]) is None
 
 
+def test_http_gone_stays_blocked():
+    db.init()
+    c = db.conn()
+    bid = _book(c, "Gone Book")
+    _dl(c, bid, "g-gone", "failed", "Den Treffer gibt es beim Anbieter nicht mehr (HTTP 404)", None)
+    assert "g-gone" in search.rejected_reasons(bid)
+    assert "g-gone" not in search.technical_failure_reasons(bid)
+
+
 def test_best_sure_skips_technical_retry_flag():
     sure = {"verdict": "sicher", "score": 90, "technical_retry": True, "guid": "a"}
     other = {"verdict": "sicher", "score": 80, "guid": "b"}

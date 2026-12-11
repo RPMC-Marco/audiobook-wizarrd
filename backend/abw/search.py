@@ -269,10 +269,10 @@ def same_take(size, takes: list[tuple[int, str]]) -> tuple[int, str] | None:
 def _sure_single(book: dict, siblings: list[str], results: list[dict], blocked: set[str], takes: list[tuple[int, str]] = ()) -> bool:
     """Gibt es schon einen sicheren Einzelband-Treffer, der weder gescheitert noch von dir abgelehnt noch dieselbe falsche Aufnahme ist?"""
     for r in results:
-        if r["guid"] in blocked or same_take(r.get("size"), takes):
+        if r["guid"] in blocked or r.get("technical_retry") or same_take(r.get("size"), takes):
             continue
         s = scoring.score(book, r, siblings)
-        if s["verdict"] == "sicher" and not s.get("bundle"):
+        if s["verdict"] == "sicher" and not s.get("bundle") and not r.get("technical_retry"):
             return True
     return False
 
@@ -301,7 +301,12 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
                for x in sources_view()]
     enough = None
     if early_stop:
-        blocked = set(rejected_reasons(book_id)) | {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))} | set(hidden(book_id))
+        blocked = (
+            set(rejected_reasons(book_id))
+            | set(technical_failure_reasons(book_id))
+            | {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))}
+            | set(hidden(book_id))
+        )
         takes = wrong_takes(book_id)
         enough = lambda found: _sure_single(book, siblings, found, blocked, takes)
     hid = hidden(book_id)
