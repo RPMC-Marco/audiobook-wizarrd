@@ -805,8 +805,8 @@ def _list_rar_members(archive: Path) -> list[tuple[str, int, str | None]]:
         raise RuntimeError(
             "Real-Debrid Inventory: Archiv erkannt (.rar); Entpacken nicht möglich, unar fehlt im Container"
         ) from extra
-    err = ((proc.stderr or "") + (proc.stdout or "")).lower()
-    if "password" in err or "encrypted" in err:
+    err = (proc.stderr or "").lower()
+    if "password" in err:
         raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
     if proc.returncode != 0:
         raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden")
@@ -822,6 +822,8 @@ def _list_rar_members(archive: Path) -> list[tuple[str, int, str | None]]:
         n = item.get("XADFileName") or item.get("name")
         if not n:
             continue
+        if item.get("Encrypted") in (1, True, "1") or item.get("XADIsEncrypted"):
+            raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
         kind = _rar_member_kind(item)
         if kind == "dir":
             continue
@@ -922,8 +924,8 @@ def _extract_rar(archive: Path, dest: Path) -> None:
         timeout=600,
         check=False,
     )
-    err = ((proc.stderr or "") + (proc.stdout or "")).lower()
-    if "password" in err or "encrypted" in err:
+    err = (proc.stderr or "").lower()
+    if "password" in err:
         raise RuntimeError("Real-Debrid Inventory: Archiv ist passwortgeschützt")
     if proc.returncode != 0:
         raise RuntimeError("Real-Debrid Inventory: Archiv konnte nicht geöffnet werden")

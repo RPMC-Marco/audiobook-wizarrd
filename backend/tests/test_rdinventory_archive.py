@@ -479,6 +479,29 @@ def test_fetch_zip_multi_audio_single_link(rd, monkeypatch, tmp_path):
     assert not list((root / marker).glob("*.zip"))
 
 
+def test_lsar_encrypted_zero_is_not_password(rd, tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    _, _, rdi, _ = rd
+    payload = {
+        "lsarContents": [
+            {"XADFileName": "Synth Book.m4b", "XADFileSize": 4096, "Encrypted": 0},
+            {"XADFileName": "cover.jpg", "XADFileSize": 128, "Encrypted": 0},
+        ]
+    }
+
+    class Fake:
+        returncode = 0
+        stdout = json.dumps(payload)
+        stderr = "File NSCalendarDate.m: invalid month given - 0\n"
+
+    monkeypatch.setattr(rdi.shutil, "which", lambda n: "/usr/bin/" + n)
+    monkeypatch.setattr(rdi.subprocess, "run", lambda *a, **k: Fake())
+    rows = rdi._list_rar_members(tmp_path / "x.rar")
+    assert [n for n, _s, _k in rows] == ["Synth Book.m4b", "cover.jpg"]
+
+
 @pytest.mark.skipif(shutil.which("unar") is None or shutil.which("lsar") is None, reason="unar/lsar not installed")
 def test_real_unar_rar_with_artwork(rd, tmp_path):
     _, _, rdi, _ = rd
