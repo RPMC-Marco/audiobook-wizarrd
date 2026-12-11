@@ -2,10 +2,10 @@
   "source": "tools/list on the isolated extended instance after the API-key link fix",
   "protocol": "MCP 2025-06-18, JSON-RPC over POST",
   "authentication": "Bearer API key of one local user. The key has that user rights. Write tools stay hidden unless mcp_write or mcp_pick is enabled. Extension tools do not use those switches.",
-  "permissions": "Personal tools follow the caller. An unlinked user gets empty progress, sessions, stats, ratings and queue. Admin-only original tools: unsure_books, book_hits, pick_history.",
-  "total": 31,
+  "permissions": "Personal tools follow the caller. An unlinked user gets empty progress, sessions, stats, ratings and queue. Admin-only original tools: unsure_books, book_hits, pick_history. Admin-only extension tools: list_users, user_listening, listening_overview. Those need an explicit user or scope=all and do not switch the personal session.",
+  "total": 34,
   "original_count": 9,
-  "added_count": 22,
+  "added_count": 25,
   "original_tools": [
     "find_series",
     "series_missing",
@@ -39,7 +39,10 @@
     "maintain_report",
     "series_audit",
     "maintain_preview",
-    "chapter_preview"
+    "chapter_preview",
+    "list_users",
+    "user_listening",
+    "listening_overview"
   ],
   "pagination": {
     "list_series": "limit default 30, max 100, offset",
@@ -700,6 +703,78 @@
         },
         "required": [
           "book_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "list_users",
+      "description": "List accounts (id, name, role, linked Audiobookshelf account). No passwords or keys. Administrators only. This request only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "user_listening",
+      "description": "Listening data for an explicitly named user (user or user_id required). Progress, sessions, ratings, queue, series gaps, and taste. This request only, read-only. Personal tools stay on the authenticated account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "listening_overview",
+      "description": "Listening activity across all users. Required: scope=all. Without scope there is no all-user report. Do not use this as input for personal recommendations. Administrators only, read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "scope"
         ]
       },
       "annotations": {

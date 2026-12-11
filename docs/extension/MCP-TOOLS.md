@@ -47,6 +47,22 @@ Labels are probabilistic. Nothing is written back to progress.
 
 Duration within a few percent is not, by itself, treated as the same recording. Title, author, narrator, language, abridgement, series, and sequence are compared. Publisher is reported when it differs.
 
+## Administrator reads (extension 0.1.1)
+
+These tools are registered with `admin: True`. Core `allowed()` hides them from `tools/list` and rejects `tools/call` for non-administrators. Handlers also refuse a non-admin caller. Personal tools are unchanged.
+
+Each call is self-contained. Naming another user, or asking for all users, does not change later `my_progress`, `taste`, or `start_next` results. The server cannot stop a client from reusing text already in the conversation; it only guarantees that the next personal tool call still uses the authenticated account.
+
+Do not send passwords, tokens, or mail. Unknown or ambiguous names fail. Omitting `user` / `user_id` does not mean “everyone”. Omitting `scope` does not mean `all`.
+
+| Tool | Purpose |
+|---|---|
+| `list_users` | Account id, name, role, linked Audiobookshelf name. Optional `query` |
+| `user_listening` | One named user. `user` or `user_id` required. Progress is paged (`total`, `truncated`). Reuses personal stats, ratings, queue, taste, and gap logic for that subject only |
+| `listening_overview` | All users. `scope=all` required. Popular books and series, current listeners, missing released volumes that affect started series. Not an input to personal recommendations |
+
+Example questions: “What has zz-bea listened to recently?”, “Which missing books should I prioritize for zz-bea?”, “Which series are most popular among all users?”, then “What should I listen to next?” still means the authenticated account.
+
 ## Upstream tools
 
 The nine read-only upstream names stay available. Write tools stay hidden unless their existing switches are on. Those switches are unrelated to this package.

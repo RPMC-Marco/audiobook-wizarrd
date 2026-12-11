@@ -1062,5 +1062,17 @@
  "Sammelbericht der Warteschlange. Sucht nicht im Katalog und schreibt nicht.": "Batch preview of the maintenance queue. Does not search the catalogue and does not write.",
  "Bandnummern, fehlende Kennungen, unterschiedliche Sprecher und Sammelbände. Nur Vorschau.": "Series numbering, missing identifiers, narrator disagreement, and omnibus rows. Preview only.",
  "Katalogtreffer für ein Buch, nach Rang. Kanada wird bevorzugt. Eine andere kanadische Aufnahme wird nicht vorgeschlagen. Nur Vorschau.": "Rank catalogue candidates for one book. Canada is preferred. A different Canadian recording is not proposed. Preview only.",
- "Kapitel für die Region ca gegen die Laufzeit der Datei prüfen. Passende Zeitmarken bleiben. Nur Vorschau.": "Validate chapters for region ca against the file duration. Keeps timestamps when they already align. Preview only."
+ "Kapitel für die Region ca gegen die Laufzeit der Datei prüfen. Passende Zeitmarken bleiben. Nur Vorschau.": "Validate chapters for region ca against the file duration. Keeps timestamps when they already align. Preview only.",
+ "Konten auflisten (id, Name, Rolle, verknüpftes Audiobookshelf-Konto). Keine Passwörter oder Schlüssel. Nur Administratoren. Gilt nur für diese Anfrage.": "List accounts (id, name, role, linked Audiobookshelf account). No passwords or keys. Administrators only. This request only.",
+ "Hördaten eines ausdrücklich genannten Benutzers (user oder user_id Pflicht). Fortschritt, Sitzungen, Bewertungen, Leseliste, Serienlücken und Geschmack. Nur diese Anfrage, nur lesen. Persönliche Werkzeuge bleiben beim angemeldeten Konto.": "Listening data for an explicitly named user (user or user_id required). Progress, sessions, ratings, queue, series gaps, and taste. This request only, read-only. Personal tools stay on the authenticated account.",
+ "Höraktivität aller Benutzer. Pflicht: scope=all. Ohne scope keine Gesamtauswertung. Nicht als Eingabe für persönliche Empfehlungen verwenden. Nur Administratoren, nur lesen.": "Listening activity across all users. Required: scope=all. Without scope there is no all-user report. Do not use this as input for personal recommendations. Administrators only, read-only.",
+ "Dieses Werkzeug ist nur für Administratoren": "This tool is for administrators only",
+ "Benutzer angeben (user oder user_id). Ohne Angabe kein anderer Benutzer und nicht alle.": "Name a user (user or user_id). Without that, this is not another user and not all users.",
+ "Unbekannter Benutzer": "Unknown user",
+ "Mehrere Benutzer passen: {0}": "Several users match: {0}",
+ "user und user_id zeigen auf verschiedene Konten": "user and user_id point to different accounts",
+ "scope=all ist nötig für den Gesamtbericht. Ohne scope keine Auswertung über alle Benutzer.": "scope=all is required for the all-user report. Without scope there is no all-user analysis.",
+ "user_id muss eine Zahl sein": "user_id must be a number",
+ "include muss eine nicht leere Liste sein": "include must be a non-empty list",
+ "Unbekannter Berichtsteil: {0}": "Unknown report section: {0}"
 }

@@ -1,6 +1,6 @@
-# Known limitations for extension 0.1.0
+# Known limitations for extension 0.1.1
 
-Upstream version remains 0.13.0. The extension version is 0.1.0 and its mode is preview.
+Upstream version remains 0.13.0. The extension version is 0.1.1 and its mode is preview.
 
 ## Listening hours
 
@@ -15,7 +15,8 @@ Metadata and chapter tools never write. `apply` is false. A shop listing is not 
 ## Other limits
 
 - Collections, playlists, and author records from the media server are not tools.
-- Progress lists return at most 100 books. Other caps are in `MCP-TOOLS.json`.
+- Personal progress lists still return at most 100 books. `user_listening` pages progress (default 200, max 500) and sets `truncated` when more remain.
+- MCP `initialize` instructions stay the upstream string. Admin isolation is in tool descriptions, response `isolation` fields, and this documentation. Conversation history can still influence a model even when the next personal tool call is correctly scoped.
 - Taste omits genres and tags unless `include_catalogue` is set.
 - Catalogue status is shop coverage, not a statement that a story is finished.
 - `ABW_EXT=0` removes the extension tools. The core fixes for missing counts, personal hours, chapter region, and the API-key link stay.

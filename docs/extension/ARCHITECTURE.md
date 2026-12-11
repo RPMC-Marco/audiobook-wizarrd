@@ -6,7 +6,7 @@ AudioBook Wizarrd remains one process and one MCP endpoint. Custom behaviour is 
 
 Modules 1 and 2 only read. They do not change the database schema. Module 3 (stored preferences and story-completion verdicts) is not imported. Module 4 in this phase is preview only: it ranks metadata and chapters and does not call Audiobookshelf Quick Match, batch Quick Match, or any write route.
 
-Personal listening queries use the linked account on the caller. They do not call `metrics.collect()` for a person's hours, and they do not call `foryou.suggestions`, which records wanted catalogue ids. An administrator does not see other people's progress through these tools.
+Personal listening queries use the linked account on the caller. They do not call `metrics.collect()` for a person's hours, and they do not call `foryou.suggestions`, which records wanted catalogue ids. Personal tools never read another account. Administrator-only tools (`list_users`, `user_listening`, `listening_overview`) can read another user or all users when that request names the target or sets `scope=all`. That scope is per request. There is no switched session and no write path.
 
 The image copies the package to `/app/abw_ext`. No extra Python dependencies are required.
 

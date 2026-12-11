@@ -16,6 +16,8 @@ Extension 0.1.0 on AudioBook Wizarrd 0.13.0. Tag `ext-v0.1.0`. Image `ghcr.io/rp
 
 ## Unreleased
 
+Extension 0.1.1: administrator-only MCP tools `list_users`, `user_listening`, and `listening_overview`. Explicit target or `scope=all` per request. Personal tools unchanged. Not deployed.
+
 Week totals use the same day boundary as upstream: the session day seven days ago through today. Another client that applies a rolling cutoff can drop that oldest day.
 
 Read-only extension on AudioBook Wizarrd 0.13.0.

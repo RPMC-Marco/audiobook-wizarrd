@@ -1040,5 +1040,17 @@
  "Suche «{0}» ({1}): {2}": "Recherche « {0} » ({1}) : {2}",
  "Unsichere Download-Adresse beim NZB-Abruf": "Adresse de téléchargement non sécurisée lors de la récupération du NZB",
  "{0} Indexer erreichbar": "{0} indexeurs joignables",
- "{0} Indexer ohne Prowlarr": "{0} indexeurs sans Prowlarr"
+ "{0} Indexer ohne Prowlarr": "{0} indexeurs sans Prowlarr",
+ "Konten auflisten (id, Name, Rolle, verknüpftes Audiobookshelf-Konto). Keine Passwörter oder Schlüssel. Nur Administratoren. Gilt nur für diese Anfrage.": "Lister les comptes (id, nom, rôle, compte Audiobookshelf lié). Pas de mots de passe ni de clés. Administrateurs uniquement. Cette requête seulement.",
+ "Hördaten eines ausdrücklich genannten Benutzers (user oder user_id Pflicht). Fortschritt, Sitzungen, Bewertungen, Leseliste, Serienlücken und Geschmack. Nur diese Anfrage, nur lesen. Persönliche Werkzeuge bleiben beim angemeldeten Konto.": "Données d'écoute d'un utilisateur nommé explicitement (user ou user_id obligatoire). Progression, sessions, notes, file, lacunes de série et goût. Cette requête seulement, lecture seule. Les outils personnels restent sur le compte authentifié.",
+ "Höraktivität aller Benutzer. Pflicht: scope=all. Ohne scope keine Gesamtauswertung. Nicht als Eingabe für persönliche Empfehlungen verwenden. Nur Administratoren, nur lesen.": "Activité d'écoute de tous les utilisateurs. Obligatoire : scope=all. Sans scope, pas de rapport global. Ne pas utiliser comme entrée pour des recommandations personnelles. Administrateurs uniquement, lecture seule.",
+ "Dieses Werkzeug ist nur für Administratoren": "Cet outil est réservé aux administrateurs",
+ "Benutzer angeben (user oder user_id). Ohne Angabe kein anderer Benutzer und nicht alle.": "Indiquer un utilisateur (user ou user_id). Sans cela, ce n'est ni un autre utilisateur ni tous les utilisateurs.",
+ "Unbekannter Benutzer": "Utilisateur inconnu",
+ "Mehrere Benutzer passen: {0}": "Plusieurs utilisateurs correspondent : {0}",
+ "user und user_id zeigen auf verschiedene Konten": "user et user_id désignent des comptes différents",
+ "scope=all ist nötig für den Gesamtbericht. Ohne scope keine Auswertung über alle Benutzer.": "scope=all est requis pour le rapport global. Sans scope, pas d'analyse tous utilisateurs.",
+ "user_id muss eine Zahl sein": "user_id doit être un nombre",
+ "include muss eine nicht leere Liste sein": "include doit être une liste non vide",
+ "Unbekannter Berichtsteil: {0}": "Section de rapport inconnue : {0}"
 }
