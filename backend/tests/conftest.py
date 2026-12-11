@@ -1,8 +1,11 @@
 """Tests arbeiten nie mit der echten Datenbank: Datenordner vor dem ersten Import umlenken."""
 import os
+import sys
 import tempfile
+from pathlib import Path
 
 os.environ["ABW_DATA_DIR"] = tempfile.mkdtemp(prefix="abw-test-")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins"))
 
 import pytest  # noqa: E402
 
