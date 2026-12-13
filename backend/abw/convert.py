@@ -121,17 +121,20 @@ def convert(book: dict, report=lambda pct: None) -> dict:
         if cover:
             cmd += ["-map", "2:v", "-c:v", "copy", "-disposition:v", "attached_pic"]
         cmd += ["-movflags", "+faststart", "-f", "ipod", "-progress", "pipe:1", str(part)]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for line in proc.stdout:
-            if line.startswith("out_time_ms="):
-                try:
-                    report(min(0.99, int(line.split("=")[1]) / 1e6 / total))
-                except ValueError:
-                    pass
-        err = proc.stderr.read()
-        if proc.wait() != 0:
-            part.unlink(missing_ok=True)
-            raise RuntimeError(f"ffmpeg ist gescheitert: {err.strip()[-200:]}")
+        # stderr in eine Datei: eine Pipe, die erst nach stdout gelesen wird, läuft bei vielen Fehlermeldungen
+        # (beschädigte MP3) voll, dann warten ffmpeg und wir für immer aufeinander
+        with open(Path(tmp) / "ffmpeg.log", "w+", encoding="utf-8", errors="replace") as log:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log, text=True)
+            for line in proc.stdout:
+                if line.startswith("out_time_ms="):
+                    try:
+                        report(min(0.99, int(line.split("=")[1]) / 1e6 / total))
+                    except ValueError:
+                        pass
+            if proc.wait() != 0:
+                part.unlink(missing_ok=True)
+                log.seek(0)
+                raise RuntimeError(f"ffmpeg ist gescheitert: {log.read().strip()[-200:]}")
 
     # Prüfung gegen die Originale, bevor irgendetwas verschoben wird
     try:

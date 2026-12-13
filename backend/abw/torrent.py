@@ -1,6 +1,7 @@
 """Quelle AudioBookBay: Suche über Prowlarr (Torrent-Indexer), Download über qBittorrent in einen eigenen Ordner."""
 import base64
 import hashlib
+import logging
 import re
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -8,6 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from . import config
+
+log = logging.getLogger("abw.torrent")
 
 _releases: dict[str, tuple[float, dict]] = {}
 META_TIMEOUT_MIN = 20     # ohne Metadaten gilt ein Torrent als tot
@@ -63,12 +66,23 @@ def remember(raw: dict) -> None:
 
 
 def known(guid: str) -> bool:
-    return guid in _releases
+    return _hit(guid) is not None
+
+def _hit(guid: str) -> tuple[float, dict] | None:
+    """Roh-Treffer aus dem Speicher, sonst aus der Datenbank (gespeicherte Treffer, ohne Schlüssel)."""
+    hit = _releases.get(guid)
+    if not hit:
+        from . import links
+        raw = links.load("torrent", guid)
+        if raw:
+            hit = _releases[guid] = (time.time(), raw)
+    return hit
+
 
 
 def fetch(guid: str) -> dict:
     """Magnet-Link oder Torrent-Datei zum Treffer holen: {'magnet': ...} oder {'file': bytes}."""
-    hit = _releases.get(guid)
+    hit = _hit(guid)
     if not hit:
         raise LookupError("Der Treffer ist nicht mehr im Zwischenspeicher. Bitte neu suchen.")
     raw = hit[1]
@@ -276,7 +290,11 @@ def status_generic(rows: list[dict], client) -> dict[int, dict]:
     out: dict[int, dict] = {}
     now = time.time()
     for r in rows:
-        t = client.get(r["client_id"], r["marker"])
+        try:
+            t = client.get(r["client_id"], r["marker"])
+        except Exception as exc:  # noqa: BLE001 - ein Fehler bei einem Download hält die anderen nicht auf
+            log.warning("Stand von %s nicht abgefragt: %s", r["marker"], exc)
+            continue
         if not t:
             out[r["id"]] = {"state": "failed", "error": "Der Torrent ist im Download-Client nicht mehr vorhanden"}
             continue

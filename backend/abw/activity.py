@@ -7,7 +7,7 @@ BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
 
 def source_name(key: str) -> str:
     src = plugins.get(key)
-    return BUILTIN.get(key) or (src.name if src else key)
+    return BUILTIN.get(key) or (src.name if src else {"manual": "Handimport"}.get(key, key))
 
 
 def _since(col: str) -> str:

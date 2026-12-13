@@ -258,6 +258,10 @@ def _fetch_files(marker: str, files: list[tuple[str, str]]) -> None:
     except Exception as exc:  # noqa: BLE001
         log.warning("Debrid-Dateien für %s nicht geladen: %s", marker, exc)
         st["error"] = str(exc)[:200]
+        st["retry_at"] = time.time() + FETCH_RETRY_S
+
+
+FETCH_RETRY_S = 1800  # nach einem Fehler (etwa 429 des Dienstes) erst so viel später neu versuchen, sonst bleibt das Limit offen
 
 
 def _local(marker: str, files_fn, total: int) -> dict:
@@ -267,13 +271,19 @@ def _local(marker: str, files_fn, total: int) -> dict:
     with _lock:
         st = _fetching.get(marker)
         if st and st.get("error"):
-            err = st["error"]
-            _fetching.pop(marker, None)  # beim nächsten Lauf neu versuchen
-            return {"progress": 0.99, "state": "downloading", "error": err}
+            if time.time() < st.get("retry_at", 0):
+                return {"progress": 0.99, "state": "downloading", "error": st["error"]}
+            st = None  # Wartezeit vorbei: neu versuchen
         if not st or not st["thread"].is_alive():
             st = {"done": 0, "total": total, "error": None}
-            st["thread"] = threading.Thread(target=_fetch_files, args=(marker, files_fn()), daemon=True, name="abw-debrid")
             _fetching[marker] = st
+            try:
+                files = files_fn()
+            except Exception as exc:  # noqa: BLE001 - etwa 429 beim Freischalten der Links
+                log.warning("Debrid-Links für %s nicht freigeschaltet: %s", marker, exc)
+                st.update(error=str(exc)[:200], retry_at=time.time() + FETCH_RETRY_S)
+                return {"progress": 0.99, "state": "downloading", "error": st["error"]}
+            st["thread"] = threading.Thread(target=_fetch_files, args=(marker, files), daemon=True, name="abw-debrid")
             st["thread"].start()
     pct = st["done"] / st["total"] if st["total"] else 0
     return {"progress": 0.9 + 0.09 * min(pct, 1), "state": "downloading", "last_activity": time.time()}

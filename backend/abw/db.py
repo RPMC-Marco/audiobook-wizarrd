@@ -168,6 +168,9 @@ CREATE TABLE IF NOT EXISTS author_auto (
     lang TEXT NOT NULL, series_asin TEXT NOT NULL, author_norm TEXT NOT NULL, created TEXT NOT NULL,
     PRIMARY KEY(lang, series_asin)
 );
+-- Download-Adressen gespeicherter Treffer ohne Schlüssel (abw/links.py), kind usenet oder torrent
+CREATE TABLE IF NOT EXISTS release_link (kind TEXT NOT NULL, guid TEXT NOT NULL, saved TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind, guid));
+CREATE INDEX IF NOT EXISTS idx_release_link_saved ON release_link(saved);
 CREATE TABLE IF NOT EXISTS cache (
     key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at TEXT NOT NULL
 );
@@ -331,7 +334,7 @@ def migrate_users(c) -> None:
         c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
             "player_settings": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
             **{f"feature_{k}": "1" for k in ("authors", "listen", "discover", "ratings", "history", "stats", "users")}}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
@@ -347,7 +350,7 @@ def features() -> dict[str, bool]:
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
-            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"}
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge"}
 
 
 def stored(key: str) -> str:

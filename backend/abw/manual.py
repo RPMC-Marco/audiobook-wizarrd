@@ -2,7 +2,7 @@
 
 Quellen sind der Eingangsordner (`ABW_IMPORT_ROOT`, nur lesend eingebunden) und Ordner in den Download-Zielen,
 die zu keinem ABW-Download gehören. Beim Übernehmen wird der Ordner in einen eigenen `abw-<buch>-<zufall>`-Ordner
-im Usenet-Ziel kopiert und als angekommener Download eingetragen. Danach laufen Ankunftsprüfung, Vergleich mit dem
+im Usenet-Ziel kopiert (ohne Usenet in `handimport` im Datenordner) und als angekommener Download eingetragen. Danach laufen Ankunftsprüfung, Vergleich mit dem
 Bestand und Ablage wie bei jedem Download. Der Quellordner bleibt unverändert; die Kopie räumt «Aufräumen» später weg.
 """
 import os
@@ -173,14 +173,25 @@ def _inside_roots(path: Path) -> bool:
     return any(p.is_relative_to(r.resolve()) and p != r.resolve() for _, r in roots())
 
 
+def staging() -> tuple[str, Path]:
+    """Wohin der Handimport kopiert: ins Usenet-Ziel, wenn es eingerichtet ist (wie bisher), sonst in einen eigenen
+    Ordner im Datenordner. Torrent-Ziele scheiden aus, dort gehören die Ordner dem Download-Programm."""
+    usenet = config.USENET_COMPLETE_ROOT
+    if usenet and Path(usenet).is_dir():
+        return "usenet", Path(usenet)
+    try:
+        config.MANUAL_STAGING_ROOT.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ValueError(f"Der Zwischenordner für den Handimport lässt sich nicht anlegen ({config.MANUAL_STAGING_ROOT}): {exc}") from exc
+    return "manual", config.MANUAL_STAGING_ROOT
+
+
 def start(path: str, book_id: int) -> dict:
     """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund."""
     src = Path(path)
     if not src.is_dir() or not _inside_roots(src):
         raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
-    dest_root = config.USENET_COMPLETE_ROOT
-    if not dest_root or not Path(dest_root).is_dir():
-        raise ValueError("Das Usenet-Ziel ist nicht eingerichtet; dorthin kopiert der Handimport")
+    source, dest_root = staging()
     c = db.conn()
     book = c.execute("SELECT id, title, owned FROM book WHERE id=?", (book_id,)).fetchone()
     if not book:
@@ -199,7 +210,7 @@ def start(path: str, book_id: int) -> dict:
             did = db.conn().execute(
                 "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces)"
                 " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (book_id, "usenet", "Handimport", src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
+                (book_id, source, "Handimport", src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": did,
                            "text": "Kopiert, wird geprüft (Tab «Prüfen»)" + (", danach mit dem Bestand verglichen" if book["owned"] else "")}
             from . import tasks

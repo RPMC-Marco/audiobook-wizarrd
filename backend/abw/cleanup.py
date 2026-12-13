@@ -1,4 +1,5 @@
-"""Aufräumen der Download-Reste. Verschiebt in einen Papierkorb; endgültig gelöscht wird nur auf ausdrücklichen Knopfdruck."""
+"""Aufräumen der Download-Reste. Verschiebt in einen Papierkorb; endgültig gelöscht wird auf Knopfdruck oder, wenn eingeschaltet,
+automatisch nach der eingestellten Frist."""
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,10 +10,19 @@ TRASH = ".abw-papierkorb"
 FINISHED = {"done": "Abgelegt und im Bestand", "failed": "Download defekt", "rejected": "Verworfen oder durchgefallen",
             "split": "Sammelband, in Einzelbände aufgeteilt"}
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
+MAX_KEEP_DAYS = 30
+
+
+def keep_days() -> int:
+    """Wie viele Tage ein Ordner im Papierkorb bleibt, bevor «Ältere löschen» oder das automatische Leeren ihn erfasst."""
+    try:
+        return min(MAX_KEEP_DAYS, max(0, int(db.stored("trash_keep_days"))))
+    except ValueError:
+        return int(db.DEFAULTS["trash_keep_days"])
 
 
 def roots() -> list[Path]:
-    return [config.USENET_COMPLETE_ROOT, config.TORRENT_COMPLETE_ROOT] + [s.root for s in plugins.sources()]
+    return [config.USENET_COMPLETE_ROOT, config.TORRENT_COMPLETE_ROOT, config.MANUAL_STAGING_ROOT] + [s.root for s in plugins.sources()]
 
 
 def _root_name(root: Path) -> str:
@@ -20,6 +30,8 @@ def _root_name(root: Path) -> str:
         return "AudioBookBay"
     if root == config.USENET_COMPLETE_ROOT:
         return "Usenet"
+    if root == config.MANUAL_STAGING_ROOT:
+        return "Handimport"
     return " / ".join(s.name for s in plugins.sources() if s.root == root) or root.name
 
 
@@ -115,4 +127,11 @@ def auto(progress=lambda msg: None) -> str:
     else:
         r = run(min_age_hours=24)
         msg = f"{r['moved']} Ordner in den Papierkorb verschoben ({round(r['bytes'] / 1e6)} MB)" if r["moved"] else "Nichts aufzuräumen"
-    return "; ".join([msg, f"{tags} unbenutzte Etiketten in qBittorrent gelöscht"]) if tags else msg
+    parts = [msg]
+    if db.setting("auto_trash_purge") == "1":
+        p = purge(keep_days())
+        if p["removed"]:
+            parts.append(f"{p['removed']} Ordner aus dem Papierkorb endgültig gelöscht ({round(p['bytes'] / 1e6)} MB)")
+    if tags:
+        parts.append(f"{tags} unbenutzte Etiketten in qBittorrent gelöscht")
+    return "; ".join(parts)

@@ -22,6 +22,8 @@ def clean(name: str) -> str:
 def source_root(source: str) -> Path:
     if src := plugins.get(source):
         return src.root
+    if source == "manual":
+        return config.MANUAL_STAGING_ROOT
     return config.TORRENT_COMPLETE_ROOT if source == "audiobookbay" else config.USENET_COMPLETE_ROOT
 
 

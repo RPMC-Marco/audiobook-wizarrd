@@ -1,5 +1,6 @@
 """Geführte und automatische Suche, Start von Downloads und deren Verfolgung."""
 import hashlib
+import logging
 import json
 import secrets
 import threading
@@ -9,7 +10,9 @@ from pathlib import Path
 
 import httpx
 
-from . import bundle, config, db, importer, integrity, plugins, scoring, torrent, usenet, verify
+from . import bundle, config, db, importer, integrity, links, plugins, scoring, torrent, usenet, verify
+
+log = logging.getLogger("abw.search")
 
 BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
 
@@ -53,6 +56,9 @@ HIDE_DAYS = 30  # «1 Monat ausblenden»: so lange fehlt ein Treffer in der Ausw
 PACK_SPLIT_TEXT = ". Die Länge je Band passt zu Audible; aufgeteilt wird nach Bandnummer, Titel oder Laufzeit."  # aus diagnose.runtime_finding
 PACK_UNSPLIT_TEXT = (". Die Länge je Band passt zu Audible, aber welche Bände er enthält, liess sich nicht bestimmen: nicht aufgeteilt."
                      " Wird nicht als einzelner Band abgelegt; verwerfen oder später neu prüfen.")
+# Laufzeit-Befunde aus diagnose.runtime_finding, die auf eine andere Fassung desselben Bandes deuten können
+OTHER_VERSION = {"other", "short"}
+OTHER_VERSION_TEXT = ". Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen."
 _auto: dict[int, dict] = {}  # Serien-ID -> Stand der automatischen Suche
 
 
@@ -278,6 +284,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
            "results": results, "errors": errors, "sources": sources, "queries": usenet.queries(book), "paused": paused}
     # Treffer aufbewahren (ohne Download-Adressen), damit sie später sofort wieder da sind
     c.execute("INSERT OR REPLACE INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)", (book_id, _now(), json.dumps(out)))
+    links.save_results(results)  # Download-Adressen dazu, damit «Download» auch Tage später ohne neue Suche geht
     # Liste «Treffer wählen» nachführen: zeigt die frische Suche keinen unsicheren Treffer mehr, fällt der Band heraus
     unsure = open_unsure(results)
     if unsure:
@@ -368,12 +375,19 @@ def track(progress=lambda msg: None) -> str:
         return "Keine laufenden Downloads"
     st: dict = {}
     nzb = [r for r in rows if r["source"] == "usenet"]
+    # Jede Quelle für sich: fällt ein Client aus, werden die übrigen Downloads trotzdem nachgeführt
     if nzb and usenet.sab_configured():
-        by_id = usenet.status({r["client_id"] for r in nzb})
-        st.update({r["id"]: by_id[r["client_id"]] for r in nzb if r["client_id"] in by_id})
+        try:
+            by_id = usenet.status({r["client_id"] for r in nzb})
+            st.update({r["id"]: by_id[r["client_id"]] for r in nzb if r["client_id"] in by_id})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Usenet-Stand nicht abgefragt: %s", exc)
     tor = [dict(r) for r in rows if r["source"] == "audiobookbay"]
     if tor and torrent.configured():
-        st.update(torrent.status(tor))
+        try:
+            st.update(torrent.status(tor))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Torrent-Stand nicht abgefragt: %s", exc)
     for src in plugins.sources():
         own = [dict(r) for r in rows if r["source"] == src.key]
         if own and src.configured():
@@ -488,6 +502,13 @@ def verify_arrived(progress=lambda msg: None) -> str:
             # Sammelpack erkannt, aber welche Bände er enthält, war nicht zu bestimmen (sonst wäre er oben aufgeteilt worden):
             # nicht still verwerfen, sondern unter «Entscheiden» zeigen. Als einzelner Band ablegen lässt er sich nicht.
             pack["text"] = pack["text"].removesuffix(PACK_SPLIT_TEXT) + PACK_UNSPLIT_TEXT
+            v["verdict"] = "review"
+        fails = [x for x in v["checks"] if x["status"] == "fail"]
+        if v["verdict"] == "rejected" and not r["replaces"] and fails and all(x.get("kind") in OTHER_VERSION for x in fails):
+            # Nur die Laufzeit weicht ab, alles andere passt: oft eine andere Aufnahme desselben Buches (anderer Sprecher,
+            # andere Ausgabe). Nicht still verwerfen, sondern unter «Entscheiden» zeigen; abgelegt wird nur von Hand.
+            for x in fails:
+                x["status"], x["text"] = "warn", x["text"] + OTHER_VERSION_TEXT
             v["verdict"] = "review"
         state = {"passed": "verified", "review": "review", "rejected": "rejected"}[v["verdict"]]
         error = next((x["text"] for x in v["checks"] if x["status"] == "fail"), None)

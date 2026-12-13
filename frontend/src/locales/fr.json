@@ -1,4 +1,6 @@
 {
+ "Serie entfernen": "Supprimer la série",
+ "Serie «{{v0}}» entfernen? Alle fehlenden Bände verschwinden aus ABW.": "Supprimer la série « {{v0}} » ? Tous ses tomes manquants disparaîtront d’ABW.",
  " (dieses Gerät)": " (cet appareil)",
  " (dort gesperrt oder gelöscht)": " (désactivé ou supprimé là-bas)",
  " (nicht durchsucht)": " (non recherché)",
@@ -1203,7 +1205,6 @@
  "Verknüpfung getrennt.": "Association supprimée.",
  "Verknüpfung von «{{v0}}» mit «{{v1}}» trennen? Das Audiobookshelf-Passwort gilt danach hier nicht mehr, der Hörfortschritt wird nicht mehr gezeigt.": "Dissocier « {{v0}} » de « {{v1}} » ? Le mot de passe Audiobookshelf ne sera ensuite plus valable ici et la progression d'écoute ne sera plus affichée.",
  "Verlauf": "Historique",
- "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird nur von Hand.": "Déplace les restes de téléchargement dans la corbeille un jour après la fin. La suppression définitive ne se fait qu'à la main.",
  "Verstanden": "Compris",
  "Verteilung der Sterne": "Répartition des étoiles",
  "Verwaltung": "Administration",
@@ -1749,5 +1750,12 @@
  "Usenet-Indexer direkt eintragen, ohne Prowlarr. Adresse und API-Schlüssel stehen im Profil beim Indexer. Geht auch zusammen mit Prowlarr.": "Ajouter des indexeurs Usenet directement, sans Prowlarr. L'adresse et la clé API se trouvent dans votre profil chez l'indexeur. Fonctionne aussi avec Prowlarr.",
  "Zählt nicht mehr als fehlend und wird nicht gesucht, z. B. für Zwischenbände oder Ableger": "Ne compte plus comme manquant et n'est pas recherché, p. ex. pour les tomes intermédiaires ou dérivés",
  "Zählt wieder als fehlend und wird gesucht": "Compte de nouveau comme manquant et est recherché",
- "Leer = 3030, 3050, 3060. Nur für Hörbücher; E-Books sucht ABW immer in 7020": "Vide = 3030, 3050, 3060. Livres audio uniquement ; ABW cherche toujours les livres numériques dans 7020"
+ "Leer = 3030, 3050, 3060. Nur für Hörbücher; E-Books sucht ABW immer in 7020": "Vide = 3030, 3050, 3060. Livres audio uniquement ; ABW cherche toujours les livres numériques dans 7020",
+ "1 Tag": "1 jour",
+ "Alles endgültig löschen": "Tout supprimer définitivement",
+ "Aufbewahren": "Conserver",
+ "Danach automatisch endgültig löschen": "Ensuite supprimer définitivement, automatiquement",
+ "Den ganzen Papierkorb leeren ({{n}} Ordner, {{size}})? Das lässt sich nicht rückgängig machen.": "Vider toute la corbeille ({{n}} dossiers, {{size}}) ? Cette action est irréversible.",
+ "{{v0}} Tage": "{{v0}} jours",
+ "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Déplace les restes de téléchargements dans la corbeille un jour après leur fin. Ils sont supprimés définitivement à la main ou, si activé ci-dessous, après le délai choisi."
 }

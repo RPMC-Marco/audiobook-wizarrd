@@ -249,7 +249,10 @@ Audiobookshelf account, so other clients keep working side by side.
   better edition – by hand or automatically, three books an hour. A new copy only replaces the old one after the arrival check finds
   it clearly better
 - **Manual import:** folders in an inbox or download folder that ABW did not download itself are listed with suggestions which book
-  they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched
+  they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched.
+  The copy goes to the Usenet download folder or, without Usenet, to `handimport` in the data folder
+- **Cleanup:** leftovers of finished downloads move to a trash folder after a day; you choose how many days the trash keeps them
+  (0–30, default 14), can empty it completely, and can let ABW delete them for good after that time
 - **Minimum free space:** no new download starts below a free-space limit for the download and library folders, you get a notification instead
 - Scoring knows **abridged editions** (at most *possible*) and **German releases of English books**, also German omnibus packs
 - **Review** page for everything that needs a decision: import anyway, discard, check again, pick a result, link language editions,

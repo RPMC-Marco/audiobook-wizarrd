@@ -10,6 +10,7 @@ from . import langs
 
 DATA_DIR = Path(os.environ.get("ABW_DATA_DIR", "./data"))
 DB_PATH = DATA_DIR / "abw.db"
+MANUAL_STAGING_ROOT = DATA_DIR / "handimport"  # Zwischenordner des Handimports, wenn kein Usenet-Ziel eingerichtet ist
 STATIC_DIR = Path(os.environ.get("ABW_STATIC_DIR", "../frontend/dist"))
 
 # Sprachen der Hörbücher, in dieser Reihenfolge (Englisch zuerst: Original der meisten Übersetzungen); siehe langs.py

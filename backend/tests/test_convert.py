@@ -1,6 +1,8 @@
 """Umwandlung an echten kleinen Tondateien: M4B entsteht, Originale landen im Papierkorb, nichts geht verloren."""
+import os
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -42,3 +44,20 @@ def test_single_file_or_existing_m4b_is_refused(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         convert.convert(book)
     assert len(list(folder.glob("*.mp3"))) == 2 and not trash.exists()
+
+
+def test_lots_of_ffmpeg_errors_do_not_hang(tmp_path, monkeypatch):
+    book, folder, trash = make_book(tmp_path, monkeypatch)
+    # ein ffmpeg davor, das beim Zusammenfügen mehr auf stderr schreibt als in eine Pipe passt (wie bei beschädigten MP3)
+    shim = tmp_path / "bin" / "ffmpeg"
+    shim.parent.mkdir()
+    shim.write_text('#!/bin/sh\ncase "$*" in *concat*) head -c 1000000 /dev/zero >&2 ;; esac\n'
+                    f'exec {shutil.which("ffmpeg")} "$@"\n')
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    result = []
+    worker = threading.Thread(target=lambda: result.append(convert.convert(book)), daemon=True)
+    worker.start()
+    worker.join(timeout=60)
+    assert not worker.is_alive(), "convert() hängt"
+    assert result[0]["files"] == 3

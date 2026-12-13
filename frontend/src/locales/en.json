@@ -1,4 +1,6 @@
 {
+ "Serie entfernen": "Remove series",
+ "Serie «{{v0}}» entfernen? Alle fehlenden Bände verschwinden aus ABW.": "Remove the series “{{v0}}”? All its missing volumes will disappear from ABW.",
  " (dieses Gerät)": " (this device)",
  " (dort gesperrt oder gelöscht)": " (disabled or deleted there)",
  " (nicht durchsucht)": " (not searched)",
@@ -1062,7 +1064,6 @@
  "Verknüpfung getrennt.": "Link broken.",
  "Verknüpfung von «{{v0}}» mit «{{v1}}» trennen? Das Audiobookshelf-Passwort gilt danach hier nicht mehr, der Hörfortschritt wird nicht mehr gezeigt.": "Should the link between ‘{{v0}}’ and ‘{{v1}}’ be removed? If so, the Audiobookshelf password will no longer be valid here, and listening progress will no longer be displayed.",
  "Verlauf": "History",
- "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird nur von Hand.": "Moves download leftovers to the trash one day after they are done. Nothing is deleted permanently unless you do it by hand.",
  "Verstanden": "Understood",
  "Verteilung der Sterne": "Star ratings",
  "Verwerfen": "Discard",
@@ -1894,5 +1895,12 @@
  "Usenet-Indexer direkt eintragen, ohne Prowlarr. Adresse und API-Schlüssel stehen im Profil beim Indexer. Geht auch zusammen mit Prowlarr.": "Add Usenet indexers directly, without Prowlarr. URL and API key are in your profile at the indexer. Works alongside Prowlarr too.",
  "Zählt nicht mehr als fehlend und wird nicht gesucht, z. B. für Zwischenbände oder Ableger": "No longer counts as missing and is not searched, e.g. for in-between volumes or spin-offs",
  "Zählt wieder als fehlend und wird gesucht": "Counts as missing again and is searched",
- "Leer = 3030, 3050, 3060. Nur für Hörbücher; E-Books sucht ABW immer in 7020": "Empty = 3030, 3050, 3060. Audiobooks only; ABW always searches e-books in 7020"
+ "Leer = 3030, 3050, 3060. Nur für Hörbücher; E-Books sucht ABW immer in 7020": "Empty = 3030, 3050, 3060. Audiobooks only; ABW always searches e-books in 7020",
+ "1 Tag": "1 day",
+ "Alles endgültig löschen": "Delete everything permanently",
+ "Aufbewahren": "Keep for",
+ "Danach automatisch endgültig löschen": "Then delete permanently, automatically",
+ "Den ganzen Papierkorb leeren ({{n}} Ordner, {{size}})? Das lässt sich nicht rückgängig machen.": "Empty the whole trash ({{n}} folders, {{size}})? This cannot be undone.",
+ "{{v0}} Tage": "{{v0}} days",
+ "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Moves leftover download folders to the trash one day after they finish. They are deleted for good by hand or, if switched on below, after the set number of days."
 }

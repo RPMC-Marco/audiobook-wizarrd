@@ -1,4 +1,6 @@
 {
+ "Von dieser Serie liegen Bücher im Bestand": "You own books from this series",
+ "Für diese Serie läuft noch ein Download": "A download is still in progress for this series",
  " Passte aber zu: {0} (dort abgelegt).": " But it matched: {0} (imported there).",
  ", {0} Wochen-Zusammenfassungen": ", {0} weekly digests",
  "ABW darf Bücher in die Bibliothek legen": "ABW may import books into the library",
@@ -100,7 +102,6 @@
  "Das Passwort stimmt nicht": "The password is incorrect",
  "Das Schema ist leer": "The scheme is empty",
  "Das Schema muss relativ zur Bibliothek sein, ohne «..»": "The scheme must be relative to the library, without “..”",
- "Das Usenet-Ziel ist nicht eingerichtet; dorthin kopiert der Handimport": "The Usenet target is not set up; manual import copies there",
  "Das bisherige Passwort stimmt nicht": "The current password is incorrect",
  "Das darf nur ein Administrator.": "Only an administrator is permitted to do this.",
  "Das ist ein Hörbuch, kein E-Book": "This is an audiobook, not an e-book",
@@ -513,7 +514,6 @@
  "Verbunden{0}": "Connected{0}",
  "Vergleich mit Bestand": "Compared with library",
  "Verschieben nicht möglich: {0}": "Cannot be moved: {0}",
- "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Moves leftovers of imported, broken and discarded downloads to the trash after one day. Runs only when switched on. Always deletes unused ABW tags in qBittorrent.",
  "Von Hand verworfen": "Discarded by hand",
  "Von dir schon einmal abgelehnt": "You have already rejected this",
  "Vorgemerkt; kommt auf To Read, sobald der Titel in der Bibliothek ist.": "Noted; it goes on To Read as soon as the title is in the library.",
@@ -997,5 +997,11 @@
  "Suche «{0}» ({1}): {2}": "Search “{0}” ({1}): {2}",
  "Unsichere Download-Adresse beim NZB-Abruf": "Insecure download URL when fetching the NZB",
  "{0} Indexer erreichbar": "{0} indexers reachable",
- "{0} Indexer ohne Prowlarr": "{0} indexers without Prowlarr"
+ "{0} Indexer ohne Prowlarr": "{0} indexers without Prowlarr",
+ ". Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen.": ". Everything else matches: possibly a different version. Import it if that version is fine with you, otherwise reject it.",
+ "{0}. Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen.": "{0}. Everything else matches: possibly a different version. Import it if that version is fine with you, otherwise reject it.",
+ "Der Zwischenordner für den Handimport lässt sich nicht anlegen ({0}): {1}": "Could not create the staging folder for manual import ({0}): {1}",
+ "Ungültige Frist": "Invalid number of days",
+ "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Moves leftovers of imported, broken and rejected downloads to the trash after one day. Only runs when the switch is on. Empties the trash after the set number of days, if that is switched on. Always deletes unused ABW tags in qBittorrent.",
+ "{0} Ordner aus dem Papierkorb endgültig gelöscht ({1} MB)": "{0} folders permanently deleted from the trash ({1} MB)"
 }

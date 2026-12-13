@@ -1,4 +1,6 @@
 {
+ "Von dieser Serie liegen Bücher im Bestand": "Des livres de cette série sont dans la bibliothèque",
+ "Für diese Serie läuft noch ein Download": "Un téléchargement est encore en cours pour cette série",
  " Passte aber zu: {0} (dort abgelegt).": " Correspondait toutefois à : {0} (importé là).",
  "# HELP abw_next_release_timestamp Nächste Erscheinung (Unix-Zeit)": "# HELP abw_next_release_timestamp Prochaine sortie (heure Unix)",
  ", {0} Wochen-Zusammenfassungen": ", {0} résumés hebdomadaires",
@@ -142,7 +144,6 @@
  "Das Passwort stimmt nicht": "Le mot de passe est incorrect",
  "Das Schema ist leer": "Le modèle est vide",
  "Das Schema muss relativ zur Bibliothek sein, ohne «..»": "Le modèle doit être relatif à la bibliothèque, sans « .. »",
- "Das Usenet-Ziel ist nicht eingerichtet; dorthin kopiert der Handimport": "La destination Usenet n'est pas configurée ; c'est là que l'import manuel copie",
  "Das bisherige Passwort stimmt nicht": "L'ancien mot de passe est incorrect",
  "Das darf nur ein Administrator.": "Seul un administrateur peut faire cela.",
  "Das ist ein Hörbuch, kein E-Book": "C'est un livre audio, pas un e-book",
@@ -678,7 +679,6 @@
  "Verbunden{0}": "Connecté{0}",
  "Vergleich mit Bestand": "Comparaison avec la bibliothèque",
  "Verschieben nicht möglich: {0}": "Déplacement impossible : {0}",
- "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Déplace dans la corbeille, après un jour, les restes des téléchargements classés, défectueux et rejetés. Ne s'exécute que si l'option est activée. Supprime toujours les étiquettes ABW inutilisées dans qBittorrent.",
  "Verworfen oder durchgefallen": "Rejeté ou échoué",
  "Verworfene Treffer werden nicht geladen": "Les résultats rejetés ne sont pas téléchargés",
  "Von Hand verworfen": "Rejeté à la main",
@@ -997,5 +997,11 @@
  "Suche «{0}» ({1}): {2}": "Recherche « {0} » ({1}) : {2}",
  "Unsichere Download-Adresse beim NZB-Abruf": "Adresse de téléchargement non sécurisée lors de la récupération du NZB",
  "{0} Indexer erreichbar": "{0} indexeurs joignables",
- "{0} Indexer ohne Prowlarr": "{0} indexeurs sans Prowlarr"
+ "{0} Indexer ohne Prowlarr": "{0} indexeurs sans Prowlarr",
+ ". Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen.": ". Tout le reste correspond : peut-être une autre version. Importez-la si elle vous convient, sinon rejetez-la.",
+ "{0}. Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen.": "{0}. Tout le reste correspond : peut-être une autre version. Importez-la si elle vous convient, sinon rejetez-la.",
+ "Der Zwischenordner für den Handimport lässt sich nicht anlegen ({0}): {1}": "Impossible de créer le dossier intermédiaire de l’import manuel ({0}) : {1}",
+ "Ungültige Frist": "Délai invalide",
+ "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Déplace après un jour les restes des téléchargements importés, défectueux ou rejetés dans la corbeille. Ne s’exécute que si l’interrupteur est activé. Vide la corbeille après le délai choisi, si cette option est activée. Supprime toujours les étiquettes ABW inutilisées dans qBittorrent.",
+ "{0} Ordner aus dem Papierkorb endgültig gelöscht ({1} MB)": "{0} dossiers supprimés définitivement de la corbeille ({1} Mo)"
 }

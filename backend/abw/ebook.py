@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, db, importer, langs, libraries, scoring, torrent, usenet
+from . import config, db, importer, langs, libraries, links, scoring, torrent, usenet
 
 
 def has_epub(path) -> bool:
@@ -397,6 +397,7 @@ def guided(book_id: int) -> dict:
     why = blocker(book)
     with _lock:
         hits, errors = search(book, siblings, everything=True)
+    links.save_results(hits)
     can = (usenet.configured() and usenet.sab_configured()) or torrent_ready()
     return {"book": search_mod.book_info(book), "results": hits, "errors": errors,
             "queries": list(dict.fromkeys(usenet.queries(book, audio=False)[:3] + torrent_queries(book))),

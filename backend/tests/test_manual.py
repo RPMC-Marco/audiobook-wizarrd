@@ -52,6 +52,33 @@ def test_folders_suggest_and_start(tmp_path, monkeypatch):
         c.execute("DELETE FROM manual_hidden")
 
 
+def test_ohne_usenet_ziel_in_eigenen_zwischenordner(tmp_path, monkeypatch):
+    """Nur Torrent eingerichtet: der Handimport kopiert in den Zwischenordner im Datenordner (GitHub #30)."""
+    from abw import importer
+    db.init()
+    c = db.conn()
+    torrent, staging = tmp_path / "torrent", tmp_path / "data" / "handimport"
+    _audio(torrent / "Fremder Download")
+    monkeypatch.setattr(config, "IMPORT_ROOT", tmp_path / "fehlt", raising=False)
+    monkeypatch.setattr(config, "USENET_COMPLETE_ROOT", tmp_path / "kein-usenet")
+    monkeypatch.setattr(config, "TORRENT_COMPLETE_ROOT", torrent)
+    monkeypatch.setattr(config, "MANUAL_STAGING_ROOT", staging)
+    bid = c.execute("INSERT INTO book(lang, title, author, owned) VALUES('en', 'Zwischenordner Test', 'A', 0)").lastrowid
+    try:
+        manual.start(str(torrent / "Fremder Download"), bid)
+        for _ in range(50):
+            if not manual._jobs[str(torrent / "Fremder Download")]["running"]:
+                break
+            time.sleep(0.05)
+        row = c.execute("SELECT * FROM download WHERE book_id=?", (bid,)).fetchone()
+        assert row["state"] == "arrived" and row["source"] == "manual"
+        assert (importer.source_dir(dict(row)) / "01.mp3").is_file() and importer.source_dir(dict(row)).parent == staging
+        assert (torrent / "Fremder Download" / "01.mp3").is_file()  # Quelle bleibt
+    finally:
+        c.execute("DELETE FROM download WHERE book_id=?", (bid,))
+        c.execute("DELETE FROM book WHERE id=?", (bid,))
+
+
 def test_asin_im_ordnernamen_geht_vor():
     books = [{"id": 1, "title": "Other Book", "author": "X", "sequence": None, "lang": "en", "owned": 0, "asin": "B0EXAMPLE1",
               "series": None, "series_id": None, "_t": {"other"}, "_s": set(), "_a": set()},

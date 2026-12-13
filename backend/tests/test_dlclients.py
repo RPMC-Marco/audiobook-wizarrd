@@ -172,3 +172,33 @@ def test_realdebrid_behaelt_unterordner(monkeypatch, tmp_path):
     got.clear()
     rd.get("t3", "abw-3-x")
     assert got == [("01.mp3", "https://cdn/1")]
+
+
+def test_fehler_bei_einem_torrent_haelt_die_anderen_nicht_auf():
+    now = time.time()
+
+    class Boom(FakeClient):
+        def get(self, cid, marker):
+            if cid == "kaputt":
+                raise httpx.HTTPStatusError("429", request=httpx.Request("GET", "http://x"), response=httpx.Response(429))
+            return super().get(cid, marker)
+    fc = Boom({"done": {"state": "done", "progress": 1, "added_on": now}})
+    st = torrent.status_generic([{"id": 1, "client_id": "kaputt", "marker": "abw-1"}, {"id": 2, "client_id": "done", "marker": "abw-2"}], fc)
+    assert 1 not in st and st[2]["state"] == "arrived"
+
+
+def test_debrid_wartet_nach_fehler_beim_freischalten(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "TORRENT_COMPLETE_ROOT", tmp_path)
+    dlclients._fetching.pop("abw-8-x", None)
+    calls = []
+
+    def files_fn():
+        calls.append(1)
+        raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://x"), response=httpx.Response(429))
+    first = dlclients._local("abw-8-x", files_fn, 100)
+    assert first["state"] == "downloading" and "429" in first["error"]
+    assert dlclients._local("abw-8-x", files_fn, 100)["error"] and len(calls) == 1  # Wartezeit: kein neuer Versuch
+    dlclients._fetching["abw-8-x"]["retry_at"] = 0
+    dlclients._local("abw-8-x", files_fn, 100)
+    assert len(calls) == 2
+    dlclients._fetching.pop("abw-8-x", None)

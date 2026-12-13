@@ -38,7 +38,7 @@ const GROUPS: Group[] = [
   { n: 2, title: t('Ankommen & Ablegen'), hint: t('was nach dem Download passiert'), tiles: [
     { task: 'verify', title: t('Ankunftsprüfung'), hint: t('Prüft angekommene Hörbücher: Dateien, Laufzeit gegen Audible, Tags und gesprochene Ansage.'),
       subs: [{ key: 'auto_import', label: t('Bestandene Bücher selbst ablegen'), needsImport: true }] },
-    { task: 'cleanup', title: t('Aufräumen'), sw: 'auto_cleanup', hint: t('Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird nur von Hand.') },
+    { task: 'cleanup', title: t('Aufräumen'), sw: 'auto_cleanup', hint: t('Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.') },
   ] },
   { n: 3, title: t('Bestand pflegen'), hint: t('Dateien im Bestand verbessern'), tiles: [
     { task: 'convert', title: t('MP3 zu M4B umwandeln'), sw: 'auto_convert', hint: t('Wandelt jede Stunde ein Buch aus vielen Dateien in eine M4B mit Kapiteln um, kleinste zuerst. Die Originale gehen in den Papierkorb.') },
