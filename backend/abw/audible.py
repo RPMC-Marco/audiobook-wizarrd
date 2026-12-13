@@ -232,6 +232,9 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
     c.execute("UPDATE edition SET drama=? WHERE id=?", (int(drama), ed["id"]))
     kinds = (None, "Product", "Performance") if drama else (None, "Product")
     belongs = variants.merge_filter(c, ed)
+    # Ausgaben, die schon im Bestand liegen, auch unter einer anderen Serie (Unterserie wie «Wax and Wayne» zur
+    # «Mistborn Saga»): bei mehreren Ausgaben eines Bandes diese wählen, damit das Doppel als vorhanden zählt
+    owned_any = {r["asin"] for r in c.execute("SELECT asin FROM book WHERE owned=1 AND lang=? AND asin IS NOT NULL", (lang,))}
     for ch in children:
         seq = db.parse_seq(ch["sequence"])
         if ch["asin"] in by_asin:
@@ -260,7 +263,7 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
     for (seq, p), cands in groups.items():
         if (p is None and seq in owned_seqs) or (p is not None and (seq in owned_whole or (seq, p) in owned_parts)):
             continue  # andere Ausgabe desselben Bandes (oder Teils) ist vorhanden
-        ch = pick(cands)
+        ch = next((x for x in cands if x["asin"] in owned_any), None) or pick(cands)
         keep.add(ch["asin"])
         vals = (ch["title"], ch["subtitle"], ch["author"], ch["narrator"], ch["sequence"], seq,
                 ch["release_date"], ch["runtime_min"], ch["cover_url"])

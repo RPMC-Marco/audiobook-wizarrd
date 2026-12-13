@@ -234,12 +234,14 @@ def _safe_rel(name: str) -> Path:
     return Path(*parts) if parts else Path("datei")
 
 
-def _fetch_files(marker: str, files: list[tuple[str, str]]) -> None:
-    """Dateien (Name, URL) nach <fertige Torrents>/<Marker> laden; erst in einen Teil-Ordner, am Ende umbenennen."""
+def _fetch_files(marker: str, files_fn) -> None:
+    """Dateien (Name, URL) nach <fertige Torrents>/<Marker> laden; erst in einen Teil-Ordner, am Ende umbenennen.
+    files_fn schaltet die Links frei und läuft hier im Hintergrund: bei Hunderten Dateien dauert das Minuten."""
     final = config.TORRENT_COMPLETE_ROOT / marker
     part = config.TORRENT_COMPLETE_ROOT / (".teil-" + marker)  # beginnt nicht mit «abw-»: das Aufräumen lässt ihn in Ruhe
     st = _fetching[marker]
     try:
+        files = files_fn()
         shutil.rmtree(part, ignore_errors=True)
         with httpx.Client(timeout=httpx.Timeout(60, read=300), follow_redirects=True) as http:
             for name, url in files:
@@ -265,7 +267,7 @@ FETCH_RETRY_S = 1800  # nach einem Fehler (etwa 429 des Dienstes) erst so viel s
 
 
 def _local(marker: str, files_fn, total: int) -> dict:
-    """Stand des Holens der Dateien. files_fn liefert [(Name, URL)] und wird nur beim Start aufgerufen."""
+    """Stand des Holens der Dateien. files_fn liefert [(Name, URL)] und wird nur beim Start aufgerufen (im Hintergrund)."""
     if (config.TORRENT_COMPLETE_ROOT / marker / DONE_FILE).is_file():
         return {"progress": 1.0, "state": "done"}
     with _lock:
@@ -277,19 +279,20 @@ def _local(marker: str, files_fn, total: int) -> dict:
         if not st or not st["thread"].is_alive():
             st = {"done": 0, "total": total, "error": None}
             _fetching[marker] = st
-            try:
-                files = files_fn()
-            except Exception as exc:  # noqa: BLE001 - etwa 429 beim Freischalten der Links
-                log.warning("Debrid-Links für %s nicht freigeschaltet: %s", marker, exc)
-                st.update(error=str(exc)[:200], retry_at=time.time() + FETCH_RETRY_S)
-                return {"progress": 0.99, "state": "downloading", "error": st["error"]}
-            st["thread"] = threading.Thread(target=_fetch_files, args=(marker, files), daemon=True, name="abw-debrid")
+            st["thread"] = threading.Thread(target=_fetch_files, args=(marker, files_fn), daemon=True, name="abw-debrid")
             st["thread"].start()
     pct = st["done"] / st["total"] if st["total"] else 0
     return {"progress": 0.9 + 0.09 * min(pct, 1), "state": "downloading", "last_activity": time.time()}
 
 
 _rd_seen: dict[str, tuple[float, float]] = {}  # Real-Debrid-ID -> (Fortschritt, Zeitpunkt der letzten Änderung)
+# Real-Debrid erlaubt 250 Anfragen pro Minute. Ein Torrent mit Hunderten Dateien braucht je Datei ein Freischalten:
+# ohne Takt kommt 429, alle bisher freigeschalteten Links gehen verloren und der nächste Versuch scheitert gleich.
+RD_PACE_S = 0.3  # Abstand zwischen zwei Freischaltungen, für alle Downloads zusammen (rund 200 pro Minute)
+RD_WAIT_S = 60  # Wartezeit nach 429, wenn der Dienst keine nennt
+RD_TRIES = 5
+_rd_pace = threading.Lock()
+_rd_last = [0.0]
 
 
 def _rd_activity(cid: str, pct: float) -> float:
@@ -316,6 +319,19 @@ class RealDebrid:
         tid = r.json()["id"]
         self.http.post(f"/torrents/selectFiles/{tid}", data={"files": "all"})
         return tid
+
+    def _unrestrict(self, link: str) -> dict:
+        """Einen Link freischalten, im Takt RD_PACE_S; nach 429 warten und neu versuchen."""
+        for attempt in range(1, RD_TRIES + 1):
+            with _rd_pace:
+                time.sleep(max(0.0, _rd_last[0] + RD_PACE_S - time.time()))
+                r = self.http.post("/unrestrict/link", data={"link": link})
+                _rd_last[0] = time.time()
+            if r.status_code == 429 and attempt < RD_TRIES:
+                retry = r.headers.get("retry-after", "")
+                time.sleep(min(float(retry), 600) if retry.isdigit() else RD_WAIT_S)
+                continue
+            return r.raise_for_status().json()
 
     def get(self, cid: str, marker: str) -> dict | None:
         r = self.http.get(f"/torrents/info/{cid}")
@@ -346,7 +362,7 @@ class RealDebrid:
             links = t.get("links") or []
             out = []
             for i, link in enumerate(links):
-                u = self.http.post("/unrestrict/link", data={"link": link}).raise_for_status().json()
+                u = self._unrestrict(link)
                 name = paths[i] if len(paths) == len(links) and paths[i] else u.get("filename") or "datei"
                 out.append((name, u["download"]))
             return out

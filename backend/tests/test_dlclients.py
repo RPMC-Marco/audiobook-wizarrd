@@ -2,6 +2,7 @@
 import time
 
 import httpx
+import pytest
 
 from abw import config, dlclients, torrent, usenet
 
@@ -195,10 +196,29 @@ def test_debrid_wartet_nach_fehler_beim_freischalten(monkeypatch, tmp_path):
     def files_fn():
         calls.append(1)
         raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://x"), response=httpx.Response(429))
-    first = dlclients._local("abw-8-x", files_fn, 100)
-    assert first["state"] == "downloading" and "429" in first["error"]
-    assert dlclients._local("abw-8-x", files_fn, 100)["error"] and len(calls) == 1  # Wartezeit: kein neuer Versuch
+    assert dlclients._local("abw-8-x", files_fn, 100)["state"] == "downloading"  # freigeschaltet wird im Hintergrund
+    dlclients._fetching["abw-8-x"]["thread"].join(5)
+    st = dlclients._local("abw-8-x", files_fn, 100)
+    assert "429" in st["error"] and len(calls) == 1  # Wartezeit: kein neuer Versuch
     dlclients._fetching["abw-8-x"]["retry_at"] = 0
     dlclients._local("abw-8-x", files_fn, 100)
+    dlclients._fetching["abw-8-x"]["thread"].join(5)
     assert len(calls) == 2
     dlclients._fetching.pop("abw-8-x", None)
+
+
+def test_realdebrid_freischalten_im_takt_und_nach_429_erneut(monkeypatch):
+    monkeypatch.setattr(dlclients, "RD_PACE_S", 0.01)
+    slept = []
+    real_sleep = time.sleep
+    monkeypatch.setattr(dlclients.time, "sleep", lambda s: slept.append(s) if s >= 1 else real_sleep(s))
+    answers = [httpx.Response(429, headers={"Retry-After": "7"}), httpx.Response(429),
+               httpx.Response(200, json={"filename": "a.mp3", "download": "https://cdn/a"})]
+    rd = dlclients.RealDebrid(key="k")
+    rd.http = httpx.Client(base_url=rd.BASE, transport=httpx.MockTransport(lambda request: answers.pop(0)))
+    assert rd._unrestrict("L1")["download"] == "https://cdn/a"
+    assert slept == [7, dlclients.RD_WAIT_S]  # Wartezeit des Dienstes, sonst die eigene
+    monkeypatch.setattr(dlclients, "RD_TRIES", 2)
+    answers[:] = [httpx.Response(429), httpx.Response(429)]
+    with pytest.raises(httpx.HTTPStatusError):
+        rd._unrestrict("L1")  # gibt nach RD_TRIES auf; der Download versucht es nach FETCH_RETRY_S neu
