@@ -44,11 +44,29 @@ def checked_session(http: httpx.Client, session_id: str) -> dict:
     return session
 
 
-def start(user_id: int, book_id: int) -> dict:
+APP_VERSION = re.compile(r"\d{1,3}(\.\d{1,3}){1,2}")
+DEVICE_TEXT = re.compile(r"[\w .()+-]{1,40}")
+
+
+def device_info(headers, fallback: str) -> dict:
+    """Gerät der Hörsitzung für Audiobookshelf. Die Android-App meldet ihre Version und das Gerät in Kopfzeilen
+    (X-ABW-App, X-ABW-Manufacturer, X-ABW-Model); ohne sie bleibt die alte feste Kennzahl."""
+    info = {"clientName": "AudioBook Wizarrd Android", "clientVersion": fallback}
+    version = (headers.get("x-abw-app") or "").strip()
+    if APP_VERSION.fullmatch(version):
+        info["clientVersion"] = version
+        for key in ("manufacturer", "model"):
+            text = (headers.get(f"x-abw-{key}") or "").strip()
+            if DEVICE_TEXT.fullmatch(text):
+                info[key] = text
+    return info
+
+
+def start(user_id: int, book_id: int, headers=None) -> dict:
     item = book_item(book_id)
     with listened._client_for(user_id) as http:
         r = http.post(f"/api/items/{item}/play", json={
-            "deviceInfo": {"clientName": "AudioBook Wizarrd Android", "clientVersion": "1"},
+            "deviceInfo": device_info(headers or {}, "1"),
             "supportedMimeTypes": ["audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac"]})
         r.raise_for_status()
         session = r.json()
@@ -276,7 +294,7 @@ def file_source(user_id: int, book_id: int, index: int) -> tuple[str, str]:
     raise HTTPException(404, "Audiotrack nicht gefunden")
 
 
-def offline_progress(user_id: int, book_id: int, v: dict) -> None:
+def offline_progress(user_id: int, book_id: int, v: dict, headers=None) -> None:
     """Offline Gehörtes nachtragen, als lokale Hörsitzung in Audiobookshelf (zählt in der Statistik).
     Audiobookshelf übernimmt die Position nur, wenn sie neuer ist als der Stand von einem anderen Gerät."""
     if not LOCAL_ID.fullmatch(v["session"]):
@@ -294,7 +312,7 @@ def offline_progress(user_id: int, book_id: int, v: dict) -> None:
             "bookId": media.get("id"), "episodeId": None, "mediaType": "book", "mediaMetadata": meta,
             "chapters": media.get("chapters") or [], "displayTitle": meta.get("title"), "displayAuthor": meta.get("authorName"),
             "coverPath": None, "duration": duration, "playMethod": 3, "mediaPlayer": "ABW Android",
-            "deviceInfo": {"clientName": "AudioBook Wizarrd Android", "clientVersion": "2"},
+            "deviceInfo": device_info(headers or {}, "2"),
             "date": started.strftime("%Y-%m-%d"), "dayOfWeek": started.strftime("%A"),
             "timeListening": v["timeListened"], "startTime": v["startTime"], "currentTime": v["currentTime"],
             "startedAt": v["startedAt"], "updatedAt": v["updatedAt"]}

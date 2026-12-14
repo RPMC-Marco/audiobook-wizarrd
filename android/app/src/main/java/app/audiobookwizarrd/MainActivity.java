@@ -292,6 +292,7 @@ public class MainActivity extends Activity {
                             web.reload();
                         } else if ("settings".equals(action)) {
                             PlayerPrefs.saveSettings(this, command);
+                            if (PlaybackService.instance != null) PlaybackService.instance.settingsChanged();
                         } else if ("offlineSetup".equals(action)) {
                             OfflineStore.saveSetup(this, command.optString("network", ""), command.optInt("limitGb", 0));
                             syncOffline(false);
@@ -367,8 +368,7 @@ public class MainActivity extends Activity {
                                     if (!Double.isFinite(position) || position < 0 || position > 365d * 24 * 3600 * 1000 || position != Math.floor(position)) return;
                                     long[] offsets = trackOffsets(player);
                                     if (offsets.length == 0) return;
-                                    long target = Math.min((long) position, bookDuration(player, offsets));
-                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    seekBook(player, offsets, Math.min((long) position, bookDuration(player, offsets)));
                                     break;
                                 }
                                 case "skip": {
@@ -379,9 +379,7 @@ public class MainActivity extends Activity {
                                     long[] offsets = trackOffsets(player);
                                     if (offsets.length == 0) return;
                                     long duration = bookDuration(player, offsets);
-                                    long current = PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
-                                    long target = Math.max(0, Math.min(duration, current + (long) seconds * 1000));
-                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    seekBook(player, offsets, Math.max(0, Math.min(duration, bookPosition(player, offsets) + (long) seconds * 1000)));
                                     break;
                                 }
                                 case "speed": {
@@ -429,6 +427,16 @@ public class MainActivity extends Activity {
         }
         return offsets;
     }
+    /** Position im ganzen Buch: der Controller zeigt nur das laufende Kapitel (wie die Benachrichtigung), der Dienst das Buch. */
+    private static long bookPosition(MediaController player, long[] offsets) {
+        PlaybackService service = PlaybackService.instance;
+        return service != null ? service.globalTimeMs() : PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+    }
+    private static void seekBook(MediaController player, long[] offsets, long target) {
+        PlaybackService service = PlaybackService.instance;
+        if (service != null) service.seekBook(target);
+        else player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+    }
     private static long bookDuration(MediaController player, long[] offsets) {
         long[] durations = new long[offsets.length];
         long declared = 0;
@@ -450,7 +458,7 @@ public class MainActivity extends Activity {
         if (!cover.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) cover = "";
         long[] offsets = player == null ? new long[0] : trackOffsets(player);
         long duration = player == null ? 0 : bookDuration(player, offsets);
-        long position = player == null ? 0 : PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+        long position = player == null ? 0 : bookPosition(player, offsets);
         try {
             state.put("type", "playerState");
             state.put("active", player != null);

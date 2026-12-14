@@ -1757,5 +1757,7 @@
  "Danach automatisch endgültig löschen": "Ensuite supprimer définitivement, automatiquement",
  "Den ganzen Papierkorb leeren ({{n}} Ordner, {{size}})? Das lässt sich nicht rückgängig machen.": "Vider toute la corbeille ({{n}} dossiers, {{size}}) ? Cette action est irréversible.",
  "{{v0}} Tage": "{{v0}} jours",
- "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Déplace les restes de téléchargements dans la corbeille un jour après leur fin. Ils sont supprimés définitivement à la main ou, si activé ci-dessous, après le délai choisi."
+ "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Déplace les restes de téléchargements dans la corbeille un jour après leur fin. Ils sont supprimés définitivement à la main ou, si activé ci-dessous, après le délai choisi.",
+ " · App {{v0}}, zuletzt {{v1}}": " · Appli {{v0}}, dernière utilisation {{v1}}",
+ " · App älter als 2.19": " · Appli antérieure à 2.19"
 }

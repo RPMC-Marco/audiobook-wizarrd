@@ -15,7 +15,8 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   receives an Audiobookshelf token (the server plays on behalf of the signed-in user's own Audiobookshelf account).
 - **Playback** in a Media3 service (`PlaybackService`): continues with the screen locked, lock-screen and headset controls,
   speed per book, rewind after a pause, sleep timer (minutes, end of chapter, smart, fade-out, warning tone, shake to extend,
-  +5 min in the notification, automatic at night), and the next book after the end. The web interface talks to it through a
+  +5 min in the notification, automatic at night), seconds back/forward and the current chapter as progress bar in the notification, and the next
+  book after the end. The web interface talks to it through a
   JavaScript bridge (`window.ABWAndroid`, versioned; older apps fall back to playback in the WebView).
 - **Offline** (`OfflineStore`, `OfflineRules`): network (Wi-Fi only or also mobile data) and storage limit (3–10 GB) are asked
   once. The app asks the server for a plan (current book, then the next 3 volumes of the series, at the end of a series the first

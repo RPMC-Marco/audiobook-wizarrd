@@ -171,3 +171,9 @@ def test_benutzer_sehen_nur_eigenes_konto(synced, monkeypatch):
         assert o["user"] == "u-jo" and [u["name"] for u in o["users"]] == ["Jan"]
         assert o["summary"]["seconds"] == 900 and o["summary"]["listeners"] == 1 and {h["name"] for h in o["history"]} == {"Jan"}
         assert [b["listeners"] for b in o["books"]] == [["Jan"]]
+
+
+def test_app_version_only_for_abw_app_with_real_version():
+    assert listening.app_version({"clientName": "AudioBook Wizarrd Android", "clientVersion": "2.19"}) == "2.19"
+    assert listening.app_version({"clientName": "AudioBook Wizarrd Android", "clientVersion": "2"}) is None  # alte App
+    assert listening.app_version({"clientName": "Absorb", "clientVersion": "1.4.2"}) is None

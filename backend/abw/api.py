@@ -592,6 +592,9 @@ async def guard(request: Request, call_next):
         if on:
             user = auth.session_user(request.cookies.get(auth.COOKIE))
             request.state.user = user
+            app_version = (request.headers.get("x-abw-app") or "").strip()
+            if user and player.APP_VERSION.fullmatch(app_version):
+                auth.seen_app(user["id"], app_version)
             if not path.startswith("/api/auth/"):
                 if not user:
                     return JSONResponse({"detail": i18n.tr("Bitte anmelden.")}, status_code=401)
@@ -2110,7 +2113,7 @@ def player_start(body: PlayerStart, request: Request):
     if not libraries.book_visible(libraries.allowed(me(request)), body.book_id):
         raise HTTPException(404, "Nicht gefunden")
     try:
-        return player.start(me(request)["id"], body.book_id)
+        return player.start(me(request)["id"], body.book_id, request.headers)
     except listened.NeedLogin as exc:
         raise HTTPException(409, str(exc)) from exc
     except (ConnectionError, httpx.HTTPError) as exc:
@@ -2312,7 +2315,7 @@ def player_file(book_id: int, index: int, request: Request):
 @app.post("/api/player/book/{book_id}/offline")
 def player_offline(book_id: int, body: PlayerOffline, request: Request):
     """Offline gehörte Zeit und Position nachtragen, sobald die App wieder Netz hat."""
-    _abs_call(player.offline_progress, me(request)["id"], book_id, body.model_dump())
+    _abs_call(player.offline_progress, me(request)["id"], book_id, body.model_dump(), request.headers)
     return {"ok": True}
 
 

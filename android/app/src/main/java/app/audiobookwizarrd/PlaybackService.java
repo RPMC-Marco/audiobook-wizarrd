@@ -17,6 +17,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.ForwardingSimpleBasePlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -61,10 +62,14 @@ public class PlaybackService extends MediaSessionService {
     public static final String EXTRA_ORIGIN = "origin", EXTRA_COOKIE = "cookie", EXTRA_BOOK = "book", EXTRA_SPEED = "speed", EXTRA_AUTOPLAY = "autoplay";
     private static final long FADE_MS = 30_000;
     private static final SessionCommand EXTEND = new SessionCommand("abw.sleep.extend", Bundle.EMPTY);
+    private static final SessionCommand BACK = new SessionCommand("abw.skip.back", Bundle.EMPTY);
+    private static final SessionCommand FORWARD = new SessionCommand("abw.skip.forward", Bundle.EMPTY);
     /** Gleicher Prozess wie MainActivity: die Oberfläche fragt Timer und Status direkt ab (nur Hauptthread). */
     static volatile PlaybackService instance;
 
     private ExoPlayer player;
+    private ChapterPlayer chapterPlayer;
+    private int shownChapter = -1;
     private DefaultHttpDataSource.Factory dataSource;
     private MediaSession session;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -160,14 +165,23 @@ public class PlaybackService extends MediaSessionService {
                 player.prepare();
             }
         });
-        session = new MediaSession.Builder(this, player).setCallback(new MediaSession.Callback() {
+        chapterPlayer = new ChapterPlayer(player);
+        session = new MediaSession.Builder(this, chapterPlayer).setCallback(new MediaSession.Callback() {
             @NonNull @Override public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c) {
-                SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(EXTEND).build();
-                return new MediaSession.ConnectionResult.AcceptedResultBuilder(s).setAvailableSessionCommands(commands).build();
+                SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(EXTEND).add(BACK).add(FORWARD).build();
+                MediaSession.ConnectionResult.AcceptedResultBuilder result = new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                    .setAvailableSessionCommands(commands).setMediaButtonPreferences(buttons());
+                // Benachrichtigung und Sperrbildschirm: Sekunden springen statt Datei vor/zurück
+                if (s.isMediaNotificationController(c)) result.setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                    .removeAll(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build());
+                return result.build();
             }
             @NonNull @Override public ListenableFuture<SessionResult> onCustomCommand(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c,
                                                                                 @NonNull SessionCommand command, @NonNull Bundle args) {
                 if (EXTEND.customAction.equals(command.customAction)) extendSleep(5);
+                else if (BACK.customAction.equals(command.customAction)) skip(-PlayerPrefs.settings(PlaybackService.this).skipBack);
+                else if (FORWARD.customAction.equals(command.customAction)) skip(PlayerPrefs.settings(PlaybackService.this).skipForward);
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
         }).build();
@@ -180,6 +194,8 @@ public class PlaybackService extends MediaSessionService {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             tickSleep();
+            int chapter = currentChapter();
+            if (chapter != shownChapter) { shownChapter = chapter; chapterPlayer.refresh(); }
             if (--syncCountdown <= 0) {
                 syncCountdown = 10;
                 if (hasSession() && player.isPlaying()) { collectTime(); sync(false); }
@@ -241,13 +257,31 @@ public class PlaybackService extends MediaSessionService {
     }
     private void sleepChanged() {
         boolean on = !"off".equals(sleepMode);
-        session.setCustomLayout(on ? ImmutableList.of(new CommandButton.Builder().setDisplayName("+5 min")
-            .setIconResId(android.R.drawable.ic_input_add).setSessionCommand(EXTEND).build()) : ImmutableList.of());
+        session.setMediaButtonPreferences(buttons());
         sensors.unregisterListener(shake);
         if (on && PlayerPrefs.settings(this).shake) {
             Sensor acc = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             if (acc != null) sensors.registerListener(shake, acc, SensorManager.SENSOR_DELAY_UI);
         }
+    }
+    /** Knöpfe der Medienbenachrichtigung: Sprungweiten aus den Einstellungen, bei laufendem Timer «+5 min». */
+    private ImmutableList<CommandButton> buttons() {
+        PlayerPrefs.Settings s = PlayerPrefs.settings(this);
+        ImmutableList.Builder<CommandButton> list = ImmutableList.builder();
+        list.add(new CommandButton.Builder(PlayerPrefs.skipIcon(s.skipBack, false)).setSessionCommand(BACK).setSlots(CommandButton.SLOT_BACK)
+            .setDisplayName(L.t(s.skipBack + " Sekunden zurück", s.skipBack + " seconds back", s.skipBack + " secondes en arrière")).build());
+        list.add(new CommandButton.Builder(PlayerPrefs.skipIcon(s.skipForward, true)).setSessionCommand(FORWARD).setSlots(CommandButton.SLOT_FORWARD)
+            .setDisplayName(L.t(s.skipForward + " Sekunden vor", s.skipForward + " seconds forward", s.skipForward + " secondes en avant")).build());
+        if (!"off".equals(sleepMode)) list.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED).setDisplayName("+5 min")
+            .setCustomIconResId(android.R.drawable.ic_input_add).setSessionCommand(EXTEND).setSlots(CommandButton.SLOT_OVERFLOW).build());
+        return list.build();
+    }
+    /** Sprungweiten geändert: Knöpfe neu beschriften. */
+    void settingsChanged() { session.setMediaButtonPreferences(buttons()); }
+    private void skip(int seconds) {
+        if (player.getMediaItemCount() == 0) return;
+        long target = globalTimeMs() + seconds * 1000L, end = bookLengthMs();
+        seekGlobal(Math.max(0, end > 0 ? Math.min(end, target) : target));
     }
     private void tickSleep() {
         long now = SystemClock.elapsedRealtime();
@@ -296,6 +330,40 @@ public class PlaybackService extends MediaSessionService {
     }
     long globalTimeMs() {
         return PlaybackPosition.globalMs(offsetArray(), player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+    }
+    /** Benachrichtigung, Sperrbildschirm und Kopfhörer sehen nur das laufende Kapitel: Balken und Zeiten über
+     *  wenige Minuten statt über das ganze Buch. Die App selbst liest Position und Länge direkt aus dem Dienst. */
+    private final class ChapterPlayer extends ForwardingSimpleBasePlayer {
+        ChapterPlayer(Player player) { super(player); }
+        void refresh() { invalidateState(); }
+        @NonNull @Override protected State getState() {
+            State state = super.getState();
+            int chapter = currentChapter();
+            ImmutableList<MediaItemData> playlist = state.getPlaylist();
+            int index = state.currentMediaItemIndex;
+            if (chapter < 0 || index < 0 || index >= playlist.size()) return state;
+            long start = chapterStarts[chapter];
+            long length = Math.max(1, PlaybackPosition.chapterEndMs(chapterStarts, chapterEnds, chapter, bookLengthMs()) - start);
+            MediaItemData item = playlist.get(index);
+            Object uid = item.periods.isEmpty() ? item.uid : item.periods.get(0).uid;
+            ArrayList<MediaItemData> items = new ArrayList<>(playlist);
+            items.set(index, item.buildUpon().setDurationUs(length * 1000).setPositionInFirstPeriodUs(0)
+                .setPeriods(ImmutableList.of(new PeriodData.Builder(uid).setDurationUs(length * 1000).build())).build());
+            PositionSupplier position = () -> Math.max(0, Math.min(length, globalTimeMs() - start));
+            return state.buildUpon().setPlaylist(items).setContentPositionMs(position).setContentBufferedPositionMs(position).build();
+        }
+        @NonNull @Override protected ListenableFuture<?> handleSeek(int mediaItemIndex, long positionMs, int seekCommand) {
+            int chapter = currentChapter();
+            if (chapter >= 0 && positionMs != C.TIME_UNSET && mediaItemIndex == player.getCurrentMediaItemIndex()
+                && (seekCommand == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM || seekCommand == Player.COMMAND_SEEK_TO_MEDIA_ITEM)) {
+                seekGlobal(chapterStarts[chapter] + Math.max(0, positionMs));
+                return Futures.immediateVoidFuture();
+            }
+            return super.handleSeek(mediaItemIndex, positionMs, seekCommand);
+        }
+    }
+    private int currentChapter() {
+        return player.getMediaItemCount() == 0 || loading ? -1 : PlaybackPosition.chapterAt(chapterStarts, globalTimeMs());
     }
     private void seekGlobal(long target) {
         long[] os = offsetArray();
@@ -388,6 +456,7 @@ public class PlaybackService extends MediaSessionService {
         c.setRequestMethod("POST");
         c.setRequestProperty("Cookie", cookie);
         c.setRequestProperty("Content-Type", "application/json");
+        OfflineStore.appHeaders(c);
         c.setDoOutput(true);
         try {
             try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
@@ -464,8 +533,12 @@ public class PlaybackService extends MediaSessionService {
         error = "";
         chapterStarts = new long[0];
         chapterEnds = new long[0];
-        player.stop();
-        player.clearMediaItems();
+        // Nach dem Buchende bleibt das fertige Buch stehen, bis das nächste geladen ist: ohne Einträge fällt die
+        // Benachrichtigung weg, und aus dem Hintergrund darf der Dienst danach nicht mehr in den Vordergrund
+        if (player.getPlaybackState() != Player.STATE_ENDED) {
+            player.stop();
+            player.clearMediaItems();
+        }
         final float rate = speed >= 0.5f && speed <= 3f ? speed : 1f;
         JSONObject local = OfflineStore.ready(this, book);
         if (local != null) { startLocal(origin, cookie, book, rate, local, call, -1); return; }

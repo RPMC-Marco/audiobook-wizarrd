@@ -1,5 +1,6 @@
 """Hörverlauf aller Audiobookshelf-Konten: wer wann was gehört hat, als Wochen-, Monats- und Jahresrückblick.
 Quelle sind die Hörsitzungen von Audiobookshelf (nur lesend). Nur für Administratoren."""
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -33,6 +34,15 @@ def plausible(seconds: int, wall: float, duration: float | None, moved: float | 
     return max(0, min(seconds, int(cap)))
 
 
+APP_VERSION = re.compile(r"\d{1,3}(\.\d{1,3}){1,2}")
+
+
+def app_version(dev: dict) -> str | None:
+    """Version der ABW-App aus der Hörsitzung; ältere Apps melden nur eine feste Kennzahl ohne Punkt."""
+    v = str(dev.get("clientVersion") or "")
+    return v if str(dev.get("clientName") or "").startswith("AudioBook Wizarrd") and APP_VERSION.fullmatch(v) else None
+
+
 def _row(s: dict, langs: dict) -> tuple | None:
     if s.get("mediaType") != "book" or not s.get("startedAt") or not s.get("userId"):  # geteilte Links haben kein Konto
         return None
@@ -46,7 +56,7 @@ def _row(s: dict, langs: dict) -> tuple | None:
     return (s["id"], s.get("userId"), (s.get("user") or {}).get("username"), s.get("libraryItemId"), langs.get(s.get("libraryId")),
             s.get("displayTitle") or "", s.get("displayAuthor") or "", s.get("date") or _local(started).date().isoformat(),
             started, _ms(s.get("updatedAt") or s["startedAt"]), plausible(raw, wall, s.get("duration"), moved), raw,
-            s.get("startTime"), s.get("currentTime"), s.get("duration"), " · ".join(x for x in (client, device) if x))
+            s.get("startTime"), s.get("currentTime"), s.get("duration"), " · ".join(x for x in (client, device) if x), app_version(dev))
 
 
 def sync(progress=lambda msg: None) -> str:
@@ -74,7 +84,7 @@ def sync(progress=lambda msg: None) -> str:
                                              for p in mp if p.get("libraryItemId") and not p.get("episodeId")])
     c.execute("BEGIN IMMEDIATE")
     c.executemany("INSERT OR REPLACE INTO listen_session(id, abs_user_id, username, item_id, lang, title, author, day, started, updated,"
-                  " seconds, raw_seconds, pos_start, pos_end, duration, device) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+                  " seconds, raw_seconds, pos_start, pos_end, duration, device, app_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     for uid, (name, entries) in prog.items():
         c.execute("UPDATE listen_session SET username=? WHERE abs_user_id=?", (name, uid))
         c.execute("DELETE FROM listen_progress WHERE abs_user_id=?", (uid,))
@@ -269,6 +279,7 @@ def overview(period: str = "week", offset: int = 0, user: str = "", today: date 
         "stale": stale[:20],
         "history": [{**meta(s["item_id"], s["title"], s["author"]), "id": s["id"], "name": s["username"], "started": s["started"],
                      "updated": s["updated"], "seconds": s["seconds"], "pos_start": s["pos_start"], "pos_end": s["pos_end"],
-                     "duration": s["duration"], "device": s["device"], "raw_seconds": s["raw_seconds"]} for s in sess[:300]],
+                     "duration": s["duration"], "device": s["device"], "app_version": s["app_version"],
+                     "raw_seconds": s["raw_seconds"]} for s in sess[:300]],
         "history_total": len(sess),
     }

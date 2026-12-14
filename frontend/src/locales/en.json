@@ -1902,5 +1902,7 @@
  "Danach automatisch endgültig löschen": "Then delete permanently, automatically",
  "Den ganzen Papierkorb leeren ({{n}} Ordner, {{size}})? Das lässt sich nicht rückgängig machen.": "Empty the whole trash ({{n}} folders, {{size}})? This cannot be undone.",
  "{{v0}} Tage": "{{v0}} days",
- "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Moves leftover download folders to the trash one day after they finish. They are deleted for good by hand or, if switched on below, after the set number of days."
+ "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Moves leftover download folders to the trash one day after they finish. They are deleted for good by hand or, if switched on below, after the set number of days.",
+ " · App {{v0}}, zuletzt {{v1}}": " · App {{v0}}, last used {{v1}}",
+ " · App älter als 2.19": " · App older than 2.19"
 }

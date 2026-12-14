@@ -141,3 +141,23 @@ def test_eigene_einstellung_folgen_beim_hinzufuegen(clients):
     assert user.get("/api/me").json()["follow_on_add"] is True
     assert user.post("/api/me/prefs", json={"follow_on_add": False}).status_code == 200
     assert user.get("/api/me").json()["follow_on_add"] is False and admin.get("/api/me").json()["follow_on_add"] is True
+
+
+def test_app_version_je_benutzer(clients):
+    admin, user = clients
+    c = db.conn()
+    c.execute("DELETE FROM push_sub")
+    gast = lambda: next(u for u in admin.get("/api/users").json() if u["name"] == "gast")
+    assert gast()["app_version"] is None and not gast()["app_old"]
+    # Angemeldete ältere App: nur an der Push-Anmeldung erkennbar
+    c.execute("INSERT INTO push_sub(endpoint, user_id, p256dh, auth, agent, created) SELECT 'app:x', id, '', '', 'ABW-App Dalvik/2.1.0', '' FROM user WHERE name='gast'")
+    assert gast()["app_old"]
+    user.get("/api/me", headers={"X-ABW-App": "2.19"})
+    u = gast()
+    assert u["app_version"] == "2.19" and u["app_seen"] and not u["app_old"]
+    # Unsinnige Kopfzeile wird nicht gespeichert, neue Version schon
+    user.get("/api/me", headers={"X-ABW-App": "<script>"})
+    assert gast()["app_version"] == "2.19"
+    user.get("/api/me", headers={"X-ABW-App": "2.20"})
+    assert gast()["app_version"] == "2.20"
+    c.execute("DELETE FROM push_sub")

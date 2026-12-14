@@ -213,3 +213,12 @@ def test_player_settings_gehoeren_zum_konto():
                                            "night": {"enabled": True, "from": "22:00", "to": "05:00", "mode": "smart"}}
     assert client.get("/api/auth/state").json()["player_settings"]["sleepMinutes"] == 45
     assert client.put("/api/player/settings", json={"night": {"x": "y" * 5000}}).status_code == 400
+
+
+def test_device_info_from_app_headers():
+    from abw import player as player_mod
+    info = player_mod.device_info({"x-abw-app": "2.19", "x-abw-manufacturer": "samsung", "x-abw-model": "SM-S928B"}, "1")
+    assert info == {"clientName": "AudioBook Wizarrd Android", "clientVersion": "2.19", "manufacturer": "samsung", "model": "SM-S928B"}
+    # ohne App-Version (Browser, ältere App) bleibt die feste Kennzahl, fremde Zeichen fallen weg
+    assert player_mod.device_info({}, "2") == {"clientName": "AudioBook Wizarrd Android", "clientVersion": "2"}
+    assert "model" not in player_mod.device_info({"x-abw-app": "2.19", "x-abw-model": "<script>"}, "1")

@@ -70,4 +70,19 @@ final class PlaybackPosition {
         int index = trackFor(offsets, globalMs);
         return Math.max(0, globalMs - (offsets.length > index ? offsets[index] : 0));
     }
+    /** Kapitel an dieser Stelle im Buch (letzter Beginn davor), -1 ohne Kapitel. */
+    static int chapterAt(long[] starts, long globalMs) {
+        int result = -1;
+        for (int i = 0; i < starts.length; i++) {
+            if (globalMs < starts[i]) break;
+            result = i;
+        }
+        return result;
+    }
+    /** Ende eines Kapitels: angegebenes Ende, sonst Beginn des nächsten, beim letzten das Buchende. */
+    static long chapterEndMs(long[] starts, long[] ends, int index, long bookMs) {
+        if (index < ends.length && ends[index] > starts[index]) return ends[index];
+        if (index + 1 < starts.length) return starts[index + 1];
+        return Math.max(starts[index], bookMs);
+    }
 }

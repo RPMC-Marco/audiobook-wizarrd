@@ -45,4 +45,15 @@ public class PlaybackPositionTest {
         assertEquals(0L, PlaybackPosition.globalMs(new long[]{0}, 0, -42));
         assertEquals(0, PlaybackPosition.trackFor(new long[]{0}, -1));
     }
+
+    @Test public void chapterAtPositionAndItsEnd() {
+        long[] starts = {0, 600_000, 1_500_000}, ends = {600_000, 0, 0};
+        assertEquals(-1, PlaybackPosition.chapterAt(new long[0], 5_000));
+        assertEquals(0, PlaybackPosition.chapterAt(starts, 0));
+        assertEquals(1, PlaybackPosition.chapterAt(starts, 600_000));
+        assertEquals(2, PlaybackPosition.chapterAt(starts, 9_000_000));
+        assertEquals(600_000, PlaybackPosition.chapterEndMs(starts, ends, 0, 2_000_000));
+        assertEquals(1_500_000, PlaybackPosition.chapterEndMs(starts, ends, 1, 2_000_000));  // ohne Ende: nächster Beginn
+        assertEquals(2_000_000, PlaybackPosition.chapterEndMs(starts, ends, 2, 2_000_000));  // letztes: Buchende
+    }
 }

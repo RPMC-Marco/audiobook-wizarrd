@@ -20,7 +20,7 @@ import { appCommand, usePlayer } from '../player/store'
 import { OfflinePanel } from '../player/offline'
 
 interface Goodreads { user: string; shelf: string; added: number; owned: number; waiting: number; missing: { title: string; author: string | null }[] }
-interface User { id: number; name: string; role: 'admin' | 'user'; created: string; goodreads: boolean; has_password: boolean; abs_user_id: string | null; abs_name: string | null; abs_active: boolean }
+interface User { id: number; name: string; role: 'admin' | 'user'; created: string; goodreads: boolean; has_password: boolean; abs_user_id: string | null; abs_name: string | null; abs_active: boolean; app_version: string | null; app_seen: string | null; app_old: boolean }
 interface AbsUser { id: string; username: string; type: string; isActive: boolean; last_seen: string | null; own: boolean; linked: { id: number; name: string } | null; same_name: { id: number; name: string } | null; skip_all: boolean }
 interface MeInfo { id: number; user: string | null; role: 'admin' | 'user'; auth_enabled: boolean; session_days: number; min_length: number; goodreads: Goodreads; abs_name: string | null; has_password: boolean; abs_url: string }
 interface Settings { users: User[]; sources: { name: string; ok: boolean; hint: string }[] }
@@ -299,6 +299,7 @@ function UsersPanel({ users, meId, minLength, onChange }: { users: User[]; meId:
               <span className="block text-xs text-muted">
                 {u.role === 'admin' ? t('Administrator') : t('Benutzer')}{u.goodreads ? t(' · Goodreads verknüpft') : ''}
                 {u.abs_user_id ? t(' · Audiobookshelf: {{v0}}{{v1}}{{v2}}', { v0: u.abs_name, v1: u.abs_active ? '' : t(' (dort gesperrt oder gelöscht)'), v2: u.has_password ? '' : t(', Passwort von dort') }) : ''}
+                {u.app_version ? t(' · App {{v0}}, zuletzt {{v1}}', { v0: u.app_version, v1: fmtDate(u.app_seen) }) : u.app_old ? t(' · App älter als 2.19') : ''}
               </span>
             </span>
             {u.id !== meId && (

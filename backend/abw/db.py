@@ -226,6 +226,9 @@ def conn() -> sqlite3.Connection:
 
 
 MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Version dazukamen
+    ("user", "app_version", "TEXT"),  # zuletzt benutzte Version der ABW-App
+    ("user", "app_seen", "TEXT"),  # Tag (UTC), an dem die App zuletzt den Server erreicht hat
+    ("listen_session", "app_version", "TEXT"),  # Version der ABW-App, wenn die Sitzung aus ihr kommt
     ("push_sub", "lang", "TEXT"),
     ("push_sub", "date_order", "TEXT"),  # Datumsformat des Geräts beim Anmelden (dmy, mdy, ymd) für Daten in Push-Meldungen
     ("user", "date_format", "TEXT"),  # eigenes Datumsformat (auto, dmy, mdy, ymd); leer: Standard des Administrators

@@ -66,8 +66,10 @@ def get(user_id: int):
 def users() -> list[dict]:
     return [{**_public(r), "created": r["created"], "goodreads": bool(r["goodreads_user"]), "has_password": "$" in r["hash"],
              "abs_user_id": r["abs_user_id"], "abs_name": r["abs_name"] if r["abs_user_id"] else None,
-             "abs_active": bool(r["abs_user_id"]) and r["abs_active"] != 0}
-            for r in db.conn().execute("SELECT * FROM user ORDER BY role, name")]
+             "abs_active": bool(r["abs_user_id"]) and r["abs_active"] != 0,
+             "app_version": r["app_version"], "app_seen": r["app_seen"], "app_old": bool(r["app_old"]) and not r["app_version"]}
+            for r in db.conn().execute("SELECT *, EXISTS(SELECT 1 FROM push_sub p WHERE p.user_id=user.id AND p.agent LIKE 'ABW-App%')"
+                                       " AS app_old FROM user ORDER BY role, name")]
 
 
 def password_ok(name: str, password: str, keep_session: bool = False):
@@ -314,6 +316,13 @@ def session_user(token: str | None) -> dict | None:
     row = db.conn().execute("SELECT u.* FROM session s JOIN user u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires > ?",
                             (_digest(token), time.time())).fetchone()
     return _public(row) if row else None
+
+
+def seen_app(user_id: int, version: str) -> None:
+    """Merkt sich die zuletzt benutzte Version der ABW-App. Geschrieben wird nur bei neuer Version oder neuem Tag."""
+    day = datetime.now(timezone.utc).date().isoformat()
+    db.conn().execute("UPDATE user SET app_version=?, app_seen=? WHERE id=? AND (app_version IS NOT ? OR app_seen IS NOT ?)",
+                      (version, day, user_id, version, day))
 
 
 def session_ok(token: str | None) -> bool:

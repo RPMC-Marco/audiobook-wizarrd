@@ -515,6 +515,16 @@ final class OfflineStore {
         }
     }
 
+    /** App-Version und Gerät für die Hörsitzungen in Audiobookshelf (Hörverlauf zeigt, womit gehört wurde). */
+    static void appHeaders(HttpURLConnection conn) {
+        conn.setRequestProperty("X-ABW-App", BuildConfig.VERSION_NAME);
+        conn.setRequestProperty("X-ABW-Manufacturer", deviceText(android.os.Build.MANUFACTURER));
+        conn.setRequestProperty("X-ABW-Model", deviceText(android.os.Build.MODEL));
+    }
+    static String deviceText(String text) {
+        String clean = text == null ? "" : text.replaceAll("[^\\w .()+-]", "").trim();
+        return clean.length() > 40 ? clean.substring(0, 40).trim() : clean;
+    }
     static JSONObject request(String origin, String cookie, String method, String path, JSONObject body) throws Exception {
         return request(origin, cookie, method, path, body, 8000);
     }
@@ -524,6 +534,7 @@ final class OfflineStore {
         conn.setConnectTimeout(timeoutMs); conn.setReadTimeout(timeoutMs < 8000 ? 2 * timeoutMs : 30000);
         conn.setRequestMethod(method);
         conn.setRequestProperty("Cookie", cookie);
+        appHeaders(conn);
         try {
             if (body != null) {
                 conn.setRequestProperty("Content-Type", "application/json");
