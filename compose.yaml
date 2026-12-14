@@ -36,8 +36,9 @@ services:
       SABNZBD_URL: ${SABNZBD_URL:-}
       SABNZBD_API_KEY_FILE: /run/secrets/sab_api_key
       SABNZBD_CATEGORY: ${SABNZBD_CATEGORY:-audiobooks}
-      # Quelle AudioBookBay: Suche über Prowlarr, Download über qBittorrent in einen eigenen Ordner
+      # Torrent: Suche über Prowlarr, Download über den Torrent-Client in einen eigenen Ordner; PACED = gedrosselte Indexer
       TORRENT_INDEXER_IDS: ${TORRENT_INDEXER_IDS:-}
+      ABW_TORRENT_PACED_IDS: ${ABW_TORRENT_PACED_IDS:-}
       EBOOK_TORRENT_INDEXER_IDS: ${EBOOK_TORRENT_INDEXER_IDS:-}
       QBIT_URL: ${QBIT_URL:-}
       QBIT_USERNAME_FILE: /run/secrets/qbit_username

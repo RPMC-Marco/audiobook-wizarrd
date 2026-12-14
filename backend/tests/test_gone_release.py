@@ -40,3 +40,18 @@ def test_voruebergehender_fehler_sperrt_den_treffer_nicht(monkeypatch):
         search.grab(bid, {"guid": "g-kurz", "title": "Server Down Test", "source": "audiobookbay"}, auto=True)
     assert not c.execute("SELECT 1 FROM download WHERE book_id=?", (bid,)).fetchone()
     assert "g-kurz" not in search.rejected_reasons(bid)
+
+
+def test_verworfener_treffer_von_hand_nochmals(monkeypatch):
+    db.init()
+    c = db.conn()
+    bid = _book(c, "Stuck Download Test")
+    c.execute("INSERT INTO download(book_id, source, release_title, guid, marker, state, error, created, updated)"
+              " VALUES(?, 'audiobookbay', 'Stuck', 'g-haengt', 'abw-x', 'failed', 'Nach 24 Stunden nicht fertig geworden', '2026-12-01', '2026-12-01')", (bid,))
+    monkeypatch.setattr(search, "ensure_release", lambda b, r: None)
+    monkeypatch.setattr(search.torrent, "submit", lambda guid, marker: "neu")
+    hit = {"guid": "g-haengt", "title": "Stuck Download Test", "source": "audiobookbay"}
+    with pytest.raises(search.AlreadyRejected, match="24 Stunden"):
+        search.grab(bid, hit)
+    assert search.grab(bid, hit, retry=True)
+    assert search.active_download(bid)["client_id"] == "neu"

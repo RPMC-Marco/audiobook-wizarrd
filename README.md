@@ -424,7 +424,8 @@ Open **`http://<your-server>:8790`** and follow the setup wizard:
    *(required)*. More libraries of the same languages can be added here too, each with its own folder and, if you
    like, its own trash folder (by default a library on another drive gets `.abw-trash` inside it)
 5. **Folder structure** – how new books are filed (see below)
-6. **Prowlarr** – test the connection, tick the indexers ABW may use
+6. **Prowlarr** – test the connection, tick the indexers ABW may use. Tick *Throttled* for sites that block your IP after
+   many requests: ABW then searches them at most 60 times per hour, 5 seconds apart (`ABW_TORRENT_PACED_IDS`)
 7. **SABnzbd / qBittorrent** – download clients and their finished-download folders
 8. **Notifications** and **extras** – all optional
 
@@ -608,7 +609,7 @@ def register(abw):
     abw.add_source(MySource())
 ```
 
-By default ABW asks Usenet first, then AudioBookBay, then extensions by their `order`. You can change that under
+By default ABW asks Usenet first, then torrent indexers, then extensions by their `order`. You can change that under
 **Settings › Connections › Source order**. The source higher up also wins when several safe hits are found.
 
 The full interface is documented in [`backend/abw/plugins.py`](backend/abw/plugins.py). Extra Python packages can be installed

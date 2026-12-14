@@ -55,6 +55,7 @@ FIELDS: dict[str, Field] = {
     "PROWLARR_API_KEY": Field("PROWLARR_API_KEY", "secret", "", "prowlarr"),
     "USENET_INDEXER_IDS": Field("USENET_INDEXER_IDS", "ids", "", "prowlarr"),
     "TORRENT_INDEXER_IDS": Field("TORRENT_INDEXER_IDS", "ids", "", "prowlarr"),
+    "TORRENT_PACED_IDS": Field("ABW_TORRENT_PACED_IDS", "ids", "", "prowlarr"),  # gedrosselt, siehe torrent.SEARCH_PACE_S
     "EBOOK_TORRENT_INDEXER_IDS": Field("EBOOK_TORRENT_INDEXER_IDS", "ids", "", "prowlarr"),
     # Usenet-Indexer ohne Prowlarr: JSON-Liste [{"name", "url", "key", "cats"}] (newznab.py); enthält Schlüssel
     "NEWZNAB_INDEXERS": Field("ABW_NEWZNAB_INDEXERS", "newznab", "", "newznab"),

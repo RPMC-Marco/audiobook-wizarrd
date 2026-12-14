@@ -397,7 +397,7 @@ export function ToolsPage() {
       <Section title={t('Ordnerstruktur')} hint={t('Bücher, die nicht nach dem eingestellten Schema liegen')}><FolderCheckPanel /></Section>
       <Section title={t('Qualitäts-Upgrade')}><UpgradePanel /></Section>
       <Section title={t('Umwandlung und Kapitel')}><ConvertPanel /></Section>
-      <Section title={t('Aufräumen')} hint={t('Download-Reste von Usenet und AudioBookBay')}><CleanupPanel /></Section>
+      <Section title={t('Aufräumen')} hint={t('Download-Reste von Usenet und Torrent')}><CleanupPanel /></Section>
     </Page>
   )
 }

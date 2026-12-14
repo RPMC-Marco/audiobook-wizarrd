@@ -1313,8 +1313,8 @@ def settings():
             src("Usenet (Prowlarr)", usenet.prowlarr_ready(), "Suche nach Hörbüchern und E-Books"),
             *([src("Usenet (Newznab)", True, f"{len(config.NEWZNAB_INDEXERS)} Indexer ohne Prowlarr")] if config.NEWZNAB_INDEXERS else []),
             src("NZBGet" if config.USENET_CLIENT == "nzbget" else "SABnzbd", usenet.sab_configured(), "Download aus dem Usenet"),
-            src(f"AudioBookBay ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
-            src("EBookBay, Internet Archive", ebook.torrent_ready(), "E-Books als Torrent"),
+            src(f"Torrent ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
+            src("E-Book-Torrents", ebook.torrent_ready(), "E-Books als Torrent"),
             *[src(*d) for s in plugins.sources() for d in (s.diagnose() if hasattr(s, "diagnose") else [(s.name, s.configured(), "Erweiterung")])],
             *[src("Erweiterung", False, e) for e in plugins.errors],
             src("ntfy", notify.configured() and config.secret("NTFY_TOKEN"), "Meldungen aufs Handy" if notify.configured() and config.secret("NTFY_TOKEN") else "Adresse, Thema oder Schlüssel fehlt"),
@@ -1343,16 +1343,22 @@ class Grab(BaseModel):
     size: int | None = None
     score: int | None = None
     reasons: list = []
+    retry: bool = False  # schon verworfenen Treffer trotzdem nochmals laden
 
 
 @app.post("/api/books/{book_id}/grab")
 def book_grab(book_id: int, body: Grab):
     try:
-        return {"download_id": search.grab(book_id, body.model_dump())}
-    except (ValueError, LookupError) as exc:
+        return {"download_id": search.grab(book_id, body.model_dump(exclude={"retry"}), retry=body.retry)}
+    # X-ABW-Code sagt der Oberfläche, welchen zweiten Schritt sie anbieten kann
+    except search.AlreadyRejected as exc:
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "rejected"})
+    except LookupError as exc:  # Treffer nicht mehr abrufbar: neu suchen
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "gone"})
+    except ValueError as exc:
         raise HTTPException(409, str(exc))
-    except Exception as exc:
-        raise HTTPException(502, f"Der Download liess sich nicht starten: {exc}")
+    except Exception as exc:  # Indexer, Client oder Verbindung gestört: oft nur vorübergehend
+        raise HTTPException(502, f"Der Download liess sich nicht starten: {exc}", headers={"X-ABW-Code": "retry"})
 
 
 class HideHit(BaseModel):
@@ -1789,7 +1795,7 @@ def ebook_search(book_id: int):
 @app.post("/api/books/{book_id}/ebook/grab")
 def ebook_grab(book_id: int, body: Grab):
     try:
-        return ebook.grab(book_id, body.model_dump())
+        return ebook.grab(book_id, body.model_dump(exclude={"retry"}))
     except (ValueError, LookupError) as exc:
         raise HTTPException(409, str(exc))
     except Exception as exc:

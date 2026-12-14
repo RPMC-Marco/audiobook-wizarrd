@@ -424,7 +424,6 @@
  "Download defekt": "Téléchargement défectueux",
  "Download läuft schon": "Téléchargement déjà en cours",
  "Download über Torrent, in einen eigenen Ordner. Bei Real-Debrid und TorBox lädt der Dienst, ABW holt danach die Dateien in den Ordner der fertigen Torrents.": "Téléchargement par torrent, dans un dossier dédié. Avec Real-Debrid et TorBox, c'est le service qui télécharge ; ABW récupère ensuite les fichiers dans le dossier des torrents terminés.",
- "Download-Reste von Usenet und AudioBookBay": "Restes de téléchargements Usenet et AudioBookBay",
  "Downloads": "Téléchargements",
  "Downloads aktiv": "Téléchargements actifs",
  "Downloads auf dem Gerät ansehen ({{n}})": "Voir les téléchargements sur cet appareil ({{n}})",
@@ -1124,7 +1123,6 @@
  "Stärkster Monat: {{v0}} mit {{v1}} Stunden": "Meilleur mois : {{v0}} avec {{v1}} heures",
  "Stärkster Tag": "Meilleur jour",
  "Suche leeren": "Effacer la recherche",
- "Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über qBittorrent.": "Recherche de livres audio et d'e-books. Les indexeurs Usenet téléchargent via SABnzbd, les indexeurs torrent via qBittorrent.",
  "Suche schliessen": "Fermer la recherche",
  "Suchen": "Rechercher",
  "Sucht": "Recherche en cours",
@@ -1205,6 +1203,7 @@
  "Verknüpfung getrennt.": "Association supprimée.",
  "Verknüpfung von «{{v0}}» mit «{{v1}}» trennen? Das Audiobookshelf-Passwort gilt danach hier nicht mehr, der Hörfortschritt wird nicht mehr gezeigt.": "Dissocier « {{v0}} » de « {{v1}} » ? Le mot de passe Audiobookshelf ne sera ensuite plus valable ici et la progression d'écoute ne sera plus affichée.",
  "Verlauf": "Historique",
+ "Trotzdem nochmals versuchen": "Réessayer quand même",
  "Verstanden": "Compris",
  "Verteilung der Sterne": "Répartition des étoiles",
  "Verwaltung": "Administration",
@@ -1759,5 +1758,12 @@
  "{{v0}} Tage": "{{v0}} jours",
  "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Déplace les restes de téléchargements dans la corbeille un jour après leur fin. Ils sont supprimés définitivement à la main ou, si activé ci-dessous, après le délai choisi.",
  " · App {{v0}}, zuletzt {{v1}}": " · Appli {{v0}}, dernière utilisation {{v1}}",
- " · App älter als 2.19": " · Appli antérieure à 2.19"
+ " · App älter als 2.19": " · Appli antérieure à 2.19",
+ "Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über den Torrent-Client.": "Recherche de livres audio et d'e-books. Les indexeurs Usenet téléchargent via SABnzbd, les indexeurs torrent via le client torrent.",
+ "Download-Reste von Usenet und Torrent": "Téléchargements restants d’Usenet et torrent",
+ "Für Seiten, die bei vielen Abrufen die IP sperren: höchstens 60 Suchen pro Stunde, 5 Sekunden Abstand": "Pour les sites qui bloquent l’IP après de nombreuses requêtes : 60 recherches par heure au maximum, 5 secondes d’intervalle",
+ "Gedrosselt": "Limité",
+ "Gedrosselte Torrent-Indexer (IDs)": "Indexeurs torrent limités (IDs)",
+ "Nochmals versuchen": "Réessayer",
+ "{{v0}} gedrosselt": "{{v0}} limité"
 }

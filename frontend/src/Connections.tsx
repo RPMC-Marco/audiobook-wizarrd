@@ -61,12 +61,13 @@ export const GROUPS: Group[] = [
     fields: [{ name: 'FOLDER_SERIES', label: t('Bände einer Serie') }, { name: 'FOLDER_SINGLE', label: t('Einzelbücher') }],
   },
   {
-    key: 'prowlarr', title: t('Prowlarr'), test: 'prowlarr', optional: true, text: t('Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über qBittorrent.'),
+    key: 'prowlarr', title: t('Prowlarr'), test: 'prowlarr', optional: true, text: t('Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über den Torrent-Client.'),
     fields: [
       { name: 'PROWLARR_URL', label: t('Adresse'), hint: t('z. B. http://prowlarr:9696') },
       { name: 'PROWLARR_API_KEY', label: t('API-Schlüssel'), type: 'password' },
       { name: 'USENET_INDEXER_IDS', label: t('Usenet-Indexer (IDs)'), hint: t('Nach dem Test auswählen oder Zahlen mit Komma') },
       { name: 'TORRENT_INDEXER_IDS', label: t('Torrent-Indexer für Hörbücher (IDs)') },
+      { name: 'TORRENT_PACED_IDS', label: t('Gedrosselte Torrent-Indexer (IDs)'), hint: t('Für Seiten, die bei vielen Abrufen die IP sperren: höchstens 60 Suchen pro Stunde, 5 Sekunden Abstand') },
       { name: 'EBOOK_TORRENT_INDEXER_IDS', label: t('Torrent-Indexer für E-Books (IDs)') },
     ],
   },
@@ -322,7 +323,7 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
       {result?.indexers && result.indexers.length > 0 && (
         <div className="mt-4 overflow-x-auto text-sm">
           <table className="w-full text-left">
-            <thead className="text-xs text-faint"><tr><th className="py-1 pr-3">{t('Indexer')}</th><th className="py-1 pr-3">{t('Art')}</th><th className="py-1 pr-3">{t('Hörbücher')}</th><th className="py-1">{t('E-Books (Torrent)')}</th></tr></thead>
+            <thead className="text-xs text-faint"><tr><th className="py-1 pr-3">{t('Indexer')}</th><th className="py-1 pr-3">{t('Art')}</th><th className="py-1 pr-3">{t('Hörbücher')}</th><th className="py-1 pr-3">{t('Gedrosselt')}</th><th className="py-1">{t('E-Books (Torrent)')}</th></tr></thead>
             <tbody>
               {result.indexers.map(ix => {
                 const key = ix.protocol === 'torrent' ? 'TORRENT_INDEXER_IDS' : 'USENET_INDEXER_IDS'
@@ -331,6 +332,7 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
                     <td className="py-1.5 pr-3">{ix.name}{!ix.enabled && <span className="text-xs text-muted"> {t('(aus)')}</span>}</td>
                     <td className="py-1.5 pr-3 text-muted">{ix.protocol === 'torrent' ? t('Torrent') : t('Usenet')}</td>
                     <td className="py-1.5 pr-3"><input type="checkbox" aria-label={t('{{v0}} für Hörbücher', { v0: ix.name })} checked={ids(key).has(String(ix.id))} onChange={() => toggle(key, ix.id)} className="h-4 w-4" /></td>
+                    <td className="py-1.5 pr-3">{ix.protocol === 'torrent' && <input type="checkbox" aria-label={t('{{v0}} gedrosselt', { v0: ix.name })} checked={ids('TORRENT_PACED_IDS').has(String(ix.id))} onChange={() => toggle('TORRENT_PACED_IDS', ix.id)} className="h-4 w-4" />}</td>
                     <td className="py-1.5">{ix.protocol === 'torrent' && <input type="checkbox" aria-label={t('{{v0}} für E-Books', { v0: ix.name })} checked={ids('EBOOK_TORRENT_INDEXER_IDS').has(String(ix.id))} onChange={() => toggle('EBOOK_TORRENT_INDEXER_IDS', ix.id)} className="h-4 w-4" />}</td>
                   </tr>
                 )

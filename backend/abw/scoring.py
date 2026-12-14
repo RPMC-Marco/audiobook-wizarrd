@@ -37,6 +37,9 @@ HEAD_END = re.compile(r"[:(\[]| - ")
 NUMBER = re.compile(r"(?:\b(?:book|bk|band|vol(?:ume)?|teil|bd|part|folge|tome|livre|t)\.?\s*|#\s*)0*(\d{1,3}(?:\.\d)?)\b", re.I)
 
 
+NO_SEED_COUNT = {"AudioBookBay"}
+
+
 def multi_range(p: str) -> bool:
     """'Books 1-5', 'Vol 6 - 8'; nicht 'Book 2 - 1-800-Starship' oder 'Book 9 - 86 Eighty-Six' (dort folgt nach dem Strich der Titel)."""
     return any(0 < int(a) < int(b) <= int(a) + 50 for a, b in MULTI_RANGE.findall(p))
@@ -411,8 +414,8 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     if release.get("links_unclear"):
         add(-30, "Mehrere Download-Links, Zuordnung unklar")
 
-    # AudioBookBay meldet immer "1 Seeder": die Zahl sagt nichts und zählt nicht
-    if "seeders" in release and release.get("source") != "audiobookbay":
+    # Manche Indexer melden über Prowlarr immer "1 Seeder" (AudioBookBay): die Zahl sagt nichts und zählt nicht
+    if "seeders" in release and release.get("indexer") not in NO_SEED_COUNT:
         if not release["seeders"]:
             add(-40, "Keine Seeder, der Torrent ist wahrscheinlich tot")
         elif release["seeders"] < 3:

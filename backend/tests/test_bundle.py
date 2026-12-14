@@ -21,8 +21,8 @@ def test_bundle_with_wanted_volume_counts_like_a_single_volume():
     r = scoring.score(SAO, {"title": "Sword Art Online 14-16 - Reki Kawahara [M4B]", "size": 829_000_000, "seeders": 1}, SIB)
     assert r["verdict"] == "sicher" and r["bundle"] == [14, 16] and not any(x["points"] < -5 for x in r["reasons"])
     abb = {"title": "Sword Art Online 15 - Reki Kawahara [M4B]", "size": 300_000_000, "seeders": 1}
-    assert not any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay"}, SIB)["reasons"])
-    assert any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "andere"}, SIB)["reasons"])
+    assert not any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay", "indexer": "AudioBookBay"}, SIB)["reasons"])
+    assert any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay", "indexer": "1337x"}, SIB)["reasons"])
     other = scoring.score(SAO, {"title": "Sword Art Online 1-3 - Reki Kawahara [M4B]", "size": 829_000_000}, SIB)
     assert other["verdict"] == "verworfen" and other["bundle"] is None
     assert scoring.score(SAO, {"title": "Sword Art Online 15 - Reki Kawahara [M4B]", "size": 300_000_000}, SIB)["verdict"] == "sicher"

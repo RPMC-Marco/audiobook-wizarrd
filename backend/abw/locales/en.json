@@ -1004,8 +1004,9 @@
  "Ungültige Frist": "Invalid number of days",
  "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Moves leftovers of imported, broken and rejected downloads to the trash after one day. Only runs when the switch is on. Empties the trash after the set number of days, if that is switched on. Always deletes unused ABW tags in qBittorrent.",
  "{0} Ordner aus dem Papierkorb endgültig gelöscht ({1} MB)": "{0} folders permanently deleted from the trash ({1} MB)",
- "AudioBookBay ist in Prowlarr bis {0} gesperrt": "AudioBookBay is blocked in Prowlarr until {0}",
- "AudioBookBay ist in Prowlarr bis {0} gesperrt. Bitte danach erneut versuchen.": "AudioBookBay is blocked in Prowlarr until {0}. Please try again after that.",
- "AudioBookBay: höchstens {0} Suchen pro Stunde, wieder ab {1}": "AudioBookBay: at most {0} searches per hour, available again from {1}",
- "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.": "Prowlarr is currently not allowing downloads from this indexer (too many requests). Please try again later."
+ "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.": "Prowlarr is currently not allowing downloads from this indexer (too many requests). Please try again later.",
+ "{0} ist in Prowlarr bis {1} gesperrt. Bitte danach erneut versuchen.": "{0} is blocked in Prowlarr until {1}. Please try again after that.",
+ "{0}: höchstens {1} Suchen pro Stunde, wieder ab {2}": "{0}: at most {1} searches per hour, again from {2}",
+ "{0} ist in Prowlarr bis {1} gesperrt": "{0} is blocked in Prowlarr until {1}",
+ "Torrent «{0}»: {1}": "Torrent “{0}”: {1}"
 }

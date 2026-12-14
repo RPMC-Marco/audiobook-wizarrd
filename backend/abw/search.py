@@ -14,7 +14,7 @@ from . import bundle, config, db, importer, integrity, links, plugins, scoring, 
 
 log = logging.getLogger("abw.search")
 
-BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
+BUILTIN = {"usenet": "Usenet", "audiobookbay": "Torrent"}
 
 
 def source_order() -> list[str]:
@@ -316,7 +316,11 @@ def active_download(book_id: int):
     return db.conn().execute(f"SELECT * FROM download WHERE book_id=? AND state IN ({q})", (book_id, *ACTIVE)).fetchone()
 
 
-def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False) -> int:
+class AlreadyRejected(ValueError):
+    """Der Treffer wurde schon geladen und verworfen; von Hand darf man ihn trotzdem nochmals laden."""
+
+
+def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False, retry: bool = False) -> int:
     book, _ = book_ctx(book_id)
     # Ersatz für ein beschädigtes Buch im Bestand, oder Qualitäts-Upgrade: wird nach der Prüfung mit dem Bestand verglichen
     damaged = bool(book["owned"]) and (upgrade or integrity.is_damaged(book_id))
@@ -329,8 +333,8 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False)
         raise ValueError(f"Dieses Hörbuch liegt schon im Bestand ({where}). Audible führt es doppelt.")
     if active_download(book_id) or db.conn().execute(f"SELECT 1 FROM ({db.BUSY_TWIN}) WHERE id=?", (book_id,)).fetchone():
         raise ValueError("Für dieses Buch läuft schon ein Download")
-    if release.get("guid") and (why := rejected_reasons(book_id).get(release["guid"])):
-        raise ValueError(f"Dieser Treffer wurde schon geladen und bei der Prüfung verworfen, ein zweiter Download bringt dasselbe: {why[:300]}")
+    if not retry and release.get("guid") and (why := rejected_reasons(book_id).get(release["guid"])):
+        raise AlreadyRejected(f"Dieser Treffer wurde schon geladen und bei der Prüfung verworfen, ein zweiter Download bringt dasselbe: {why[:300]}")
     # Ein Sammelband passt auf mehrere Bände: derselbe Treffer wird nur einmal geladen und dann aufgeteilt
     if release.get("guid") and db.conn().execute(
             "SELECT 1 FROM download WHERE guid=? AND bundle IS NOT NULL AND state IN ('queued','downloading','arrived','review')", (release["guid"],)).fetchone():

@@ -367,7 +367,6 @@
  "Download läuft schon": "Download already running",
  "Download über Torrent, in einen eigenen Ordner.": "Download via Torrent to a separate folder.",
  "Download über Torrent, in einen eigenen Ordner. Bei Real-Debrid und TorBox lädt der Dienst, ABW holt danach die Dateien in den Ordner der fertigen Torrents.": "Torrent downloads into a separate folder. With Real-Debrid and TorBox the service downloads, then ABW fetches the files into the folder for finished torrents.",
- "Download-Reste von Usenet und AudioBookBay": "Pending downloads from Usenet and AudioBookBay",
  "Downloads gestartet": "Downloads started",
  "Du bekommst Benachrichtigungen zu {{v0}}. Klicken zum Abstellen.": "You’ll receive notifications for {{v0}}. Click to turn them off.",
  "Du bist als «": "You are logged in as ‘",
@@ -982,7 +981,6 @@
  "Stärkster Monat: {{v0}} mit {{v1}} Stunden": "Top month: {{v0}} with {{v1}} hours",
  "Stärkster Tag": "Busiest day",
  "Suche leeren": "Clear search",
- "Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über qBittorrent.": "Search for audiobooks and e-books. Usenet indexers are loaded via SABnzbd, and torrent indexers via qBittorrent.",
  "Suche schliessen": "Close search",
  "Suche schliessen, zurück zu den Listen": "Close search, return to the lists",
  "Suchen": "Search",
@@ -1064,6 +1062,7 @@
  "Verknüpfung getrennt.": "Link broken.",
  "Verknüpfung von «{{v0}}» mit «{{v1}}» trennen? Das Audiobookshelf-Passwort gilt danach hier nicht mehr, der Hörfortschritt wird nicht mehr gezeigt.": "Should the link between ‘{{v0}}’ and ‘{{v1}}’ be removed? If so, the Audiobookshelf password will no longer be valid here, and listening progress will no longer be displayed.",
  "Verlauf": "History",
+ "Trotzdem nochmals versuchen": "Try again anyway",
  "Verstanden": "Understood",
  "Verteilung der Sterne": "Star ratings",
  "Verwerfen": "Discard",
@@ -1904,5 +1903,12 @@
  "{{v0}} Tage": "{{v0}} days",
  "Verschiebt Download-Reste einen Tag nach Abschluss in den Papierkorb. Endgültig gelöscht wird von Hand oder, wenn unten eingeschaltet, nach der eingestellten Frist.": "Moves leftover download folders to the trash one day after they finish. They are deleted for good by hand or, if switched on below, after the set number of days.",
  " · App {{v0}}, zuletzt {{v1}}": " · App {{v0}}, last used {{v1}}",
- " · App älter als 2.19": " · App older than 2.19"
+ " · App älter als 2.19": " · App older than 2.19",
+ "Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über den Torrent-Client.": "Search for audiobooks and e-books. Usenet indexers are loaded via SABnzbd, and torrent indexers via the torrent client.",
+ "Download-Reste von Usenet und Torrent": "Pending downloads from Usenet and torrent",
+ "Für Seiten, die bei vielen Abrufen die IP sperren: höchstens 60 Suchen pro Stunde, 5 Sekunden Abstand": "For sites that block your IP after many requests: at most 60 searches per hour, 5 seconds apart",
+ "Gedrosselt": "Throttled",
+ "Gedrosselte Torrent-Indexer (IDs)": "Throttled torrent indexers (IDs)",
+ "Nochmals versuchen": "Try again",
+ "{{v0}} gedrosselt": "{{v0}} throttled"
 }

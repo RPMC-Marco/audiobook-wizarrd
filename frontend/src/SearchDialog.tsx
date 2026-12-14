@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ban, ChevronDown, Download, Eye, EyeOff, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import { api, fmtDate, fmtDateTime, langName, type Book } from './api'
-import { Button, ErrorBox, tell } from './ui'
+import { ask, Button, ErrorBox, tell } from './ui'
 import { locale, t } from './i18n'
 import { fmtTime, weekday } from './dates'
 
@@ -104,20 +104,35 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
   const [hideOld, setHideOld] = useState(true)
   const [showHidden, setShowHidden] = useState(false)
   const setBookId = (id: number) => { setNonce(0); setBookIdRaw(id) }  // anderer Band: wieder mit der gespeicherten Suche beginnen
-  useEffect(() => { ref.current?.showModal() }, [])
+  const [away, setAway] = useState(false)  // ausgeblendet, solange ein Start läuft
+  useEffect(() => { if (!away) ref.current?.showModal() }, [away])
   useEffect(() => {
     let live = true
     setData(null); setError(null); setActionError(null)
     api<Response>(`/books/${bookId}/${base}search?fresh=${nonce > 0 ? 1 : 0}`).then(d => live && setData(d)).catch(e => live && setError((e as Error).message))
     return () => { live = false }
   }, [bookId, nonce])
-  // Fenster sofort schliessen, der Start läuft im Hintergrund weiter; ein Fehler kommt danach als Hinweis
-  const start = (r: Result) => {
+  // Fenster sofort ausblenden, der Start läuft im Hintergrund weiter; ein Fehler kommt danach als Hinweis. Je nach Fehler
+  // bietet der Hinweis einen zweiten Versuch an, bei schon verworfenen Treffern auch trotz der Prüfung (etwa wenn der
+  // erste Download nur hängen blieb), oder eine frische Suche, wenn es den Treffer nicht mehr gibt.
+  const start = (r: Result, retry = false) => {
     const title = books.find(b => b.id === bookId)?.title ?? r.title
-    onClose()
-    api(`/books/${bookId}/${base}grab`, { method: 'POST', body: JSON.stringify(r) })
-      .then(() => onStarted())
-      .catch(e => { void tell(t('«{{v0}}» liess sich nicht starten: {{v1}}', { v0: title, v1: (e as Error).message })) })
+    setAway(true)
+    api(`/books/${bookId}/${base}grab`, { method: 'POST', body: JSON.stringify({ ...r, retry }) })
+      .then(() => { onStarted(); onClose() })
+      .catch(async e => {
+        const msg = t('«{{v0}}» liess sich nicht starten: {{v1}}', { v0: title, v1: (e as Error).message })
+        const code = (e as { code?: string }).code
+        const again = { rejected: t('Trotzdem nochmals versuchen'), retry: t('Nochmals versuchen'), gone: t('Neu suchen') }[code ?? '']
+        if (!again) await tell(msg)
+        else if (await ask(msg, again)) {
+          if (code !== 'gone') { start(r, code === 'rejected'); return }
+          setNonce(n => n + 1)
+          setAway(false)
+          return
+        }
+        onClose()
+      })
   }
   // Ausblenden gilt einen Monat für diesen Band; die Liste ändert sich sofort, ohne neue Suche
   const toggleHide = async (r: Result) => {
@@ -146,6 +161,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
   const hiddenByMe = data ? data.results.filter(r => r.hidden_until).length : 0
   const old = data && dateFilter ? data.results.filter(r => tooOld(r, info, data.searched_at)).length : 0
   const hidden = shown.filter(r => r.verdict === 'verworfen').length
+  if (away) return null
   return (
     <dialog ref={ref} onClose={onClose} onClick={e => e.target === ref.current && onClose()}
       className="m-auto max-h-[90dvh] w-[min(760px,calc(100vw-24px))] rounded-2xl border border-line bg-bg p-0 text-text shadow-2xl backdrop:bg-black/70">

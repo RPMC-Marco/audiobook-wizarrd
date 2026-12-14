@@ -27,7 +27,7 @@ def roots() -> list[Path]:
 
 def _root_name(root: Path) -> str:
     if root == config.TORRENT_COMPLETE_ROOT:
-        return "AudioBookBay"
+        return "Torrent"
     if root == config.USENET_COMPLETE_ROOT:
         return "Usenet"
     if root == config.MANUAL_STAGING_ROOT:

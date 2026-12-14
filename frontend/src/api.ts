@@ -85,7 +85,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!r.ok) {
     let detail = ''
     try { detail = (await r.json()).detail } catch { /* keine Fehlermeldung vom Server */ }
-    throw new Error(detail || t('Der Server antwortet mit Fehler {{v0}}.', { v0: r.status }))
+    throw Object.assign(new Error(detail || t('Der Server antwortet mit Fehler {{v0}}.', { v0: r.status })), { code: r.headers.get('X-ABW-Code') })
   }
   return r.json()
 }

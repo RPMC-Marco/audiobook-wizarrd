@@ -2,7 +2,7 @@
 from . import db, plugins
 
 WINDOWS = {"d1": "-1 day", "d7": "-7 days"}
-BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
+BUILTIN = {"usenet": "Usenet", "audiobookbay": "Torrent"}
 
 
 def source_name(key: str) -> str:

@@ -47,6 +47,8 @@ def test_dead_torrent_is_never_safe():
     rel = {"title": "Matt Dinniman - Dungeon Crawler Carl (Book 1) m4b", "size": 700_000_000}
     assert score(EN1, {**rel, "seeders": 0}, SIB)["verdict"] != "sicher"
     assert score(EN1, {**rel, "seeders": 12}, SIB)["verdict"] == "sicher"
+    # AudioBookBay meldet über Prowlarr immer 1 Seeder, das zählt nicht; bei anderen Indexern schon
+    assert score(EN1, {**rel, "seeders": 1, "indexer": "AudioBookBay"}, SIB)["score"] > score(EN1, {**rel, "seeders": 1, "indexer": "1337x"}, SIB)["score"]
 
 
 def test_german_book_with_english_title_needs_language_marker():
