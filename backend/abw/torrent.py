@@ -3,7 +3,9 @@ import base64
 import hashlib
 import logging
 import re
+import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -16,6 +18,13 @@ _releases: dict[str, tuple[float, dict]] = {}
 META_TIMEOUT_MIN = 20     # ohne Metadaten gilt ein Torrent als tot
 STALL_TIMEOUT_H = 12      # so lange ohne Fortschritt, dann aufgeben
 TAG = re.compile(r"abw-(?:ebook-|lib-)?\d+-[0-9a-f]{8}")  # Etikett eines Downloads, gleich dem Ordnernamen
+# AudioBookBay sperrt die IP nach vielen Abrufen in kurzer Zeit (Massensuche über eine lange Serie: über 100 Suchen
+# in einer Stunde). Darum ein Abstand zwischen zwei Suchen und eine Obergrenze je Stunde, für alle Suchen zusammen.
+SEARCH_PACE_S = 5
+SEARCH_PER_HOUR = 60
+_pace = threading.Lock()
+_asked: list[float] = []  # Zeitpunkte der Suchen der letzten Stunde
+_locked: tuple[float, str | None] = (0.0, None)  # (Zeit der Abfrage, Ende der Sperre in Prowlarr)
 
 
 def client_ready() -> bool:
@@ -33,11 +42,58 @@ def configured() -> bool:
     return bool(config.PROWLARR_URL and config.secret("PROWLARR_API_KEY") and config.TORRENT_INDEXER_IDS and client_ready())
 
 
-def search(queries: list[str]) -> tuple[list[dict], list[str]]:
+def _slot() -> str | None:
+    """Platz für eine Suche nehmen, im Abstand SEARCH_PACE_S. None, wenn gesucht werden darf, sonst die Uhrzeit,
+    ab der wieder Platz ist."""
+    with _pace:
+        now = time.time()
+        _asked[:] = [t for t in _asked if now - t < 3600]
+        if len(_asked) >= SEARCH_PER_HOUR:
+            return datetime.fromtimestamp(_asked[0] + 3600).strftime("%H:%M")
+        if _asked and now - _asked[-1] < SEARCH_PACE_S:
+            time.sleep(SEARCH_PACE_S - (now - _asked[-1]))
+        _asked.append(time.time())
+        return None
+
+
+def locked_until() -> str | None:
+    """Ende der Sperre, wenn Prowlarr alle Torrent-Indexer nach Fehlern gesperrt hat (als «HH:MM» oder «TT.MM. HH:MM»).
+    Prowlarr lässt gesperrte Indexer bei der Suche stillschweigend weg und beantwortet Downloads mit 429.
+    Eine Minute zwischengespeichert; ist Prowlarr nicht erreichbar, gilt nichts als gesperrt."""
+    global _locked
+    if time.time() - _locked[0] < 60:
+        return _locked[1]
+    until = None
+    try:
+        status = httpx.get(config.PROWLARR_URL + "/api/v1/indexerstatus", headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")},
+                           timeout=20).raise_for_status().json()
+        now = datetime.now(timezone.utc)
+        ends = {s["indexerId"]: datetime.fromisoformat(s["disabledTill"].replace("Z", "+00:00")) for s in status
+                if s.get("indexerId") in config.TORRENT_INDEXER_IDS and s.get("disabledTill")}
+        if config.TORRENT_INDEXER_IDS and all(ends.get(i, now) > now for i in config.TORRENT_INDEXER_IDS):
+            end = min(ends.values()).astimezone()
+            until = end.strftime("%H:%M" if end.date() == datetime.now().date() else "%d.%m. %H:%M")
+    except Exception:
+        until = None
+    _locked = (time.time(), until)
+    return until
+
+
+def search(queries: list[str], enough=None) -> tuple[list[dict], list[str]]:
+    """enough(treffer) -> bool wie bei usenet.search: True beendet die Suche vor dem nächsten Suchbegriff."""
     found: dict[str, dict] = {}
     errors: list[str] = []
+    until = locked_until()
+    if until:
+        return [], [f"AudioBookBay ist in Prowlarr bis {until} gesperrt"]
     with httpx.Client(timeout=90, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
         for q in queries[:3]:  # die Seite ist langsam; drei Anfragen genügen
+            if enough and found and enough(list(found.values())):
+                break
+            free = _slot()
+            if free:
+                errors.append(f"AudioBookBay: höchstens {SEARCH_PER_HOUR} Suchen pro Stunde, wieder ab {free}")
+                break
             try:
                 r = http.get(config.PROWLARR_URL + "/api/v1/search",
                              params={"query": q, "indexerIds": config.TORRENT_INDEXER_IDS, "categories": [3030]})
@@ -102,6 +158,10 @@ def fetch(guid: str) -> dict:
         if loc.startswith("magnet:"):
             return {"magnet": loc}
         raise ValueError("Unerwartete Weiterleitung beim Abruf des Torrents")
+    if r.status_code == 429:
+        until = locked_until()
+        raise ValueError(f"AudioBookBay ist in Prowlarr bis {until} gesperrt. Bitte danach erneut versuchen." if until else
+                         "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.")
     r.raise_for_status()
     if not r.content.startswith(b"d"):
         raise ValueError("Die Antwort ist keine Torrent-Datei")

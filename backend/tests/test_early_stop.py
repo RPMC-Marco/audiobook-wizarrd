@@ -73,7 +73,7 @@ def _setup(monkeypatch, hits):
     monkeypatch.setattr(usenet, "paused", lambda: [])
     torrent_calls = []
     monkeypatch.setattr(torrent, "configured", lambda: True)
-    monkeypatch.setattr(torrent, "search", lambda q: (torrent_calls.append(q) or [], []))
+    monkeypatch.setattr(torrent, "search", lambda q, enough=None: (torrent_calls.append(q) or [], []))
     return c, bid, seen, torrent_calls
 
 
@@ -110,7 +110,7 @@ def test_source_order_from_settings(monkeypatch):
 def test_automatic_search_asks_audiobookbay_first_when_set(monkeypatch):
     c, bid, seen, torrent_calls = _setup(monkeypatch, [SAFE])
     abb = {**SAFE, "guid": "t1", "source": "audiobookbay"}
-    monkeypatch.setattr(torrent, "search", lambda q: (torrent_calls.append(q) or [dict(abb)], []))
+    monkeypatch.setattr(torrent, "search", lambda q, enough=None: (torrent_calls.append(q) or [dict(abb)], []))
     monkeypatch.setattr(config, "SOURCE_ORDER", ["audiobookbay", "usenet"])
     res = search.guided(bid, early_stop=True)
     assert len(torrent_calls) == 1 and seen == []  # sicherer Treffer bei ABB: Usenet nicht mehr gefragt
@@ -119,7 +119,7 @@ def test_automatic_search_asks_audiobookbay_first_when_set(monkeypatch):
 
 def test_safe_hits_ranked_by_source_order(monkeypatch):
     c, bid, seen, torrent_calls = _setup(monkeypatch, [SAFE])
-    monkeypatch.setattr(torrent, "search", lambda q: ([{**SAFE, "guid": "t1", "source": "audiobookbay"}], []))
+    monkeypatch.setattr(torrent, "search", lambda q, enough=None: ([{**SAFE, "guid": "t1", "source": "audiobookbay"}], []))
     assert search.guided(bid)["results"][0]["guid"] == "s1"
     monkeypatch.setattr(config, "SOURCE_ORDER", ["audiobookbay"])
     assert search.guided(bid)["results"][0]["guid"] == "t1"

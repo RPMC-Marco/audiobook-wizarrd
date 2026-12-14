@@ -264,7 +264,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
         elif key == "audiobookbay":
             if not torrent.configured() or (enough and enough(results)):
                 continue
-            more, errs = torrent.search(usenet.abb_queries(book))
+            more, errs = torrent.search(usenet.abb_queries(book), enough=enough)
         else:
             src = plugins.get(key)
             if not plugins.active_for(src, book) or sure():

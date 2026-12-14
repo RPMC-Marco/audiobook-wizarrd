@@ -160,3 +160,97 @@ def test_uebernommener_torrent_loescht_das_alte_etikett():
     q.http = FakeHttp([], [])
     q.take_over({"hash": "a", "tags": "abw-1-0000000a,eigenes", "progress": 1}, "abw-2-0000000b")
     assert q.http.deleted == ["abw-1-0000000a"]
+
+
+def _abb(monkeypatch, rows_per_query):
+    """torrent.search mit nachgebildetem Prowlarr: je Suchbegriff die Treffer aus rows_per_query."""
+    from abw import config
+    monkeypatch.setattr(config, "PROWLARR_URL", "http://prowlarr:9696")
+    monkeypatch.setattr(config, "TORRENT_INDEXER_IDS", [17])
+    monkeypatch.setattr(config, "secret", lambda n: "k")
+    monkeypatch.setattr(torrent, "locked_until", lambda: None)
+    monkeypatch.setattr(torrent, "_asked", [])
+    monkeypatch.setattr(torrent.time, "sleep", lambda s: None)
+    asked = []
+
+    class R:
+        def __init__(self, q):
+            self.q = q
+
+        def raise_for_status(self):
+            return self
+
+        def json(self):
+            return rows_per_query.get(self.q, [])
+
+    class Client:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url, params):
+            asked.append(params["query"])
+            return R(params["query"])
+    monkeypatch.setattr(torrent.httpx, "Client", Client)
+    return asked
+
+
+def test_abb_hoert_nach_sicherem_treffer_auf(monkeypatch):
+    hit = {"guid": "h1", "protocol": "torrent", "title": "Dune"}
+    asked = _abb(monkeypatch, {"a": [hit]})
+    found, errors = torrent.search(["a", "b", "c"], enough=lambda found: True)
+    assert asked == ["a"] and [f["guid"] for f in found] == ["h1"] and not errors
+
+
+def test_abb_hoechstens_so_viele_suchen_pro_stunde(monkeypatch):
+    asked = _abb(monkeypatch, {})
+    monkeypatch.setattr(torrent, "SEARCH_PER_HOUR", 4)
+    torrent.search(["a", "b", "c"])
+    found, errors = torrent.search(["d", "e", "f"])
+    assert asked == ["a", "b", "c", "d"]
+    assert errors and errors[0].startswith("AudioBookBay: höchstens 4 Suchen pro Stunde, wieder ab ")
+
+
+def test_abb_gesperrt_fragt_prowlarr_nicht(monkeypatch):
+    asked = _abb(monkeypatch, {})
+    monkeypatch.setattr(torrent, "locked_until", lambda: "01:19")
+    assert torrent.search(["a"]) == ([], ["AudioBookBay ist in Prowlarr bis 01:19 gesperrt"])
+    assert asked == []
+
+
+def test_gesperrt_bis_aus_dem_indexerstatus(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from abw import config
+    monkeypatch.setattr(config, "PROWLARR_URL", "http://prowlarr:9696")
+    monkeypatch.setattr(config, "TORRENT_INDEXER_IDS", [17])
+    monkeypatch.setattr(config, "secret", lambda n: "k")
+    monkeypatch.setattr(torrent, "_locked", (0.0, None))
+    end = (datetime.now(timezone.utc) + timedelta(days=2)).replace(microsecond=0)
+
+    class R:
+        def raise_for_status(self):
+            return self
+
+        def json(self):
+            return [{"indexerId": 17, "disabledTill": end.isoformat().replace("+00:00", "Z")}, {"indexerId": 21, "disabledTill": "2099-01-01T00:00:00Z"}]
+    monkeypatch.setattr(torrent.httpx, "get", lambda url, **kw: R())
+    assert torrent.locked_until() == end.astimezone().strftime("%d.%m. %H:%M")
+
+
+def test_download_429_mit_klarer_meldung(monkeypatch):
+    from abw import config
+    torrent._releases["g3"] = (0, {"guid": "g3", "downloadUrl": "http://prowlarr:9696/17/download?link=z"})
+    monkeypatch.setattr(config, "PROWLARR_URL", "http://prowlarr:9696")
+    monkeypatch.setattr(config, "secret", lambda n: "k")
+    monkeypatch.setattr(torrent, "locked_until", lambda: "01:19")
+
+    class R:
+        status_code, headers = 429, {}
+    monkeypatch.setattr(torrent.httpx, "get", lambda url, **kw: R())
+    with pytest.raises(ValueError, match="bis 01:19 gesperrt"):
+        torrent.fetch("g3")

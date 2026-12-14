@@ -1003,5 +1003,9 @@
  "Der Zwischenordner für den Handimport lässt sich nicht anlegen ({0}): {1}": "Impossible de créer le dossier intermédiaire de l’import manuel ({0}) : {1}",
  "Ungültige Frist": "Délai invalide",
  "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.": "Déplace après un jour les restes des téléchargements importés, défectueux ou rejetés dans la corbeille. Ne s’exécute que si l’interrupteur est activé. Vide la corbeille après le délai choisi, si cette option est activée. Supprime toujours les étiquettes ABW inutilisées dans qBittorrent.",
- "{0} Ordner aus dem Papierkorb endgültig gelöscht ({1} MB)": "{0} dossiers supprimés définitivement de la corbeille ({1} Mo)"
+ "{0} Ordner aus dem Papierkorb endgültig gelöscht ({1} MB)": "{0} dossiers supprimés définitivement de la corbeille ({1} Mo)",
+ "AudioBookBay ist in Prowlarr bis {0} gesperrt": "AudioBookBay est bloqué dans Prowlarr jusqu'à {0}",
+ "AudioBookBay ist in Prowlarr bis {0} gesperrt. Bitte danach erneut versuchen.": "AudioBookBay est bloqué dans Prowlarr jusqu'à {0}. Veuillez réessayer ensuite.",
+ "AudioBookBay: höchstens {0} Suchen pro Stunde, wieder ab {1}": "AudioBookBay : au plus {0} recherches par heure, à nouveau possible à partir de {1}",
+ "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.": "Prowlarr n'autorise pas de téléchargements de cet indexeur pour le moment (trop de requêtes). Veuillez réessayer plus tard."
 }
