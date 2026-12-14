@@ -1,0 +1,3 @@
+# Erfundene Testschlüssel in test_release_link.py (öffentliche Historie, vor der Markierung mit gitleaks:allow)
+f4dcca1b1e7a7bcc9514aecd9e522b7d25b81c80:backend/tests/test_release_link.py:generic-api-key:9
+f4dcca1b1e7a7bcc9514aecd9e522b7d25b81c80:backend/tests/test_release_link.py:generic-api-key:10

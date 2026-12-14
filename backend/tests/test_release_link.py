@@ -6,8 +6,8 @@ import pytest
 
 from abw import config, db, links, torrent, usenet
 
-PROWLARR_KEY = "prowlarrgeheim123"
-NZ_KEY = "newznabgeheim456"
+PROWLARR_KEY = "prowlarrgeheim123"  # gitleaks:allow (Testwert)
+NZ_KEY = "newznabgeheim456"  # gitleaks:allow (Testwert)
 
 
 @pytest.fixture(autouse=True)
