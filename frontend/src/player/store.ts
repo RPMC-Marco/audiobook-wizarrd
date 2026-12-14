@@ -38,6 +38,7 @@ export interface ReadAlong {
   model: string; installed: string[]; downloading: string | null; downloadPercent: number
   sections?: number; words?: [number, number, number, number][]; ahead?: number
 }
+export interface AppUpdate { name: string; notes?: string }
 export interface PlayerState {
   bookId: number | null; loading: boolean; error: string | null; playing: boolean
   positionMs: number; durationMs: number; speed: number; title: string; author: string; cover: string | null
@@ -50,6 +51,8 @@ export interface PlayerState {
   notify: AppNotify | null
   /** Nur in der App ab Brücke 7, sonst null. positionAt: wann positionMs gemeldet wurde (zum Weiterrechnen). */
   readAlong: ReadAlong | null; positionAt: number
+  /** Nur in der App ab Brücke 8: bereitstehende neue App-Version, sonst null. */
+  appUpdate: AppUpdate | null
   info: BookInfo | null; undo: { fromMs: number; until: number } | null; ask: Ask[]
 }
 export interface Settings {
@@ -141,7 +144,7 @@ function rememberSpeed(bookId: number, rate: number) {
 let state: PlayerState = {
   bookId: null, loading: false, error: null, playing: false, positionMs: 0, durationMs: 0, speed: 1, title: '', author: '', cover: null,
   sleep: { mode: 'off', remainingMs: null, targetMs: null }, syncedAt: null, syncPending: false, native: false, oldApp: false, appBridge: 0, offline: null, notify: null,
-  readAlong: null, positionAt: 0, info: null, undo: null, ask: loadList<Ask>('abw-rate-ask'),
+  readAlong: null, positionAt: 0, appUpdate: null, info: null, undo: null, ask: loadList<Ask>('abw-rate-ask'),
 }
 const listeners = new Set<() => void>()
 let snapshot = { state, settings }
@@ -538,7 +541,7 @@ interface NativeState {
   type: 'playerState'; bridge?: number; active: boolean; playing: boolean; loading?: boolean; error?: string; bookId?: number
   title: string; author: string; coverUrl: string; positionMs: number; durationMs: number; speed: number
   sleep?: { mode: SleepMode; remainingMs: number | null; targetMs: number | null }; syncedAt?: number; pending?: number; finished?: number[]
-  offline?: Offline; notify?: AppNotify; readAlong?: ReadAlong
+  offline?: Offline; notify?: AppNotify; readAlong?: ReadAlong; update?: AppUpdate
 }
 export interface ReadAlongText { type: 'readAlongText'; bookId: number; section: number; count?: number; title?: string; text?: string }
 const textWaiters = new Map<number, ((r: ReadAlongText) => void)[]>()
@@ -606,7 +609,7 @@ function onNative(s: NativeState) {
     speed: s.speed, title: s.title || state.title, author: s.author || state.author, cover: s.coverUrl || state.cover,
     sleep: s.sleep ?? { mode: 'off', remainingMs: null, targetMs: null }, syncedAt: s.syncedAt ?? null, syncPending: (s.pending ?? 0) > 0,
     info: bookId === state.info?.book_id ? state.info : null,
-    offline: s.offline ?? null, notify: s.notify ?? null, readAlong: s.readAlong ?? null, positionAt: Date.now(),
+    offline: s.offline ?? null, notify: s.notify ?? null, readAlong: s.readAlong ?? null, appUpdate: s.update ?? null, positionAt: Date.now(),
   })
   if (s.offline) cacheOffline(s.offline)
   if (bookId) loadInfo(bookId)
@@ -634,7 +637,7 @@ export const setSleep = (mode: SleepMode, minutes?: number) => engine().sleep(mo
 export const extendSleep = (minutes = 5) => engine().extend(minutes)
 export const stop = () => engine().stop()
 /** Befehle an die Android-App selbst (früher die Leiste oben in der App). */
-export type AppAction = 'server' | 'update' | 'reload'
+export type AppAction = 'server' | 'update' | 'updateNow' | 'reload'
 export const appCommand = (action: AppAction) => { engine(); android?.app(action) }
 
 type OfflineCommand = { action: 'offlineSetup'; network?: 'wifi' | 'any'; limitGb?: number } | { action: 'offlinePin'; bookId: number; pinned: boolean }

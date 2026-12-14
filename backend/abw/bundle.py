@@ -104,8 +104,10 @@ def guess_span(book: dict, seconds: float, release: str = "") -> tuple[int, int]
                 break  # Lücke im Katalog: ein grösserer Bereich hätte sie auch
             if abs(sum(rts[m] for m in range(lo, hi + 1)) * 60 - seconds) <= max(600, seconds * 0.03):
                 fits.append((lo, hi))
-    if len(fits) > 1 and release:
-        named = {n.lstrip("0") for n in re.findall(r"\d+", scoring.plain(release))}
+    named = {x.lstrip("0") for x in re.findall(r"\d+", scoring.plain(release))} if release else set()
+    # Nennt der Release-Name den gesuchten Band, muss er auch das andere Ende nennen: «Uhtred-Saga 05» ist Band 5 allein,
+    # nur in einer ungekürzten Fassung, die doppelt so lang ist wie die bei Audible geführte
+    if len(fits) > 1 or str(n) in named:
         fits = [f for f in fits if {str(f[0]), str(f[1])} <= named]
     return fits[0] if len(fits) == 1 else None
 

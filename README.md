@@ -658,7 +658,7 @@ No. Without Prowlarr ABW is a very good overview of your series: what is complet
 <details>
 <summary><b>Can my family use it?</b></summary>
 
-Yes. Create users in *Settings*, or import them from Audiobookshelf so they sign in with their existing password.
+Yes. Create users in *Settings*, or import them from Audiobookshelf so they sign in with their existing password. For linked accounts the Audiobookshelf password is the only one: changing it in ABW changes it in Audiobookshelf too. `abw-admin password` stays local to ABW, for emergencies.
 Users can listen, browse, rate, keep a To Read list, request books, share moments and recommend series to each other; reviewing
 and tasks stay with admins. Under *Settings → Recommend* an admin decides who may recommend to whom. *Settings → Invite* creates an
 invitation page with QR codes.

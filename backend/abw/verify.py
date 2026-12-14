@@ -76,38 +76,76 @@ def probe(path: Path) -> dict:
 
 
 def _probe(path: Path) -> dict:
-    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(path)],
+    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-select_streams", "a:0", str(path)],
                          capture_output=True, text=True, timeout=120)
     if out.returncode != 0:
         raise ValueError(out.stderr.strip()[:200] or "nicht lesbar")
-    fmt = json.loads(out.stdout).get("format", {})
-    return {"duration": float(fmt.get("duration") or 0), "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}}
+    data = json.loads(out.stdout)
+    fmt = data.get("format", {})
+    duration = float(fmt.get("duration") or 0)
+    stream = (data.get("streams") or [{}])[0]
+    if implausible(duration, path.stat().st_size, stream.get("bit_rate")):
+        duration = decoded_seconds(path) or duration
+    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}}
+
+
+def implausible(duration: float, size: int, bit_rate) -> bool:
+    """Länge aus dem Kopf passt nicht zur Dateigrösse: Rad der Zeit 9 (14.12.) hatte MP3s mit 10 min Ton,
+    deren Kopf 5 h 50 min nannte (128 kbit/s, 9,6 MB). Das Release galt als 37 h statt 19 h."""
+    try:
+        rate = float(bit_rate)
+    except (TypeError, ValueError):
+        return False
+    return rate > 0 and size > 0 and duration > 1.5 * size * 8 / rate
+
+
+def decoded_seconds(path: Path) -> float | None:
+    """Echte Länge durch Dekodieren (schnell, ohne Ausgabe); nur für Dateien mit unglaubwürdigem Kopf."""
+    try:
+        out = subprocess.run(["ffmpeg", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return None
+    hits = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", out.stderr)
+    if not hits:
+        return None
+    h, m, sec = hits[-1]
+    return int(h) * 3600 + int(m) * 60 + float(sec)
+
+
+# Meldungen über kaputte ID3-Felder (Jahr, Kommentar, Zeichensatz): betreffen die Tags, nicht den Ton
+TAG_NOISE = re.compile(r"Cannot read BOM value|Incorrect BOM value|Error reading (?:comment )?frame|Discarding ID3 tags", re.I)
+
+
+PCM_RATE = 8000  # Dekodieren nach 8 kHz mono, 16 Bit: 16000 Byte je Sekunde Ton
+BAD_FRAMES = 6  # so viele Fehlermeldungen in 30 s gelten noch als einzelne ungültige Rahmen (oft direkt nach dem ID3-Tag)
 
 
 def decodes(path: Path, from_end: bool) -> bool:
-    """30 Sekunden vom Anfang oder Ende dekodieren: findet abgeschnittene und defekte Dateien."""
+    """30 Sekunden vom Anfang oder Ende dekodieren: findet abgeschnittene und defekte Dateien. Ein paar ungültige Rahmen
+    (Header missing) sind kein Schaden, solange der Ton im Fenster trotzdem vollständig herauskommt: Die drei ??? (21.11.)
+    und viele MP3-Hörbücher (14.12.) wurden sonst verworfen, obwohl sie sich ganz abspielen liessen."""
     pos = ["-sseof", "-30"] if from_end else ["-t", "30"]
-    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", "-progress", "pipe:1", *pos, "-i", str(path), "-f", "null", "-"],
-                         capture_output=True, text=True, timeout=300)
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", *pos, "-i", str(path), "-ac", "1", "-ar", str(PCM_RATE), "-f", "s16le", "-"],
+                         capture_output=True, timeout=300)
     if out.returncode != 0:
         return False
-    if "Error" not in out.stderr:
+    errors = [l for l in out.stderr.decode(errors="replace").splitlines() if l.strip() and not TAG_NOISE.search(l)]
+    if not any("Error" in l or "missing" in l for l in errors):
         return True
-    return from_end and _last_frame_only(out.stdout, out.stderr, path)
-
-
-def _last_frame_only(progress: str, errors: str, path: Path) -> bool:
-    """Nur ein unvollständiger Rest-Frame ganz am Ende (oft vor dem ID3v1-Tag): kein abgeschnittener Download.
-    Die drei ??? (VOLDiES, OMA, MOD) wurden deswegen verworfen, obwohl bis auf 0,03 s alles dekodierte (21.11.)."""
-    lines = [l for l in errors.splitlines() if l.strip()]
-    if not lines or len(lines) > 2 or not all("Header missing" in l or "Invalid data found" in l for l in lines):
+    if len(errors) > BAD_FRAMES or any("Not yet implemented" in l for l in errors):
         return False
-    done = [int(v) for k, _, v in (l.partition("=") for l in progress.splitlines()) if k == "out_time_us" and v.isdigit()]
     try:
         whole = probe(path)["duration"]
     except Exception:
         return False
-    return bool(done) and done[-1] / 1e6 >= min(30.0, whole) - 0.5
+    return len(out.stdout) / (2 * PCM_RATE) >= min(30.0, whole) - 1
+
+
+def codec_gap(path: Path) -> bool:
+    """ffmpeg kennt den Codec nicht ganz (xHE-AAC von Audible): Die Datei ist meist in Ordnung, nur hier nicht prüfbar."""
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", "-t", "5", "-i", str(path), "-f", "null", "-"],
+                         capture_output=True, text=True, timeout=120)
+    return "Not yet implemented" in out.stderr
 
 
 def speech_available() -> bool:
@@ -172,7 +210,10 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     if broken:
         add("Dateien", "fail", f"{len(broken)} von {len(files)} Dateien sind nicht lesbar ({broken[0][:120]})")
     elif not decodes(files[0], False) or not decodes(files[-1], True):
-        add("Dateien", "fail", "Anfang oder Ende lässt sich nicht abspielen, die Datei ist beschädigt oder abgeschnitten")
+        if codec_gap(files[0]):
+            add("Dateien", "warn", "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören")
+        else:
+            add("Dateien", "fail", "Anfang oder Ende lässt sich nicht abspielen, die Datei ist beschädigt oder abgeschnitten")
     elif holes := _holes(files):
         add("Dateien", "fail", f"{holes} enthält Lücken aus Null-Bytes, der Download ist unvollständig")
     else:

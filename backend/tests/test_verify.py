@@ -110,7 +110,8 @@ def test_dateiteil_im_titel_ist_keine_bandnummer(monkeypatch, tmp_path):
 def _ffmpeg(monkeypatch, err, done_us, duration=1001.04):
     from abw import verify
     import subprocess
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, f"out_time_us={done_us}\nprogress=end\n", err))
+    pcm = b"\0" * int(done_us / 1e6 * 2 * verify.PCM_RATE)  # so viel Ton kam beim Dekodieren heraus
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, pcm, err.encode()))
     monkeypatch.setattr(verify, "probe", lambda f: {"duration": duration, "tags": {}})
     return verify
 
@@ -124,7 +125,7 @@ def test_rest_frame_am_ende_ist_kein_schaden(monkeypatch, tmp_path):
 
 
 def test_fehler_am_anfang_bleibt_schaden(monkeypatch, tmp_path):
-    assert not _ffmpeg(monkeypatch, HEADER, 29974943).decodes(tmp_path / "x.mp3", False)
+    assert not _ffmpeg(monkeypatch, HEADER, 12_000_000).decodes(tmp_path / "x.mp3", False)  # Ton bricht nach 12 s ab
 
 
 def test_abgebrochenes_ende_bleibt_schaden(monkeypatch, tmp_path):
@@ -132,7 +133,21 @@ def test_abgebrochenes_ende_bleibt_schaden(monkeypatch, tmp_path):
 
 
 def test_viele_fehler_am_ende_bleiben_schaden(monkeypatch, tmp_path):
-    assert not _ffmpeg(monkeypatch, HEADER * 3, 29974943).decodes(tmp_path / "x.mp3", True)
+    assert not _ffmpeg(monkeypatch, HEADER * 4, 29974943).decodes(tmp_path / "x.mp3", True)
+
+
+def test_einzelne_ungueltige_rahmen_am_anfang_sind_kein_schaden(monkeypatch, tmp_path):
+    """14.12.: 27 MP3-Hörbücher verworfen, die sich ganz abspielen liessen (3520 von 3520 s)."""
+    assert _ffmpeg(monkeypatch, HEADER * 2, 30_000_000).decodes(tmp_path / "x.mp3", False)
+
+
+def test_xhe_aac_ist_nicht_prüfbar_statt_kaputt(monkeypatch, tmp_path):
+    err = "[aac @ 0x1] Error submitting packet to decoder: Not yet implemented in FFmpeg, patches welcome\n"
+    v = _ffmpeg(monkeypatch, err, 0)
+    assert not v.decodes(tmp_path / "x.m4b", False)
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", err))
+    assert v.codec_gap(tmp_path / "x.m4b")
 
 
 
@@ -148,3 +163,13 @@ def test_ohne_spracherkennung_wird_die_ansage_uebersprungen(monkeypatch, tmp_pat
     r = verify.verify(JANE, tmp_path)
     ansage = [c for c in r["checks"] if c["name"] == "Ansage"]
     assert ansage and ansage[0]["status"] == "ok" and "nicht installiert" in ansage[0]["text"]
+
+
+TAGS = "Cannot read BOM value, input too short\nError reading frame TYER, skipped\nIncorrect BOM value\nError reading comment frame, skipped\n"
+
+
+def test_kaputte_id3_felder_sind_kein_schaden(monkeypatch, tmp_path):
+    """14.12.: «High Druid of Shannara: Straken» verworfen, obwohl nur Jahr- und Kommentar-Tag defekt waren."""
+    assert _ffmpeg(monkeypatch, TAGS, 30_000_000).decodes(tmp_path / "x.mp3", False)
+    assert _ffmpeg(monkeypatch, TAGS * 2, 30_000_000).decodes(tmp_path / "x.mp3", True)
+    assert not _ffmpeg(monkeypatch, TAGS + HEADER, 5_000_000).decodes(tmp_path / "x.mp3", False)

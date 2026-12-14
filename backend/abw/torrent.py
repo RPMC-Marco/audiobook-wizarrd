@@ -63,6 +63,14 @@ def _slot() -> str | None:
         return None
 
 
+class IndexerLocked(ValueError):
+    """Prowlarr lässt gerade keine Downloads vom Indexer des Treffers zu. until: Ende der Sperre, falls bekannt."""
+
+    def __init__(self, msg: str, until: datetime | None = None):
+        super().__init__(msg)
+        self.until = until
+
+
 def _when(end: datetime) -> str:
     end = end.astimezone()
     return end.strftime("%H:%M" if end.date() == datetime.now().date() else "%d.%m. %H:%M")
@@ -118,7 +126,9 @@ def search(queries: list[str], enough=None) -> tuple[list[dict], list[str]]:
     ids = [i for i in config.TORRENT_INDEXER_IDS if i not in ends]
     paced = [i for i in ids if i in config.TORRENT_PACED_IDS]
     free = [i for i in ids if i not in paced]
-    with httpx.Client(timeout=90, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
+    # Ein langsamer Indexer (AudioBookBay braucht bei Störungen über 100 s je Anfrage) darf die Suche nicht über die
+    # Wartezeit eines vorgeschalteten Proxys ziehen: nach einer Zeitüberschreitung fragt die Suche seine Gruppe nicht mehr
+    with httpx.Client(timeout=45, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
         for q in queries[:3]:  # manche Seiten sind langsam; drei Anfragen genügen
             if enough and found and enough(list(found.values())):
                 break
@@ -137,6 +147,13 @@ def search(queries: list[str], enough=None) -> tuple[list[dict], list[str]]:
                     r = http.get(config.PROWLARR_URL + "/api/v1/search", params={"query": q, "indexerIds": group, "categories": [3030]})
                     r.raise_for_status()
                     rows = r.json()
+                except httpx.TimeoutException:
+                    errors.append(f"{', '.join(map(name, group))}: keine Antwort, für diese Suche übersprungen")
+                    if group is paced:
+                        paced = []
+                    else:
+                        free = []
+                    continue
                 except Exception as exc:
                     errors.append(f"Torrent «{q}»: {type(exc).__name__}")
                     continue
@@ -198,8 +215,8 @@ def fetch(guid: str) -> dict:
         raise ValueError("Unerwartete Weiterleitung beim Abruf des Torrents")
     if r.status_code == 429:
         end = locks().get(raw.get("indexerId"))
-        raise ValueError(f"{raw.get('indexer') or 'Der Indexer'} ist in Prowlarr bis {_when(end)} gesperrt. Bitte danach erneut versuchen." if end else
-                         "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.")
+        raise IndexerLocked(f"{raw.get('indexer') or 'Der Indexer'} ist in Prowlarr bis {_when(end)} gesperrt. Bitte danach erneut versuchen." if end else
+                            "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.", end)
     r.raise_for_status()
     if not r.content.startswith(b"d"):
         raise ValueError("Die Antwort ist keine Torrent-Datei")

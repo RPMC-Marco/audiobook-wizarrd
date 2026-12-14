@@ -209,7 +209,6 @@
  "Download läuft schon": "Download is already in progress",
  "Download nicht gefunden": "Download not found",
  "Du hörst dieses Buch gerade ({0} %)": "You are listening to this book right now ({0}%)",
- "Du meldest dich mit deinem Audiobookshelf-Passwort an. Ändern kannst du es in Audiobookshelf.": "You log in using your Audiobookshelf password. You can change it in Audiobookshelf.",
  "E-Book abgelegt": "E-book filed",
  "E-Book vorab abgelegt": "E-book filed in advance",
  "E-Books im Bestand prüfen": "Check e-books in the library",
@@ -1007,6 +1006,14 @@
  "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.": "Prowlarr is currently not allowing downloads from this indexer (too many requests). Please try again later.",
  "{0} ist in Prowlarr bis {1} gesperrt. Bitte danach erneut versuchen.": "{0} is blocked in Prowlarr until {1}. Please try again after that.",
  "{0}: höchstens {1} Suchen pro Stunde, wieder ab {2}": "{0}: at most {1} searches per hour, again from {2}",
+ "{0}: keine Antwort, für diese Suche übersprungen": "{0}: no response, skipped for this search",
  "{0} ist in Prowlarr bis {1} gesperrt": "{0} is blocked in Prowlarr until {1}",
- "Torrent «{0}»: {1}": "Torrent “{0}”: {1}"
+ "Torrent «{0}»: {1}": "Torrent “{0}”: {1}",
+ "Für dieses Konto gibt es kein Passwort": "This account has no password",
+ "Audiobookshelf hat das neue Passwort nicht übernommen": "Audiobookshelf did not accept the new password",
+ "Entpackt «{0}»": "Unpacking ‘{0}’",
+ "Rückgabewert {0}": "exit code {0}",
+ "«{0}» liegt schon im Ordner": "‘{0}’ is already in the folder",
+ "{0} liess sich nicht entpacken: {1}": "{0} could not be unpacked: {1}",
+ "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg cannot decode this codec (usually xHE-AAC), so start and end are unchecked. Please listen briefly"
 }

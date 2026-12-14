@@ -162,9 +162,9 @@ def test_uebernommener_torrent_loescht_das_alte_etikett():
     assert q.http.deleted == ["abw-1-0000000a"]
 
 
-def _prowlarr(monkeypatch, rows_per_query, ids=(17,), paced=(17,), locks=None):
+def _prowlarr(monkeypatch, rows_per_query, ids=(17,), paced=(17,), locks=None, slow=()):
     """torrent.search mit nachgebildetem Prowlarr: je Suchbegriff die Treffer aus rows_per_query.
-    Liefert die Abrufe als (Suchbegriff, Indexer)."""
+    Indexer in slow antworten nicht (Zeitüberschreitung). Liefert die Abrufe als (Suchbegriff, Indexer)."""
     from abw import config
     monkeypatch.setattr(config, "PROWLARR_URL", "http://prowlarr:9696")
     monkeypatch.setattr(config, "TORRENT_INDEXER_IDS", list(ids))
@@ -198,6 +198,8 @@ def _prowlarr(monkeypatch, rows_per_query, ids=(17,), paced=(17,), locks=None):
 
         def get(self, url, params):
             asked.append((params["query"], tuple(params["indexerIds"])))
+            if set(params["indexerIds"]) & set(slow):
+                raise torrent.httpx.ReadTimeout("zu langsam")
             return R(params["query"])
     monkeypatch.setattr(torrent.httpx, "Client", Client)
     return asked
@@ -225,6 +227,14 @@ def test_ungedrosselte_indexer_fragen_weiter(monkeypatch):
     found, errors = torrent.search(["a", "b"])
     assert asked == [("a", (32,)), ("a", (17,)), ("b", (32,))]
     assert len(errors) == 1 and errors[0].startswith("AudioBookBay: höchstens 1 Suchen")
+
+
+def test_langsamer_indexer_wird_fuer_den_rest_der_suche_uebersprungen(monkeypatch):
+    hit = {"guid": "h2", "protocol": "torrent", "title": "Dune"}
+    asked = _prowlarr(monkeypatch, {"b": [hit]}, ids=(17, 32), paced=(17,), slow=(17,))
+    found, errors = torrent.search(["a", "b", "c"])
+    assert asked == [("a", (32,)), ("a", (17,)), ("b", (32,)), ("c", (32,))]
+    assert [f["guid"] for f in found] == ["h2"] and errors == ["AudioBookBay: keine Antwort, für diese Suche übersprungen"]
 
 
 def test_gesperrter_indexer_fehlt_die_anderen_suchen(monkeypatch):
@@ -275,5 +285,6 @@ def test_download_429_mit_klarer_meldung(monkeypatch):
     class R:
         status_code, headers = 429, {}
     monkeypatch.setattr(torrent.httpx, "get", lambda url, **kw: R())
-    with pytest.raises(ValueError, match=f"1337x ist in Prowlarr bis {end.astimezone():%H:%M} gesperrt"):
+    with pytest.raises(torrent.IndexerLocked, match=f"1337x ist in Prowlarr bis {end.astimezone():%H:%M} gesperrt") as exc:
         torrent.fetch("g3")
+    assert exc.value.until == end

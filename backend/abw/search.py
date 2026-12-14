@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from . import bundle, config, db, importer, integrity, links, plugins, scoring, torrent, usenet, verify
+from . import bundle, config, db, importer, integrity, links, plugins, scoring, torrent, unpack, usenet, verify
 
 log = logging.getLogger("abw.search")
 
@@ -484,6 +484,10 @@ def verify_arrived(progress=lambda msg: None) -> str:
     rows = c.execute("SELECT * FROM download WHERE state='arrived'").fetchall()
     res = {"passed": 0, "review": 0, "rejected": 0}
     for r in rows:
+        if r["source"] != "usenet" and r["parent_id"] is None:  # SABnzbd entpackt selbst
+            progress(f"Entpackt «{r['release_title'][:60]}»")
+            for err in unpack.unpack(importer.source_dir(dict(r))):
+                log.warning("Download %s: %s", r["id"], err)
         # Sammelband-Erkennung je Download direkt vor seiner Prüfung, nicht vorab für alle: sonst wartet das erste Buch,
         # bis jeder angekommene Download gemessen ist. Die Laufzeiten bleiben für die Prüfung zwischengespeichert.
         if r["bundle"] is None and r["parent_id"] is None:
@@ -855,8 +859,13 @@ def auto_run(progress=lambda msg: None) -> str:
             unsure = open_unsure(found["results"])
             best = best_sure(found["results"])
             if best:
-                grab(b["id"], best, auto=True)
-                result = "started"
+                try:
+                    grab(b["id"], best, auto=True)
+                    result = "started"
+                except torrent.IndexerLocked as exc:
+                    # Prowlarr hat den Indexer zwischen Suche und Download gesperrt: nach der Sperre wie unten neu suchen
+                    result = "error"
+                    until = (exc.until or datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
             else:
                 result = "unsure" if unsure else "none"
                 if found["errors"] and not hits:

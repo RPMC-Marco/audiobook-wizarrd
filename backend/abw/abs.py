@@ -406,6 +406,15 @@ def cover(item_id: str) -> tuple[bytes, str]:
 
 # ---------- Nutzer aus Audiobookshelf: Anmeldung, Hörfortschritt, Markierungen ----------
 
+def set_password(abs_user_id: str, password: str) -> None:
+    """Neues Passwort für ein Konto in Audiobookshelf (mit dem Schlüssel von ABW). ConnectionError, wenn es nicht antwortet."""
+    try:
+        with _client() as http:
+            http.patch(f"/api/users/{abs_user_id}", json={"password": password}).raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ConnectionError("Audiobookshelf hat das neue Passwort nicht übernommen") from exc
+
+
 def login_ok(username: str, password: str, abs_user_id: str, keep=None) -> bool:
     """Prüft Benutzername und Passwort bei Audiobookshelf. ABW speichert das Passwort nicht.
     Mit «keep» (Funktion) bleibt die Sitzung offen und keep(refresh_token) bekommt ihren Erneuerungsschlüssel,

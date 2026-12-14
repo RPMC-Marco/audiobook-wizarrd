@@ -713,8 +713,8 @@ def auth_password(body: Password, request: Request, response: Response):
                 raise HTTPException(401, "Bitte anmelden.")
             if auth.blocked(_ip(request)):
                 raise HTTPException(403, "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.")
-            if not auth.has_password(u["id"]):
-                raise HTTPException(400, "Du meldest dich mit deinem Audiobookshelf-Passwort an. Ändern kannst du es in Audiobookshelf.")
+            if not auth.has_password(u["id"]) and not auth.linked(auth.get(u["id"])):
+                raise HTTPException(400, "Für dieses Konto gibt es kein Passwort")
             if not auth.password_ok(u["name"], body.current):
                 auth.fail(_ip(request))
                 raise HTTPException(403, "Das bisherige Passwort stimmt nicht")
@@ -790,6 +790,8 @@ def user_edit(user_id: int, body: EditUser):
         raise HTTPException(404, str(exc))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except ConnectionError as exc:
+        raise HTTPException(503, str(exc))
     return {"ok": True}
 
 
@@ -858,6 +860,7 @@ def abs_user_import(body: AbsImport):
 
 class AbsLink(BaseModel):
     abs_user_id: str | None = None  # ohne Angabe: Verknüpfung trennen
+    password: str | None = None  # beim Trennen: eigenes ABW-Passwort für Konten, die bisher das aus Audiobookshelf nutzten
 
 
 @app.post("/api/users/{user_id}/abs")
@@ -868,6 +871,8 @@ def user_abs_link(user_id: int, body: AbsLink):
             a = next((x for x in _abs_users() if x["id"] == body.abs_user_id), None)
             if not a:
                 raise HTTPException(404, "Dieses Konto gibt es in Audiobookshelf nicht")
+        elif body.password:
+            auth.set_password(user_id, body.password, local=True)
         auth.link_abs(user_id, a)
     except LookupError as exc:
         raise HTTPException(404, str(exc))
@@ -1355,6 +1360,8 @@ def book_grab(book_id: int, body: Grab):
         raise HTTPException(409, str(exc), headers={"X-ABW-Code": "rejected"})
     except LookupError as exc:  # Treffer nicht mehr abrufbar: neu suchen
         raise HTTPException(409, str(exc), headers={"X-ABW-Code": "gone"})
+    except torrent.IndexerLocked as exc:  # die neue Suche lässt den gesperrten Indexer weg
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "locked"})
     except ValueError as exc:
         raise HTTPException(409, str(exc))
     except Exception as exc:  # Indexer, Client oder Verbindung gestört: oft nur vorübergehend

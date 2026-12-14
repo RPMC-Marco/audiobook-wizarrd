@@ -81,6 +81,8 @@ def password_ok(name: str, password: str, keep_session: bool = False):
     salt, want = stored.split("$", 1)
     good = hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), want)
     if good and row:
+        if keep_session and linked(row):
+            _open_abs_session(row, password)
         return row
     if row and row["abs_user_id"] and row["abs_active"] != 0 and password:
         if keep_session:
@@ -89,6 +91,23 @@ def password_ok(name: str, password: str, keep_session: bool = False):
             return row if abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"], keep=keep) else None
         return row if abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"]) else None
     return None
+
+
+def linked(row) -> bool:
+    """Mit einem aktiven Konto in Audiobookshelf verknüpft: dann gilt dessen Passwort."""
+    return bool(row["abs_user_id"]) and row["abs_active"] != 0
+
+
+def _open_abs_session(row, password: str) -> None:
+    """Anmeldung mit dem älteren ABW-Passwort eines verknüpften Kontos: Ist es dasselbe wie in Audiobookshelf, bekommt ABW
+    auch dort eine Sitzung (für Player und Hörstand). Fehlt sie danach, meldet der Player das wie bisher."""
+    from . import listened
+    if listened.has_session(row["id"]) or listened.uses_key(row):
+        return
+    try:
+        abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"], keep=lambda refresh: listened.remember(row["id"], refresh))
+    except ConnectionError:
+        pass
 
 
 def has_password(user_id: int) -> bool:
@@ -178,8 +197,10 @@ def create(name: str, password: str, role: str = "user") -> int:
                       datetime.now(timezone.utc).isoformat())).lastrowid
 
 
-def set_password(user_id: int, password: str, name: str | None = None, keep_token: str | None = None) -> None:
-    """Neues Passwort (und auf Wunsch neuer Name). Alle Sitzungen des Benutzers enden, ausser der genannten."""
+def set_password(user_id: int, password: str, name: str | None = None, keep_token: str | None = None, local: bool = False) -> None:
+    """Neues Passwort (und auf Wunsch neuer Name). Alle Sitzungen des Benutzers enden, ausser der genannten.
+    Bei einem mit Audiobookshelf verknüpften Konto gilt nur ein Passwort: Es wird dort gesetzt, ein eigenes ABW-Passwort
+    entfällt. local=True (Notfall über abw-admin, auch ohne Audiobookshelf) setzt es nur in ABW."""
     c = db.conn()
     row = get(user_id)
     if not row:
@@ -188,7 +209,16 @@ def set_password(user_id: int, password: str, name: str | None = None, keep_toke
     other = find(name)
     if other and other["id"] != user_id:
         raise ValueError("Diesen Benutzernamen gibt es schon")
-    c.execute("UPDATE user SET name=?, hash=? WHERE id=?", (name, _hash(password), user_id))
+    if linked(row) and not local:
+        if len(password) < MIN_LENGTH:
+            raise ValueError(f"Das Passwort braucht mindestens {MIN_LENGTH} Zeichen")
+        abs_mod.set_password(row["abs_user_id"], password)
+        c.execute("UPDATE user SET name=?, hash='' WHERE id=?", (name, user_id))
+        from . import listened
+        listened.forget(user_id)  # die alte Sitzung gehört zum alten Passwort
+        _open_abs_session(get(user_id), password)
+    else:
+        c.execute("UPDATE user SET name=?, hash=? WHERE id=?", (name, _hash(password), user_id))
     c.execute("DELETE FROM session WHERE user_id=? AND token_hash<>?", (user_id, _digest(keep_token) if keep_token else ""))
 
 

@@ -229,6 +229,8 @@ public class PlaybackService extends MediaSessionService {
     String sleepMode() { return sleepMode; }
     long sleepRemaining() { return sleepRemainingMs; }
     long sleepTarget() { return sleepTargetMs; }
+    /** Der Timer hat die Wiedergabe beendet und seitdem lief nichts. */
+    boolean stoppedBySleep() { return sleepEndedAt > 0; }
 
     void setSleep(String mode, int minutes) {
         toned = false;

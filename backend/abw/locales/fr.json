@@ -264,7 +264,6 @@
  "Downloads verfolgen": "Suivre les téléchargements",
  "Drachen": "Dragons",
  "Du hörst dieses Buch gerade ({0} %)": "Vous écoutez ce livre en ce moment ({0} %)",
- "Du meldest dich mit deinem Audiobookshelf-Passwort an. Ändern kannst du es in Audiobookshelf.": "Vous vous connectez avec votre mot de passe Audiobookshelf. Vous pouvez le modifier dans Audiobookshelf.",
  "Dystopie": "Dystopie",
  "E-Book abgelegt": "E-book classé",
  "E-Book vorab abgelegt": "E-book classé à l'avance",
@@ -1007,6 +1006,14 @@
  "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.": "Prowlarr n'autorise pas de téléchargements de cet indexeur pour le moment (trop de requêtes). Veuillez réessayer plus tard.",
  "{0} ist in Prowlarr bis {1} gesperrt. Bitte danach erneut versuchen.": "{0} est bloqué dans Prowlarr jusqu’à {1}. Veuillez réessayer ensuite.",
  "{0}: höchstens {1} Suchen pro Stunde, wieder ab {2}": "{0} : {1} recherches par heure au maximum, de nouveau à partir de {2}",
+ "{0}: keine Antwort, für diese Suche übersprungen": "{0} : pas de réponse, ignoré pour cette recherche",
  "{0} ist in Prowlarr bis {1} gesperrt": "{0} est bloqué dans Prowlarr jusqu’à {1}",
- "Torrent «{0}»: {1}": "Torrent « {0} » : {1}"
+ "Torrent «{0}»: {1}": "Torrent « {0} » : {1}",
+ "Für dieses Konto gibt es kein Passwort": "Ce compte n'a pas de mot de passe",
+ "Audiobookshelf hat das neue Passwort nicht übernommen": "Audiobookshelf n'a pas accepté le nouveau mot de passe",
+ "Entpackt «{0}»": "Décompresse « {0} »",
+ "Rückgabewert {0}": "code de retour {0}",
+ "«{0}» liegt schon im Ordner": "« {0} » est déjà dans le dossier",
+ "{0} liess sich nicht entpacken: {1}": "{0} n'a pas pu être décompressé : {1}",
+ "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg ne sait pas décoder ce codec (souvent xHE-AAC), le début et la fin ne sont donc pas vérifiés. Merci d'écouter un instant"
 }

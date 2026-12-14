@@ -11,7 +11,6 @@
  " Das Konto «{{v0}}», mit dem ABW selbst liest, ist bei «Alle übernehmen» ausgenommen: Verknüpfe es mit deinem eigenen Zugang.": " The account ‘{{v0}}’, which ABW uses to read, is excluded from ‘Apply to all’: link it to your own account.",
  " Die Automatik sucht nach Ende der Sperre erneut.": " The automatic function searches again once the lock has expired.",
  " Die Automatik versucht es später erneut, sobald sie eingeschaltet ist.": " The automatic function will try again later, as soon as it is switched on.",
- " Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Dessen Benutzername und Passwort gelten hier ebenfalls, das Passwort unten zusätzlich.": " Linked to the ‘{{v0}}’ account in Audiobookshelf: the username and password for that account are also valid here; the password below is required as well.",
  " am {{date}}": " on {{date}}",
  " · Audiobookshelf: {{v0}}{{v1}}{{v2}}": " · Audiobookshelf: {{v0}}{{v1}}{{v2}}",
  " · Band erschienen {{v0}}": " · Volume published {{v0}}",
@@ -1813,8 +1812,6 @@
  "Ordner in ABW, z. B. /library-root/litrpg": "Folder in ABW, e.g. /library-root/litrpg",
  "Weitere Bibliotheken": "More libraries",
  "Weitere Hörbuch-Bibliotheken derselben Sprachen, etwa getrennt nach Genre oder für andere Personen. ABW liest den Bestand aus allen. Fehlende Bände landen in der Bibliothek, in der die Serie schon liegt. Benutzer mit verknüpftem Audiobookshelf-Konto sehen in ABW nur die Bibliotheken, die sie dort sehen.": "More audiobook libraries in the same languages, for example split by genre or for other people. ABW reads the books from all of them. Missing volumes go to the library that already holds the series. Users linked to an Audiobookshelf account only see the libraries in ABW that they can see there.",
- ". Ein Gerät bleibt {{n}} Tage angemeldet.": ". A device stays signed in for {{n}} days.",
- "Du bist als «{{user}}» angemeldet ({{role}}), mit deinem Konto «{{abs}}» aus Audiobookshelf. Es gilt dasselbe Passwort wie dort; ändern kannst du es in": "You are signed in as ‘{{user}}’ ({{role}}) with your Audiobookshelf account ‘{{abs}}’. The password is the same as there; you can change it in",
  "Papierkorb der Originale: {{size}} aus {{n}} Tagen, davon {{old}} älter als {{days}} Tage.": "Trash of originals: {{size}} from {{n}} days, {{old}} of them older than {{days}} days.",
  "Papierkorb: {{n}} Ordner, {{size}}. Davon {{old}} älter als {{days}} Tage.": "Trash: {{n}} folders, {{size}}. {{old}} of them older than {{days}} days.",
  "Audible-Store der französischen Bibliothek": "Audible store of the French library",
@@ -1910,5 +1907,10 @@
  "Gedrosselt": "Throttled",
  "Gedrosselte Torrent-Indexer (IDs)": "Throttled torrent indexers (IDs)",
  "Nochmals versuchen": "Try again",
- "{{v0}} gedrosselt": "{{v0}} throttled"
+ "{{v0}} gedrosselt": "{{v0}} throttled",
+ " Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Es gilt dasselbe Passwort wie dort. Änderst du es hier, ändert es sich auch in Audiobookshelf.": " Linked to the ‘{{v0}}’ account in Audiobookshelf: the password is the same as there. If you change it here, it also changes in Audiobookshelf.",
+ "Neues Passwort für «{{v0}}» (mindestens {{v1}} Zeichen). Es gilt auch in Audiobookshelf, seine Geräte werden abgemeldet.": "New password for ‘{{v0}}’ (at least {{v1}} characters). It also applies in Audiobookshelf; their devices will be logged out.",
+ "«{{v0}}» meldet sich bisher mit dem Passwort aus Audiobookshelf an. Neues Passwort für ABW:": "‘{{v0}}’ has been signing in with the Audiobookshelf password. New password for ABW:",
+ "App {{v0}} installieren": "Install app {{v0}}",
+ "Was ist neu": "What’s new"
 }

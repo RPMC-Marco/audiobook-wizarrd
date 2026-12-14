@@ -114,7 +114,8 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
   }, [bookId, nonce])
   // Fenster sofort ausblenden, der Start läuft im Hintergrund weiter; ein Fehler kommt danach als Hinweis. Je nach Fehler
   // bietet der Hinweis einen zweiten Versuch an, bei schon verworfenen Treffern auch trotz der Prüfung (etwa wenn der
-  // erste Download nur hängen blieb), oder eine frische Suche, wenn es den Treffer nicht mehr gibt.
+  // erste Download nur hängen blieb), oder eine frische Suche, wenn es den Treffer nicht mehr gibt oder sein Indexer
+  // gesperrt ist (die neue Suche lässt ihn weg).
   const start = (r: Result, retry = false) => {
     const title = books.find(b => b.id === bookId)?.title ?? r.title
     setAway(true)
@@ -123,10 +124,10 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
       .catch(async e => {
         const msg = t('«{{v0}}» liess sich nicht starten: {{v1}}', { v0: title, v1: (e as Error).message })
         const code = (e as { code?: string }).code
-        const again = { rejected: t('Trotzdem nochmals versuchen'), retry: t('Nochmals versuchen'), gone: t('Neu suchen') }[code ?? '']
+        const again = { rejected: t('Trotzdem nochmals versuchen'), retry: t('Nochmals versuchen'), gone: t('Neu suchen'), locked: t('Neu suchen') }[code ?? '']
         if (!again) await tell(msg)
         else if (await ask(msg, again)) {
-          if (code !== 'gone') { start(r, code === 'rejected'); return }
+          if (code !== 'gone' && code !== 'locked') { start(r, code === 'rejected'); return }
           setNonce(n => n + 1)
           setAway(false)
           return

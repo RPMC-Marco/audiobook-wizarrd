@@ -288,6 +288,8 @@ public class MainActivity extends Activity {
                             promptForServer();
                         } else if ("update".equals(action)) {
                             checkUpdate(true);
+                        } else if ("updateNow".equals(action)) {
+                            checkUpdate(true, true);
                         } else if ("reload".equals(action)) {
                             web.reload();
                         } else if ("settings".equals(action)) {
@@ -474,7 +476,9 @@ public class MainActivity extends Activity {
             // Bridge 5: Buch laden ohne Abspielen ("autoplay": false)
             // Bridge 6: Benachrichtigungen der App
             // Bridge 7: Mitlesen im E-Book (Spracherkennung im Gerät)
-            state.put("bridge", 7);
+            // Bridge 8: bereitstehende App-Version ("update") und Befehl "updateNow"
+            state.put("bridge", 8);
+            state.put("update", Updater.available(this));
             state.put("readAlong", ReadAlong.state(this));
             state.put("notify", Notifier.status(this));
             long now = android.os.SystemClock.elapsedRealtime();
@@ -695,10 +699,12 @@ public class MainActivity extends Activity {
         syncOffline(false);
         checkUpdate(false);
     }
-    /** Neue App-Version aus den GitHub-Releases suchen; automatisch nur alle paar Stunden. */
-    private void checkUpdate(boolean manual) {
+    private void checkUpdate(boolean manual) { checkUpdate(manual, false); }
+    /** Neue App-Version aus den GitHub-Releases suchen; automatisch nur alle paar Stunden und nicht beim Hören oder Einschlafen.
+     *  Mit direct startet das Update ohne Rückfrage (Knopf «Aktualisieren» in der Oberfläche). */
+    private void checkUpdate(boolean manual, boolean direct) {
         if (!Updater.enabled()) { if (manual) toast(L.t("Diese App-Fassung hat keine Update-Quelle", "This app build has no update source", "Cette version de l’application n’a pas de source de mise à jour")); return; }
-        if (!manual && !Updater.due(this)) return;
+        if (!manual && (!Updater.due(this) || quietForUpdate())) return;
         new Thread(() -> {
             try {
                 Updater.Release release = Updater.latest(this);
@@ -708,6 +714,7 @@ public class MainActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
+                    if (direct) { startUpdate(release); return; }
                     new AlertDialog.Builder(this).setTitle(L.t("Neue App-Version ", "New app version ", "Nouvelle version de l’application ") + release.name)
                         .setMessage(L.t("Die App lädt die neue Version von GitHub und installiert sie. Eine laufende Wiedergabe stoppt dabei kurz.", "The app downloads the new version from GitHub and installs it. Playback stops briefly.", "L’application télécharge la nouvelle version depuis GitHub et l’installe. La lecture s’interrompt brièvement."))
                         .setPositiveButton(L.t("Aktualisieren", "Update", "Mettre à jour"), (d, w) -> startUpdate(release))
@@ -715,6 +722,11 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception e) { if (manual) toast(L.t("Update-Prüfung nicht möglich", "Could not check for updates", "Impossible de vérifier les mises à jour")); /* Sonst normale Nutzung. */ }
         }).start();
+    }
+    private boolean quietForUpdate() {
+        MediaController player = activePlayer();
+        PlaybackService service = PlaybackService.instance;
+        return Updater.quiet(player != null && player.isPlaying(), service == null ? null : service.sleepMode(), service != null && service.stoppedBySleep());
     }
     private void startUpdate(Updater.Release release) {
         if (!getPackageManager().canRequestPackageInstalls()) {

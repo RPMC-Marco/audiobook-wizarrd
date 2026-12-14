@@ -75,3 +75,20 @@ def test_paused_reads_prowlarr_status_for_usenet_indexers_only(monkeypatch):
     monkeypatch.setattr(usenet.httpx, "Client", Down)
     monkeypatch.setattr(usenet, "_paused", (0.0, []))
     assert usenet.paused() == []
+
+
+def test_best_hit_from_locked_torrent_indexer_retries_after_the_lock(monkeypatch):
+    until = datetime.now(timezone.utc) + timedelta(minutes=20)
+    c, bid = _setup(monkeypatch, [])
+    hit = {"source": "audiobookbay", "guid": "g", "title": "Half a King"}
+    monkeypatch.setattr(search, "guided", lambda book_id, early_stop=False: {"results": [hit], "errors": []})
+    monkeypatch.setattr(search, "best_sure", lambda results: hit)
+    monkeypatch.setattr(search, "open_unsure", lambda results: 0)
+
+    def locked(*a, **kw):
+        raise torrent.IndexerLocked("AudioBookBay ist in Prowlarr gesperrt", until)
+    monkeypatch.setattr(search, "grab", locked)
+    search.auto_run()
+    r = _row(c, bid)
+    assert r["last_result"] == "error" and r["attempts"] == 0
+    assert abs(datetime.fromisoformat(r["next_search"]) - (until + timedelta(minutes=10))) < timedelta(seconds=5)

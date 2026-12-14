@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
   PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
@@ -28,7 +28,7 @@ import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
 import PlayerHost from './player/host'
-import { accountSettings } from './player/store'
+import { accountSettings, appCommand, usePlayer } from './player/store'
 import { DownloadsPage } from './player/offline'
 import { Sheet } from './player/ui'
 import { NotificationBell } from './Notifications'
@@ -370,6 +370,7 @@ function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
 function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string) => void }) {
   const me = useMe()
   const { stats, ratings } = me.features
+  const { appUpdate } = usePlayer().state
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)
   const [pickLang, setPickLang] = useState(false)
@@ -407,6 +408,14 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
           </button>
           {me.user && <button role="menuitem" type="button" className={row} onClick={logout}><LogOut size={17} aria-hidden />{t('Abmelden')}</button>}
           <p className="px-3 pb-1 pt-2 text-xs text-muted">AudioBook Wizarrd {__APP_VERSION__}</p>
+          {appUpdate && <>
+            <button role="menuitem" type="button" className={row} onClick={() => { setOpenAt(null); appCommand('updateNow') }}>
+              <ArrowDownToLine size={17} aria-hidden />{t('App {{v0}} installieren', { v0: appUpdate.name })}
+            </button>
+            {appUpdate.notes && <a role="menuitem" href={appUpdate.notes} target="_blank" rel="noreferrer" className={row}>
+              <ExternalLink size={17} aria-hidden />{t('Was ist neu')}
+            </a>}
+          </>}
         </div>
       )}
       {pickLang && createPortal(<LanguageSheet onClose={() => setPickLang(false)} />, document.body)}

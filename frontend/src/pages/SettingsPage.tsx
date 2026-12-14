@@ -64,25 +64,16 @@ function AuthPanel({ me, onChange }: { me: MeInfo; onChange: () => void }) {
     run(() => api('/auth/disable', { method: 'POST', body: JSON.stringify({ current }) }), t('Anmeldung abgeschaltet.'), true)
   }
   const logout = async () => { await api('/auth/logout', { method: 'POST' }); clearCache(); window.location.reload() }
-  if (on && me.abs_name && !me.has_password) return (
-    <div className={box}>
-      <p className="mb-4 text-sm text-muted">
-        {t('Du bist als «{{user}}» angemeldet ({{role}}), mit deinem Konto «{{abs}}» aus Audiobookshelf. Es gilt dasselbe Passwort wie dort; ändern kannst du es in',
-          { user: me.user, role: admin ? t('Administrator') : t('Benutzer'), abs: me.abs_name })}{' '}<a href={me.abs_url} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">{t('Audiobookshelf')}</a>{t('. Ein Gerät bleibt {{n}} Tage angemeldet.', { n: me.session_days })}
-      </p>
-      <Button onClick={logout}><LogOut size={15} aria-hidden />{t('Abmelden')}</Button>
-    </div>
-  )
   return (
     <form onSubmit={save} className={box}>
       <p className="mb-4 text-sm text-muted">
         {on
           ? t('Du bist als «{{v0}}» angemeldet ({{v1}}). Ein Gerät bleibt {{v2}} Tage angemeldet.', { v0: me.user, v1: admin ? t('Administrator') : t('Benutzer'), v2: me.session_days })
-            + (me.abs_name ? t(' Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Dessen Benutzername und Passwort gelten hier ebenfalls, das Passwort unten zusätzlich.', { v0: me.abs_name }) : '')
+            + (me.abs_name ? t(' Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Es gilt dasselbe Passwort wie dort. Änderst du es hier, ändert es sich auch in Audiobookshelf.', { v0: me.abs_name }) : '')
           : t('Die Anmeldung ist ausgeschaltet: Jeder im Heimnetz und über Tailscale kann ABW öffnen. Lege ein Passwort fest, bevor du ABW von aussen erreichbar machst; damit wirst du Administrator und kannst weitere Benutzer anlegen.')}
       </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Field id="auth-user" label={t('Benutzername')} value={user} onChange={e => setUser(e.target.value)} autoComplete="username" autoCapitalize="none" required />
+        {!(on && me.abs_name) && <Field id="auth-user" label={t('Benutzername')} value={user} onChange={e => setUser(e.target.value)} autoComplete="username" autoCapitalize="none" required />}
         {on && <Field id="auth-current" label={t('Bisheriges Passwort')} type="password" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" />}
         <Field id="auth-new" label={on ? t('Neues Passwort') : t('Passwort')} type="password" value={password} onChange={e => setPassword(e.target.value)}
           autoComplete="new-password" minLength={me.min_length} required hint={t('Mindestens {{v0}} Zeichen.', { v0: me.min_length })} />
@@ -131,7 +122,13 @@ function AbsPanel({ users, onChange }: { users: User[]; onChange: () => void }) 
   const unlink = async (a: AbsUser) => {
     if (!a.linked) return
     if (!await ask(t('Verknüpfung von «{{v0}}» mit «{{v1}}» trennen? Das Audiobookshelf-Passwort gilt danach hier nicht mehr, der Hörfortschritt wird nicht mehr gezeigt.', { v0: a.linked.name, v1: a.username }), t('Trennen'))) return
-    run(async () => { await api(`/users/${a.linked!.id}/abs`, { method: 'POST', body: JSON.stringify({}) }); return t('Verknüpfung getrennt.') })
+    // Ohne eigenes ABW-Passwort käme der Benutzer danach nicht mehr hinein: gleich eines festlegen
+    let password: string | null = null
+    if (!users.find(u => u.id === a.linked!.id)?.has_password) {
+      password = await prompt(t('«{{v0}}» meldet sich bisher mit dem Passwort aus Audiobookshelf an. Neues Passwort für ABW:', { v0: a.linked.name }))
+      if (!password) return
+    }
+    run(async () => { await api(`/users/${a.linked!.id}/abs`, { method: 'POST', body: JSON.stringify(password ? { password } : {}) }); return t('Verknüpfung getrennt.') })
   }
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
   if (!data) return <div className="skeleton h-40 rounded-xl" />
@@ -273,7 +270,9 @@ function UsersPanel({ users, meId, minLength, onChange }: { users: User[]; meId:
       t('Benutzer «{{v0}}» angelegt. Gib ihm Benutzername und Passwort weiter; das Passwort kann er unter Einstellungen selbst ändern.', { v0: name }))
   }
   const reset = async (u: User) => {
-    const pw = await prompt(t('Neues Passwort für «{{v0}}» (mindestens {{v1}} Zeichen). Seine Geräte werden abgemeldet.', { v0: u.name, v1: minLength }))
+    const pw = await prompt(u.abs_user_id && u.abs_active
+      ? t('Neues Passwort für «{{v0}}» (mindestens {{v1}} Zeichen). Es gilt auch in Audiobookshelf, seine Geräte werden abgemeldet.', { v0: u.name, v1: minLength })
+      : t('Neues Passwort für «{{v0}}» (mindestens {{v1}} Zeichen). Seine Geräte werden abgemeldet.', { v0: u.name, v1: minLength }))
     if (pw) run(() => api(`/users/${u.id}`, { method: 'POST', body: JSON.stringify({ password: pw }) }), t('Neues Passwort für «{{v0}}» gesetzt.', { v0: u.name }))
   }
   const flip = async (u: User) => {

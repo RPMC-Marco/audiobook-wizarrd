@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         user = auth.find(args.name)
         if not user:
             raise ValueError(f"There is no account '{args.name}'")
-        auth.set_password(user["id"], _password())
+        auth.set_password(user["id"], _password(), local=True)
         print(f"New password set for '{args.name}', all sessions ended.")
         return 0
     except ValueError as e:

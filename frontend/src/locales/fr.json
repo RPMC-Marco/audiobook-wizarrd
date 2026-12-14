@@ -11,7 +11,6 @@
  " Das Konto «{{v0}}», mit dem ABW selbst liest, ist bei «Alle übernehmen» ausgenommen: Verknüpfe es mit deinem eigenen Zugang.": " Le compte « {{v0}} », avec lequel ABW lit lui-même, est exclu de « Tout appliquer » : associez-le à votre propre accès.",
  " Die Automatik sucht nach Ende der Sperre erneut.": " L'automatisation relancera la recherche à la fin du blocage.",
  " Die Automatik versucht es später erneut, sobald sie eingeschaltet ist.": " L'automatisation réessaiera plus tard, dès qu'elle sera activée.",
- " Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Dessen Benutzername und Passwort gelten hier ebenfalls, das Passwort unten zusätzlich.": " Associé au compte « {{v0}} » dans Audiobookshelf : son nom d'utilisateur et son mot de passe sont aussi valables ici, le mot de passe ci-dessous en plus.",
  " am {{date}}": " le {{date}}",
  " · Audiobookshelf: {{v0}}{{v1}}{{v2}}": " · Audiobookshelf : {{v0}}{{v1}}{{v2}}",
  " · Band erschienen {{v0}}": " · Tome paru {{v0}}",
@@ -51,7 +50,6 @@
  ", {{v0}} angekündigt": ", {{v0}} annoncé(s)",
  ", {{v0}} davon für Benutzer": ", dont {{v0}} pour des utilisateurs",
  ". Durchsucht werden alle eingerichteten Quellen.": ". Toutes les sources configurées sont interrogées.",
- ". Ein Gerät bleibt {{n}} Tage angemeldet.": ". Un appareil reste connecté pendant {{n}} jours.",
  ". Es gibt darum keine fehlenden oder angekündigten Bände; ABW prüft das bei jedem Serienabgleich erneut.": ". Il n'y a donc aucun tome manquant ou annoncé ; ABW le vérifie de nouveau à chaque rapprochement des séries.",
  ". Mit «Neu suchen» fragst du die Quellen frisch ab.": ". Avec « Relancer la recherche », vous interrogez de nouveau les sources.",
  ". Ältere über einen kürzeren Zeitraum ansehen.": ". Voir les plus anciens sur une période plus courte.",
@@ -432,7 +430,6 @@
  "Downloads warten, bis das Handy im WLAN ist.": "Les téléchargements attendent que le téléphone soit connecté au Wi-Fi.",
  "Drei Schritte, etwa zwei Minuten. Danach hörst du mit Sperrbildschirm, offline und mit Benachrichtigungen.": "Trois étapes, environ deux minutes. Ensuite, vous écoutez avec l'écran verrouillé, hors ligne et avec les notifications.",
  "Du bekommst Benachrichtigungen zu {{v0}}. Klicken zum Abstellen.": "Vous recevez des notifications pour {{v0}}. Cliquez pour les désactiver.",
- "Du bist als «{{user}}» angemeldet ({{role}}), mit deinem Konto «{{abs}}» aus Audiobookshelf. Es gilt dasselbe Passwort wie dort; ändern kannst du es in": "Vous êtes connecté en tant que « {{user}} » ({{role}}) avec votre compte Audiobookshelf « {{abs}} ». Le mot de passe est le même que là-bas ; vous pouvez le modifier dans",
  "Du bist als «{{v0}}» angemeldet ({{v1}}). Ein Gerät bleibt {{v2}} Tage angemeldet.": "Vous êtes connecté en tant que « {{v0}} » ({{v1}}). Un appareil reste connecté {{v2}} jours.",
  "Du bist schon in der App. Diese Seite ist zum Weitergeben gedacht: Schick den Link an alle, die die App einrichten möchten.": "Vous êtes déjà dans l'application. Cette page est faite pour être partagée : envoyez le lien à toutes les personnes qui souhaitent configurer l'application.",
  "Du bist zu unserer Hörbuch-Sammlung eingeladen. In drei Schritten kannst du hören und dir Bücher wünschen.": "Vous êtes invité à rejoindre notre collection de livres audio. En trois étapes, vous pouvez écouter et souhaiter des livres.",
@@ -1765,5 +1762,10 @@
  "Gedrosselt": "Limité",
  "Gedrosselte Torrent-Indexer (IDs)": "Indexeurs torrent limités (IDs)",
  "Nochmals versuchen": "Réessayer",
- "{{v0}} gedrosselt": "{{v0}} limité"
+ "{{v0}} gedrosselt": "{{v0}} limité",
+ " Verknüpft mit dem Konto «{{v0}}» in Audiobookshelf: Es gilt dasselbe Passwort wie dort. Änderst du es hier, ändert es sich auch in Audiobookshelf.": " Lié au compte « {{v0}} » dans Audiobookshelf : le mot de passe est le même que là-bas. Si tu le modifies ici, il change aussi dans Audiobookshelf.",
+ "Neues Passwort für «{{v0}}» (mindestens {{v1}} Zeichen). Es gilt auch in Audiobookshelf, seine Geräte werden abgemeldet.": "Nouveau mot de passe pour « {{v0}} » (au moins {{v1}} caractères). Il vaut aussi dans Audiobookshelf ; ses appareils seront déconnectés.",
+ "«{{v0}}» meldet sich bisher mit dem Passwort aus Audiobookshelf an. Neues Passwort für ABW:": "« {{v0}} » se connecte jusqu'ici avec le mot de passe d'Audiobookshelf. Nouveau mot de passe pour ABW :",
+ "App {{v0}} installieren": "Installer l’application {{v0}}",
+ "Was ist neu": "Nouveautés"
 }

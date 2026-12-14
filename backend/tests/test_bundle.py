@@ -189,6 +189,11 @@ def test_hidden_bundle_is_recognised_by_runtime():
     assert bundle.guess_span({**book, "seq_runtimes": {"14": 400, "15": 438, "16": 400}}, 838 * 60) is None  # 14-15 und 15-16: nicht eindeutig
     # mehrdeutig, aber der Release-Name nennt den Bereich («Folge 14 - 15»)
     assert bundle.guess_span({**book, "seq_runtimes": {"14": 400, "15": 438, "16": 400}}, 838 * 60, "Serie - Folge 14 - 15 (Ungekürzt)") == (14, 15)
+    # Release nennt nur den gesuchten Band: längere (ungekürzte) Fassung, kein Sammelband
+    uhtred = {"sequence": "5", "runtime_min": 439, "seq_runtimes": {"3": 503, "4": 396, "5": 439, "6": 867}}
+    assert bundle.guess_span(uhtred, 840 * 60) == (4, 5)
+    assert bundle.guess_span(uhtred, 840 * 60, "Bernard.Cornwell.-.Die.Uhtred-Saga.05.-.Das.brennende.Land.(Ungekürzt)") is None
+    assert bundle.guess_span(uhtred, 840 * 60, "Die Uhtred-Saga 4-5") == (4, 5)
 
 
 def test_single_volume_download_that_is_a_bundle_gets_split(tmp_path, monkeypatch):
