@@ -1015,5 +1015,6 @@
  "Rückgabewert {0}": "code de retour {0}",
  "«{0}» liegt schon im Ordner": "« {0} » est déjà dans le dossier",
  "{0} liess sich nicht entpacken: {1}": "{0} n'a pas pu être décompressé : {1}",
- "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg ne sait pas décoder ce codec (souvent xHE-AAC), le début et la fin ne sont donc pas vérifiés. Merci d'écouter un instant"
+ "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg ne sait pas décoder ce codec (souvent xHE-AAC), le début et la fin ne sont donc pas vérifiés. Merci d'écouter un instant",
+ "Das Buch liess sich nicht anlegen": "Impossible d’ajouter le livre"
 }

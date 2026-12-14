@@ -1662,6 +1662,30 @@ def manual_start(body: ManualStart):
         raise HTTPException(400, str(exc)) from exc
 
 
+class ManualCreate(BaseModel):
+    path: str
+    asin: str
+    lang: str | None = None
+    title: str | None = None
+    author: str | None = None
+    series: str | None = None
+    cover_url: str | None = None
+
+
+@app.post("/api/manual/create")
+def manual_create(body: ManualCreate, request: Request):
+    """Buch aus Audible anlegen und den Ordner gleich dafür übernehmen."""
+    item = body.model_dump()
+    try:
+        return manual.create(item.pop("path"), item, me(request)["id"])
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, f"Audible ist gerade nicht erreichbar: {exc}"[:300]) from exc
+
+
 class ManualHide(BaseModel):
     path: str
 

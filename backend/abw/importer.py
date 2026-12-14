@@ -49,7 +49,15 @@ _link_warned = False  # Hinweis im Log nur einmal
 
 def place(src: Path, dst: Path) -> None:
     """Datei in den neuen Ordner legen: als Hardlink, wenn eingeschaltet und möglich (gleiche Platte), sonst als Kopie.
-    Die Quelle bleibt unverändert, ein Torrent kann also weiter verteilen."""
+    Die Quelle bleibt unverändert, ein Torrent kann also weiter verteilen. MP3s, deren Kopf eine falsche Länge nennt,
+    werden stattdessen verlustfrei neu verpackt, damit Audiobookshelf die richtige Länge sieht."""
+    if src.suffix.lower() == ".mp3":
+        try:
+            fix = verify.probe(src).get("header_lies")
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            fix = False
+        if fix and verify.remux(src, dst):
+            return
     if config.IMPORT_HARDLINK:
         try:
             os.link(src, dst)

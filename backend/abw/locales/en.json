@@ -1015,5 +1015,6 @@
  "Rückgabewert {0}": "exit code {0}",
  "«{0}» liegt schon im Ordner": "‘{0}’ is already in the folder",
  "{0} liess sich nicht entpacken: {1}": "{0} could not be unpacked: {1}",
- "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg cannot decode this codec (usually xHE-AAC), so start and end are unchecked. Please listen briefly"
+ "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören": "ffmpeg cannot decode this codec (usually xHE-AAC), so start and end are unchecked. Please listen briefly",
+ "Das Buch liess sich nicht anlegen": "The book could not be added"
 }

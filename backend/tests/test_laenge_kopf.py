@@ -22,3 +22,16 @@ def test_probe_decodes_when_header_lies(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(verify.subprocess, "run", lambda *a, **k: Out())
     monkeypatch.setattr(verify, "decoded_seconds", lambda p: 599.9)
     assert verify._probe(f)["duration"] == 599.9
+
+
+def test_remux_schreibt_neue_datei(tmp_path: Path):
+    import shutil, subprocess
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg fehlt")
+    src = tmp_path / "a.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=3", "-b:a", "64k", str(src)], check=True)
+    dst = tmp_path / "b.mp3"
+    assert verify.remux(src, dst) and dst.is_file()
+    assert abs(verify._probe(dst)["duration"] - 3) < 0.2
+    assert not list(tmp_path.glob("*.abw-neu.mp3"))

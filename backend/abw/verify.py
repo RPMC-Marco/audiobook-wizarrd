@@ -1,5 +1,6 @@
 """Ankunftsprüfung: Ist das heruntergeladene Hörbuch das richtige, vollständig und in der richtigen Sprache?"""
 import json
+import os
 import re
 import subprocess
 import threading
@@ -84,9 +85,10 @@ def _probe(path: Path) -> dict:
     fmt = data.get("format", {})
     duration = float(fmt.get("duration") or 0)
     stream = (data.get("streams") or [{}])[0]
-    if implausible(duration, path.stat().st_size, stream.get("bit_rate")):
+    lies = implausible(duration, path.stat().st_size, stream.get("bit_rate"))
+    if lies:
         duration = decoded_seconds(path) or duration
-    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}}
+    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}, "header_lies": lies}
 
 
 def implausible(duration: float, size: int, bit_rate) -> bool:
@@ -97,6 +99,22 @@ def implausible(duration: float, size: int, bit_rate) -> bool:
     except (TypeError, ValueError):
         return False
     return rate > 0 and size > 0 and duration > 1.5 * size * 8 / rate
+
+
+def remux(src: Path, dst: Path) -> bool:
+    """Datei verlustfrei neu verpacken (ffmpeg -c copy): schreibt einen Kopf mit der richtigen Länge, Ton und Tags bleiben.
+    Audiobookshelf liest die Länge aus dem Kopf und zeigte Rad der Zeit 9 sonst mit 37 h statt 19 h (14.12.)."""
+    tmp = dst.with_name(dst.name + ".abw-neu.mp3")
+    try:
+        out = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0", "-c", "copy", "-map_metadata", "0",
+                              "-id3v2_version", "3", str(tmp)], capture_output=True, timeout=600)
+        if out.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 0.9 * src.stat().st_size:
+            raise ValueError("ffmpeg")
+        os.replace(tmp, dst)
+        return True
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        tmp.unlink(missing_ok=True)
+        return False
 
 
 def decoded_seconds(path: Path) -> float | None:
