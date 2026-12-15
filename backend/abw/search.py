@@ -411,10 +411,16 @@ def track(progress=lambda msg: None) -> str:
     return f"{len(rows)} laufende Downloads, {done} angekommen, {failed} fehlgeschlagen"
 
 
-def downloads(limit: int = 100) -> list[dict]:
+OPEN_STATES = ("verified", "review", "queued", "downloading", "arrived", "imported")
+
+
+def downloads(limit: int = 100, keep_open: bool = False) -> list[dict]:
+    """Neueste Downloads. Mit keep_open zusätzlich alle offenen, auch wenn sie älter als die Grenze sind."""
+    where = f"WHERE d.id IN (SELECT id FROM download ORDER BY id DESC LIMIT ?) OR d.state IN ({','.join('?' * len(OPEN_STATES))})" if keep_open else ""
     rows = db.conn().execute(
         "SELECT d.*, b.title book_title, b.sequence, b.lang, b.owned, e.name series, e.series_id FROM download d JOIN book b ON b.id=d.book_id"
-        " LEFT JOIN edition e ON e.id=b.edition_id ORDER BY d.id DESC LIMIT ?", (limit,)).fetchall()
+        f" LEFT JOIN edition e ON e.id=b.edition_id {where} ORDER BY d.id DESC" + ("" if keep_open else " LIMIT ?"),
+        (limit, *OPEN_STATES) if keep_open else (limit,)).fetchall()
     out = []
     for r in rows:
         d = {**dict(r), "reasons": json.loads(r["reasons"] or "[]"), "checks": json.loads(r["checks"] or "[]"), "plan": None,

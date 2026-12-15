@@ -118,10 +118,21 @@ export function Chip({ active, onClick, children, count }: { active: boolean; on
 
 /** Zähler-Abzeichen, überall gleich (Leiste, Seitenleiste, Register). */
 /** Zähler-Abzeichen; «user» färbt es, wenn etwas davon Bücher betrifft, die Benutzer hinzugefügt haben. */
-export function Count({ n, label, tone }: { n: number; label?: string; tone?: 'user' }) {
+const shortN = (n: number) => n > 99 ? '99+' : String(n)
+
+/** Zähler in drei Farben: grau = nur zur Info, Akzent = wartet auf eine Entscheidung, violett = Entscheidung zu einem Benutzerwunsch.
+ *  Gehört nur ein Teil Benutzern (users), zeigt eine geteilte Pille beide Zahlen. */
+export function Count({ n, users = 0, tone = 'decide', label }: { n: number; users?: number; tone?: 'decide' | 'info'; label?: string }) {
   if (n <= 0) return null
-  return <span className={`tabular min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-on-accent ${tone === 'user' ? 'bg-user-strong' : 'bg-accent-strong'}`}
-    aria-label={label}>{n > 99 ? '99+' : n}</span>
+  const base = 'tabular min-w-5 px-1.5 text-center text-[11px] font-bold leading-5'
+  if (tone === 'info') return <span className={`${base} rounded-full bg-surface-2 text-muted`} aria-label={label}>{shortN(n)}</span>
+  const own = Math.min(users, n)
+  if (own <= 0 || own >= n) return <span className={`${base} rounded-full text-on-accent ${own > 0 ? 'bg-user-strong' : 'bg-accent-strong'}`} aria-label={label}>{shortN(n)}</span>
+  return (
+    <span className="inline-flex overflow-hidden rounded-full text-on-accent" aria-label={label}>
+      <span className={`${base} bg-user-strong`}>{shortN(own)}</span><span className={`${base} bg-accent-strong`}>{shortN(n - own)}</span>
+    </span>
+  )
 }
 
 /** Kleines Schild «Für Bea, Kurt» an Büchern, die Benutzer hinzugefügt haben. */
@@ -133,21 +144,21 @@ export function UserTag({ users }: { users?: string[] }) {
 
 /** Register mit Unterstrich. Chips bleiben für Filter, Register wechseln die Ansicht (Regel seit 20.11.). */
 export function Tabs<T extends string>({ value, onChange, items, label }: {
-  value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; tone?: 'user' }[]; label: string
+  value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; users?: number; tone?: 'decide' | 'info' }[]; label: string
 }) {
   return (
-    <div role="tablist" aria-label={label} className="mb-5 flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]">
+    <div role="tablist" aria-label={label} className="tab-strip mb-5 flex gap-5">
       {items.map(i => (
         <button key={i.key} type="button" role="tab" aria-selected={value === i.key} onClick={() => onChange(i.key)} className={tabClass(value === i.key)}>
           {i.label}
-          {i.count !== undefined && i.count > 0 && <span className={`tabular rounded-full px-1.5 text-xs leading-5 ${i.tone === 'user' ? 'bg-user-strong font-semibold text-on-accent' : 'bg-surface-2 text-muted'}`}>{i.count}</span>}
+          {i.count !== undefined && <Count n={i.count} users={i.users} tone={i.tone ?? 'info'} />}
         </button>
       ))}
     </div>
   )
 }
 
-export const tabClass = (active: boolean) => `-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors duration-150 ${
+export const tabClass = (active: boolean) => `inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors duration-150 ${
   active ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'}`
 
 export function Button({ children, onClick, variant = 'ghost', disabled, title, type = 'button', autoFocus }: {

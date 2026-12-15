@@ -528,6 +528,14 @@ ACCESS = ((BOOK_PATH, libraries.book_visible), (SERIES_PATH, libraries.series_vi
 
 
 @app.middleware("http")
+async def server_version(request: Request, call_next):
+    """Version in jeder Antwort: eine schon offene Oberfläche erkennt daran ein Update und lädt neu."""
+    response = await call_next(request)
+    response.headers["X-ABW-Version"] = __version__
+    return response
+
+
+@app.middleware("http")
 async def library_access(request: Request, call_next):
     user = getattr(request.state, "user", None)
     hit = next(((m, check) for pat, check in ACCESS if (m := pat.match(request.scope["path"]))), None)
@@ -1416,7 +1424,8 @@ def review():
     covers = {r["id"]: cover_of(r) for r in c.execute(
         "SELECT id, abs_item_id, cover_url FROM book WHERE id IN (SELECT book_id FROM download UNION SELECT book_id FROM book_search)")}
     decide, active, history = [], [], []
-    for d in search.downloads(300):
+    # Offene Fälle immer laden, sonst fehlen ältere unter «Entscheiden», obwohl das Abzeichen sie zählt
+    for d in search.downloads(300, keep_open=True):
         d["cover"] = covers.get(d["book_id"])
         if d["state"] in ("verified", "review"):
             # Ein anderer Sprecher erklärt meist auch die übrigen Abweichungen, darum zuerst
@@ -3020,4 +3029,5 @@ def spa(path: str):
     index = config.STATIC_DIR / "index.html"
     if not index.exists():
         raise HTTPException(503, "Oberfläche ist nicht gebaut")
-    return FileResponse(index)
+    # Ohne Cache-Control hält der Browser oder WebView die Seite nach Gutdünken für frisch und lädt nach einem Update die alte Fassung
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

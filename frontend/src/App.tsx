@@ -28,7 +28,8 @@ import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
 import PlayerHost from './player/host'
-import { accountSettings, appCommand, usePlayer } from './player/store'
+import { accountSettings, appCommand, getState, usePlayer } from './player/store'
+import { busyWhen } from './freshness'
 import { DownloadsPage } from './player/offline'
 import { Sheet } from './player/ui'
 import { NotificationBell } from './Notifications'
@@ -46,6 +47,9 @@ interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; 
 interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean; feature?: Feature }
 
 /** Bereiche nach Tätigkeit (Vorschlag 1 mit Seitenleiste). Jedes Register hat eine eigene Adresse. */
+// Beim Hören oder mit laufendem Schlaf-Timer erst neu laden, wenn man zur Seite zurückkehrt
+busyWhen(() => getState().playing || getState().sleep.mode !== 'off')
+
 const AREAS: Area[] = [
   { key: 'hoeren', label: t('Hören'), icon: Headphones, feature: 'listen', items: [
     // To Read steht in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
@@ -270,7 +274,7 @@ function Shell() {
 
 function ItemCount({ k, counts }: { k: CountKey; counts: Counts }) {
   const users = k === 'review' ? counts.reviewUsers : 0
-  return <Count n={counts[k]} tone={users > 0 ? 'user' : undefined}
+  return <Count n={counts[k]} users={users}
     label={`${counts[k]} ${COUNT_LABEL[k]}${users > 0 ? t(', {{v0}} davon für Benutzer', { v0: users }) : ''}`} />
 }
 
@@ -310,7 +314,7 @@ function SideBar({ areas, counts }: { areas: Area[]; counts: Counts }) {
 function AreaTabs({ area, counts }: { area: Area; counts: Counts }) {
   const { pathname } = useLocation()
   return (
-    <nav aria-label={area.label} className="flex shrink-0 gap-5 overflow-x-auto border-b border-line bg-bg px-4 [scrollbar-width:none] sm:px-6 lg:hidden">
+    <nav aria-label={area.label} className="tab-strip flex shrink-0 gap-5 bg-bg px-4 sm:px-6 lg:hidden">
       {area.items.map(it => {
         const on = isOn(it, pathname)
         return (
@@ -332,6 +336,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
       {bar.map(a => {
         const Icon = a.icon
         const n = a.items.reduce((s, it) => s + (it.count ? counts[it.count] : 0), 0)
+        const users = a.items.some(it => it.count === 'review') ? counts.reviewUsers : 0
         const on = current === a.key
         const big = a.key === MIDDLE
         return (
@@ -342,7 +347,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
             {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
             <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>
               <Icon size={big ? 24 : 22} aria-hidden />
-              {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} /></span>}
+              {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} users={users} /></span>}
             </span>
             {/* eine Zeile, auch bei langen Übersetzungen («Historique d'écoute»): sonst rutschen die Symbole aus der Reihe */}
             <span className="w-full truncate text-center">{a.label}</span>
@@ -361,7 +366,7 @@ function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
       aria-label={n ? t('Verwaltung, {{v0}} offen', { v0: n }) : t('Verwaltung')} title={t('Verwaltung')}
       className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-surface hover:text-text lg:hidden ${on ? 'text-accent' : 'text-muted'}`}>
       <Wrench size={18} aria-hidden />
-      {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} tone={counts.reviewUsers > 0 ? 'user' : undefined} /></span>}
+      {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} users={counts.reviewUsers} /></span>}
     </Link>
   )
 }

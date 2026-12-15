@@ -310,7 +310,8 @@ export default function ReviewPage() {
   return (
     <Page title={t('Prüfen')} subtitle={t('Was deine Entscheidung braucht, steht unter «Entscheiden» und «Treffer wählen». Der Rest läuft von selbst.')}>
       <Tabs label={t('Prüfen')} value={tab} onChange={setTab} items={(Object.keys(TABS) as Tab[]).map(tx => ({ key: tx, label: TABS[tx], count: counts[tx],
-        tone: (tx === 'decide' && data.decide.some(d => d.users?.length)) || (tx === 'unsure' && data.unsure.some(u => u.users?.length)) ? 'user' as const : undefined }))} />
+        users: tx === 'decide' ? data.decide.filter(d => d.users?.length).length : tx === 'unsure' ? data.unsure.filter(u => u.users?.length).length : 0,
+        tone: tx === 'decide' || tx === 'unsure' ? 'decide' as const : 'info' as const }))} />
       {tab === 'decide' && (data.decide.length === 0
         ? <Empty title={t('Nichts zu entscheiden')} text={t('Angekommene Hörbücher erscheinen hier, sobald die Ankunftsprüfung fertig ist und sie nicht automatisch abgelegt wurden.')} />
         : <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">{data.decide.map(d => <DecideCard key={d.id} d={d} onChange={reload} />)}</ul>)}

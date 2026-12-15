@@ -316,7 +316,7 @@ function Candidates({ lang, items, sid, onChange }: { lang: Lang; items: Candida
         <>
           <p className="mb-3 text-sm text-muted">{t('Übersetzte Serien heissen oft anders. Wähle die passende Serie desselben Autors, dann erscheint sie hier als zweite Sprache.')}</p>
           {err && <p role="alert" className="mb-3 text-sm" style={{ color: 'var(--bad)' }}>{err}</p>}
-          <ul className="flex gap-3 overflow-x-auto pb-2">
+          <ul className="scroll-x flex gap-3 pb-2">
             {items.map(c => (
               <li key={c.series_asin} className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
                 <Cover src={c.cover_url} alt={c.series_title} />

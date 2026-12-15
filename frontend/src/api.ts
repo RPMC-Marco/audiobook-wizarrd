@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { locale, t, uiLang } from './i18n'
 import { dateOrder, fmtTime, numDate } from './dates'
+import { noteServerVersion } from './freshness'
 
 /** Inhaltssprache (je eine Bibliothek und ein Audible-Store): Kürzel wie «en» */
 export type Lang = string
@@ -81,6 +82,7 @@ export const langHeaders = (): Record<string, string> => ({ 'X-ABW-Lang': uiLang
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...langHeaders() }, ...init })
+  noteServerVersion(r.headers.get('X-ABW-Version'))
   if (r.status === 401 && !path.startsWith('/auth/')) { clearCache(); window.dispatchEvent(new Event('abw-unauthorized')) }
   if (!r.ok) {
     let detail = ''

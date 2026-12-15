@@ -75,4 +75,10 @@ button:disabled { cursor: not-allowed; }
   .pulse, .skeleton::after, .anim-fade, .anim-fade-out, .anim-rise, .anim-sheet, .anim-sheet-out, .anim-page, .anim-player, .anim-player-out { animation: none; }
   * { transition-duration: 0ms !important; }
 }
-::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+/* Eigene Balken nur mit Maus: auf Touch-Geräten blenden sie sonst dauerhaft ein, statt wie üblich nach dem Wischen zu verschwinden */
+@media (pointer: fine) { ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; } }
+/* Seitlich wischbare Leisten: nie senkrecht scrollbar. Register ohne Balken, die Linie als Schatten, damit nichts über den Rand ragt */
+.scroll-x { overflow-x: auto; overflow-y: hidden; }
+.no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
+.tab-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
+.tab-strip::-webkit-scrollbar { display: none; }
