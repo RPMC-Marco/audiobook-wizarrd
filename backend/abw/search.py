@@ -91,7 +91,35 @@ def book_ctx(book_id: int) -> tuple[dict, list[str]]:
         book["same_title_other_lang"] = head(b["title"]) in {head(o["title"]) for o in others}
         from . import variants
         book.update(variants.book_context(c, b))  # Sprecher-Fassung: gewünschter und andere Sprecher
+        book.update(series_context(c, b))
+        # Untertitel der anderen Bände: manche tragen ihren Namen nur dort («Star Wars: Thrawn Ascendancy» = «Chaos Rising»)
+        book["sib_subtitles"] = {r["title"]: f"{r['title']} {r['subtitle']}" for r in c.execute(
+            "SELECT title, subtitle FROM book WHERE edition_id=? AND id<>? AND subtitle IS NOT NULL AND title<>?", (b["edition_id"], book_id, b["title"]))}
     return book, siblings
+
+
+def series_context(c, b) -> dict:
+    """Teilreihen und andere Reihen des Autors für die Bewertung von Gesamtausgaben. «Lesser Evil» ist Band 17 von «Star Wars»
+    und Band 3 der «Ascendancy Trilogy»: ein Paket «Thrawn Ascendancy Trilogy» enthält es, «The Hand of Thrawn Duology» nicht.
+    series_more: Teilreihen des Buches mit Name, Nummer und Zuordnung ihrer Nummern zu den Bänden dieser Fassung.
+    other_series: Namen der übrigen Reihen desselben Autors bei Audible."""
+    ed = c.execute("SELECT audible_asin, name FROM edition WHERE id=?", (b["edition_id"],)).fetchone()
+    mine = json.loads(b["series_all"] or "[]")
+    more = []
+    for asin, name, seq in mine:
+        if asin == ed["audible_asin"] or db.norm(name) == db.norm(ed["name"]):
+            continue
+        mapping = {}
+        for r in c.execute("SELECT sequence, series_all FROM book WHERE edition_id=? AND series_all LIKE ?", (b["edition_id"], f'%"{asin}"%')):
+            sub = next((x[2] for x in json.loads(r["series_all"]) if x[0] == asin), None)
+            if (k := scoring.seq_key(sub)) and (u := scoring.seq_key(r["sequence"])):
+                mapping.setdefault(k, u)
+        more.append({"name": name, "seq": seq, "map": mapping})
+    own = {db.norm(ed["name"])} | {db.norm(x[1]) for x in mine}
+    keys = {db.norm(a) for a in (b["author"] or "").split(",") if a.strip()}
+    other = sorted({r["series_title"] for k in keys for r in c.execute(
+        "SELECT series_title FROM author_catalog WHERE author_norm=? AND lang=?", (k, b["lang"]))} - {None}, key=str)
+    return {"series_more": more, "other_series": [n for n in other if db.norm(n) not in own]}
 
 
 def book_info(book: dict) -> dict:

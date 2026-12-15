@@ -1048,5 +1048,9 @@
  "{0} Bände gerade gehörter Serien, {1} von To Read, {2} schon gehörter Serien, {3} übrige Hörbücher und {4} angekündigte Bände gesucht, {5} EPUBs gestartet": "{0} tomes de séries en cours d'écoute, {1} de la liste À lire, {2} de séries déjà écoutées, {3} autres livres audio et {4} tomes annoncés recherchés, {5} EPUB lancés",
  "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.": "Recherche les EPUB par étapes, trois livres par passage chacune : séries en cours d'écoute, séries et livres de la liste À lire, séries déjà écoutées, tous les autres livres audio et tomes annoncés avant leur sortie. Usenet d'abord, puis les extensions, enfin EBookBay et Internet Archive. Chaque partie a son interrupteur.",
  "Unbekannte Quelle {0}": "Source inconnue {0}",
- "{0}: eine Zahl von 1 bis 100": "{0} : un nombre de 1 à 100"
+ "{0}: eine Zahl von 1 bis 100": "{0} : un nombre de 1 à 100",
+ "Sammelband Band {0}–{1} der Teilreihe {2} (hier Band {3}–{4}), enthält Band {5}: wird nach dem Download in Einzelbände aufgeteilt": "Recueil tomes {0}–{1} de la sous-série {2} (ici tomes {3}–{4}), contient le tome {5} : sera découpé en tomes individuels après le téléchargement",
+ "Bandnummer {0} der Teilreihe {1} passt": "Le numéro de tome {0} de la sous-série {1} correspond",
+ "Gesamtausgabe einer anderen Reihe des Autors: {0}": "Édition intégrale d'une autre série de l'auteur : {0}",
+ "Teilreihe genannt ({0})": "Sous-série mentionnée ({0})"
 }

@@ -141,3 +141,25 @@ def test_umbrella_series_without_number_is_not_picked(monkeypatch):
     # Nur die Sammelserie ohne Bandnummer und mit anderem Namen: keine Serie
     assert audible.find_series_asin("en", "Star Wars: Dawn of the Jedi", void) == (None, "single")
     assert audible.find_series_asin("en", "Star Wars: Legends", void) == ("SER-LEG", None)
+
+
+def test_subseries_stored_and_in_book_context(monkeypatch):
+    """Audible führt ein Buch in mehreren Serien («Star Wars» 17, «Ascendancy Trilogy» 3): alle werden gespeichert."""
+    import json
+    from abw import search
+    db.init()
+    c = db.conn()
+    _, eid = _ed(c, "Sammelreihe Test", "en", "SER-SAMMEL", "Teil Autor", [500], owned=True)
+    c.execute("UPDATE book SET asin='B0TEILR001', sequence='15', seq=15 WHERE edition_id=?", (eid,))
+    sa = lambda n: json.dumps([["SER-TEIL", "Sammelreihe: Die Teilreihe", str(n)], ["SER-SAMMEL", "Sammelreihe Test", str(n + 14)]])
+    monkeypatch.setattr(audible, "series_children", lambda lang, asin: ("Sammelreihe Test", [
+        {"asin": f"B0TEILR00{n}", "sequence": str(n + 14), "title": f"Teil {n}", "subtitle": None, "author": "Teil Autor", "narrator": None,
+         "release_date": "2020-01-01", "runtime_min": 500, "cover_url": None, "language": "english", "content_type": "Product",
+         "format_type": "unabridged", "series_all": sa(n)} for n in (1, 2, 3)]))
+    c.execute("INSERT INTO author_catalog(author_norm, lang, series_asin, series_title, book_count, fetched_at) VALUES(?,?,?,?,?,?)",
+              (db.norm("Teil Autor"), "en", "SER-ANDERE", "Sammelreihe: Die Andere Duologie", 2, "2026-01-01"))
+    assert audible.sync_edition(eid) == "ok"
+    bid = c.execute("SELECT id FROM book WHERE edition_id=? AND seq=17", (eid,)).fetchone()["id"]
+    book, _ = search.book_ctx(bid)
+    assert book["series_more"] == [{"name": "Sammelreihe: Die Teilreihe", "seq": "3", "map": {"1": "15", "2": "16", "3": "17"}}]
+    assert book["other_series"] == ["Sammelreihe: Die Andere Duologie"]

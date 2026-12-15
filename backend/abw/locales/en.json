@@ -1048,5 +1048,9 @@
  "{0} Bände gerade gehörter Serien, {1} von To Read, {2} schon gehörter Serien, {3} übrige Hörbücher und {4} angekündigte Bände gesucht, {5} EPUBs gestartet": "Searched {0} volumes of series being listened to, {1} from To Read, {2} of series listened to before, {3} other audiobooks and {4} announced volumes; started {5} EPUBs",
  "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.": "Searches EPUBs in stages, three books per run each: series being listened to, series and books on To Read, series listened to before, all other audiobooks and announced volumes ahead of release. Usenet first, then extensions, finally EBookBay and Internet Archive. Each part has its own switch.",
  "Unbekannte Quelle {0}": "Unknown source {0}",
- "{0}: eine Zahl von 1 bis 100": "{0}: a number from 1 to 100"
+ "{0}: eine Zahl von 1 bis 100": "{0}: a number from 1 to 100",
+ "Sammelband Band {0}–{1} der Teilreihe {2} (hier Band {3}–{4}), enthält Band {5}: wird nach dem Download in Einzelbände aufgeteilt": "Omnibus volumes {0}–{1} of the sub-series {2} (volumes {3}–{4} here), contains volume {5}: split into single volumes after download",
+ "Bandnummer {0} der Teilreihe {1} passt": "Volume number {0} of the sub-series {1} matches",
+ "Gesamtausgabe einer anderen Reihe des Autors: {0}": "Complete edition of another series by the author: {0}",
+ "Teilreihe genannt ({0})": "Sub-series named ({0})"
 }

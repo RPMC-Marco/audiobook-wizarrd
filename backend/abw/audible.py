@@ -42,12 +42,18 @@ def _names(lst) -> str:
     return ", ".join(x["name"] for x in (lst or []))
 
 
+def series_all(p: dict) -> str | None:
+    """Alle Serien eines Produkts als JSON: «Lesser Evil» ist Band 3 der «Ascendancy Trilogy» und Band 17 von «Star Wars»."""
+    lst = [[x.get("asin"), x.get("title"), x.get("sequence") or None] for x in p.get("series") or [] if x.get("title")]
+    return json.dumps(lst, ensure_ascii=False) if lst else None
+
+
 def brief(p: dict, lang: str) -> dict:
     ser = (p.get("series") or [{}])[0]
     rating = ((p.get("rating") or {}).get("overall_distribution") or {})
     return {
         "asin": p.get("asin"), "lang": lang, "title": p.get("title"), "subtitle": p.get("subtitle"),
-        "author": _names(p.get("authors")), "narrator": _names(p.get("narrators")),
+        "series_all": series_all(p), "author": _names(p.get("authors")), "narrator": _names(p.get("narrators")),
         "series": ser.get("title"), "sequence": ser.get("sequence"), "series_asin": ser.get("asin"),
         "release_date": p.get("release_date"), "runtime_min": p.get("runtime_length_min"),
         "cover_url": _cover(p), "language": p.get("language"),
@@ -252,8 +258,8 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
         if ch["asin"] in by_asin:
             b = by_asin[ch["asin"]]
             c.execute("UPDATE book SET release_date=?, cover_url=?, sequence=COALESCE(sequence, ?), seq=COALESCE(seq, ?),"
-                      " narrator=COALESCE(narrator, ?), audible_min=? WHERE id=?",
-                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], b["id"]))
+                      " narrator=COALESCE(narrator, ?), audible_min=?, series_all=? WHERE id=?",
+                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], ch.get("series_all"), b["id"]))
             if b["owned"] and seq is not None:
                 owned_seqs.add(seq)
                 if part(b["title"]) is None:
@@ -283,12 +289,12 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                                           (ed["id"], ch["asin"], seq)), ch["asin"], ch["title"])
         if old:
             c.execute("UPDATE book SET asin=?, title=?, subtitle=?, author=?, narrator=?, sequence=?, seq=?, release_date=?,"
-                      " runtime_min=?, cover_url=?, audible_min=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
-                      (ch["asin"], *vals, ch["runtime_min"], old["id"]))
+                      " runtime_min=?, cover_url=?, audible_min=?, series_all=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
+                      (ch["asin"], *vals, ch["runtime_min"], ch.get("series_all"), old["id"]))
         else:
             c.execute("INSERT INTO book(edition_id, lang, asin, title, subtitle, author, narrator, sequence, seq,"
-                      " release_date, runtime_min, cover_url, owned, audible_min) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
-                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"]))
+                      " release_date, runtime_min, cover_url, owned, audible_min, series_all) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)",
+                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"], ch.get("series_all")))
             new_id = c.execute("SELECT last_insert_rowid()").fetchone()[0]
             if ed["synced_at"]:
                 # Neuer Band in einer als beendet markierten Serie: die Markierung stimmt nicht mehr

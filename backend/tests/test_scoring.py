@@ -173,6 +173,10 @@ def test_complete_series_without_numbers_is_unsure():
     # fremde Sammlung ohne Serienname bleibt verworfen
     em = dict(title="Emerilia 9", author="Michael Atamanov", series="Emerilia", sequence="9", lang="en", runtime_min=600)
     assert score(em, {"title": "Egyptian Mythology: A Timeless Collection of Egyptian Myths and Legends - Adrian Danvers [MP3]", "size": 300_000_000}, [])["verdict"] == "verworfen"
+    # Pack eines anderen Werks derselben Serie: «Star Wars» ist keine Gesamtausgabe, nur weil Serie und Autor passen
+    le = dict(title="Star Wars: Thrawn Ascendancy: Lesser Evil", author="Timothy Zahn", series="Star Wars", sequence="17", lang="en", runtime_min=1393)
+    r = score(le, {"title": "Timothy Zahn - Star Wars - The Hand of Thrawn Duology", "size": 782_708_838}, [])
+    assert r["verdict"] == "verworfen" and not any("Gesamtausgabe" in x["text"] for x in r["reasons"]), r["reasons"]
     # «(12 books)» ist Band 1–12
     rb = dict(title="Reality Benders 12", author="Michael Atamanov", series="Reality Benders", sequence="12", lang="en", runtime_min=600)
     r = score(rb, {"title": "Reality Benders - The complete Set (12 books) - Michael Atamanov, Andrew Schmitt - translator [Mixed]", "size": 6_000_000_000}, [])
@@ -316,3 +320,42 @@ def test_cached_helpers_return_fresh_copies():
            "size": 900_000_000}
     first = score(b, rel, list(HAINISH.values()))
     assert first["bundle"] == [1, 3] and score(b, rel, list(HAINISH.values())) == first
+
+
+def test_subseries_packs():
+    """«Lesser Evil» ist Band 17 von «Star Wars» und Band 3 der «Ascendancy Trilogy» (Audible führt beide)."""
+    le = dict(title="Star Wars: Thrawn Ascendancy: Lesser Evil", author="Timothy Zahn", series="Star Wars", sequence="17", lang="en",
+              runtime_min=1393, seq_runtimes={"15": 905, "16": 977, "17": 1393},
+              series_more=[{"name": "Star Wars: The Ascendancy Trilogy", "seq": "3", "map": {"1": "15", "2": "16", "3": "17"}}],
+              other_series=["Star Wars: The Hand of Thrawn Duology - Legends", "Star Wars: Thrawn", "Star Wars: Legends",
+                            "Star Wars: The Thrawn Trilogy - Legends (abridged)"])
+    sib = ["Star Wars: Thrawn Ascendancy", "Star Wars: Thrawn Ascendancy (Book II: Greater Good)"]
+    text = lambda r: " | ".join(x["text"] for x in r["reasons"])
+    # andere Reihe desselben Autors
+    r = score(le, {"title": "Timothy Zahn - Star Wars - The Hand of Thrawn Duology", "size": 782_708_838}, sib)
+    assert r["verdict"] == "verworfen" and "anderen Reihe" in text(r), text(r)
+    # zweiter Name derselben Serie bei Audible ist keine andere Reihe
+    mm = dict(title="Murder in Mesopotamia", author="Agatha Christie", series="Hercule Poirot", sequence="14", lang="en", runtime_min=400,
+              other_series=["A Hercule Poirot Mystery"])
+    r = score(mm, {"title": "Hercule Poirot Mystery Collection (Complete) - Agatha Christie [MP3]", "size": 9_000_000_000}, [])
+    assert "anderen Reihe" not in text(r) and "Gesamtausgabe" in text(r), text(r)
+    # Gesamtausgabe der Teilreihe: enthält Band 3 von 3
+    r = score(le, {"title": "Star Wars Thrawn Ascendancy Trilogy - Timothy Zahn [M4B]", "size": 1_900_000_000}, sib)
+    assert r["verdict"] == "unsicher" and "Gesamtausgabe" in text(r), text(r)
+    # Bereich der Teilreihe: Band 1–3 sind hier 15–17
+    r = score(le, {"title": "Thrawn Ascendancy Books 1-3 - Timothy Zahn [M4B]", "size": 1_900_000_000}, sib)
+    assert r["bundle"] == [15, 17] and r["score"] >= 80, text(r)
+    # Einzelband mit der Nummer der Teilreihe
+    r = score(le, {"title": "Star Wars Thrawn Ascendancy Book 3 Lesser Evil - Timothy Zahn [M4B]", "size": 700_000_000}, sib)
+    assert "Andere Bandnummer" not in text(r) and r["verdict"] == "sicher", text(r)
+
+
+def test_other_volume_named_only_in_subtitle():
+    """Audible: «Star Wars: Thrawn Ascendancy» mit Untertitel «Chaos Rising, Book 1» ist Band 15, nicht «Lesser Evil»."""
+    le = dict(title="Star Wars: Thrawn Ascendancy: Lesser Evil", subtitle="(Book 3)", author="Timothy Zahn", series="Star Wars", sequence="17",
+              lang="en", runtime_min=1393, sib_subtitles={"Star Wars: Thrawn Ascendancy": "Star Wars: Thrawn Ascendancy Chaos Rising, Book 1",
+              "Star Wars: Thrawn Ascendancy (Book II: Greater Good)": "Star Wars: Thrawn Ascendancy (Book II: Greater Good) Star Wars: Thrawn Ascendancy (Book II: Greater Good)"})
+    r = score(le, {"title": "Timothy.Zahn-Star.Wars.Thrawn.Ascendancy-Chaos.Rising.Unabr-128k.[2020]", "size": 970_559_000}, list(le["sib_subtitles"]))
+    assert r["verdict"] == "verworfen" and any("anderen Bandes" in x["text"] for x in r["reasons"]), r["reasons"]
+    r = score(le, {"title": "Star Wars Thrawn Ascendancy Lesser Evil - Timothy Zahn [M4B]", "size": 900_000_000}, list(le["sib_subtitles"]))
+    assert not any("anderen Bandes" in x["text"] for x in r["reasons"]), r["reasons"]
