@@ -44,7 +44,9 @@ def _rank(r: dict) -> tuple:
 
 
 def can_start() -> bool:
-    return usenet.sab_configured() or torrent.configured() or any(s.can_start() for s in plugins.sources())
+    """Mindestens eine Quelle kann suchen und den Treffer ihrem Client übergeben (Usenet braucht Indexer und Client)."""
+    return ((usenet.configured() and usenet.sab_configured()) or torrent.configured()
+            or any(s.configured() and s.can_start() for s in plugins.sources()))
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 BLOCKING = ("failed", "rejected")  # diese Releases werden nicht noch einmal angeboten
@@ -271,7 +273,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
                 continue
             slow = slow or usenet.slow_queries(book)
             try:
-                more, errs = src.search(slow)
+                more, errs = src.search(plugins.queries_for(src, book, slow))
             except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
                 more, errs = [], [f"{src.name}: {exc}"]
         results += more
@@ -689,8 +691,16 @@ def import_download(download_id: int, overwrite: bool = False) -> str:
     if d.get("replaces"):
         raise ValueError("Dieses Buch liegt schon im Bestand; möglich ist nur «Bestand ersetzen»")
     book, _ = book_ctx(d["book_id"])
+    # Die Prüfung hat eine andere Audible-Ausgabe erkannt: mit deren ASIN und Sprecher ablegen und im Katalog führen
+    alt = next((x for x in json.loads(d.get("checks") or "[]") if x.get("kind") == "edition"), None)
+    if alt:
+        book = {**book, "asin": alt["asin"], "narrator": alt["narrator"] or book.get("narrator"),
+                **({"release_date": f"{alt['year']}-01-01"} if alt.get("year") else {})}
     target = importer.execute(book, d, overwrite=overwrite)
     db.conn().execute("UPDATE download SET state='imported', imported_to=?, updated=? WHERE id=?", (target, _now(), download_id))
+    if alt:
+        db.conn().execute("UPDATE book SET asin=?, narrator=?, audible_min=? WHERE id=?",
+                          (book["asin"], book["narrator"], alt.get("minutes"), book["id"]))
     try:
         abs_mod.scan(book["lang"], target)
     except Exception:
@@ -838,8 +848,8 @@ def auto_run(progress=lambda msg: None) -> str:
     """Suchlauf: fällige fehlende Bände suchen, sichere Treffer sofort laden."""
     if db.setting("auto_search") != "1":
         return "Automatik ist ausgeschaltet"
-    if not (usenet.configured() and usenet.sab_configured()):
-        return "Usenet oder SABnzbd ist nicht eingerichtet"
+    if not can_start():
+        return "Keine Download-Quelle ist eingerichtet"
     from . import space
     try:
         space.check()

@@ -67,6 +67,29 @@ def by_name(src: Path, files: list[Path], series: str, lo: int, hi: int) -> dict
     return groups if set(groups) == set(range(lo, hi + 1)) else None
 
 
+def by_lead(src: Path, files: list[Path], series: str, lo: int, hi: int) -> dict[int, list[Path]] | None:
+    """Nur der erste Band trägt keine Nummer («Dragon Emperor», «Dragon Emperor 2», «Dragon Emperor 3»). Je Ordner (ein
+    Ordner je Buch) oder sonst je Datei höchstens eine Bandnummer im Namen; genau eine Einheit ohne Nummer ist Band lo.
+    Alphabetisch steht «Dragon Emperor 2/» vor «Dragon Emperor/», darum nach Nummer statt nach Reihenfolge (15.12.)."""
+    rels = [f.relative_to(src) for f in files]
+    folders = len({r.parts[0] for r in rels if len(r.parts) > 1}) >= 2
+    if folders and any(len(r.parts) == 1 for r in rels):
+        return None
+    units: dict[str, list[Path]] = {}
+    for f, r in zip(files, rels):
+        units.setdefault(r.parts[0] if folders else str(r.with_suffix("")), []).append(f)
+    groups: dict[int, list[Path]] = {}
+    bare = [fs for name, fs in units.items() if _band_in(name, series, lo, hi) is None]
+    for name, fs in units.items():
+        if (n := _band_in(name, series, lo, hi)) is not None:
+            if n in groups:
+                return None
+            groups[n] = fs
+    if len(bare) != 1 or set(groups) != set(range(lo + 1, hi + 1)):
+        return None
+    return {lo: bare[0], **groups}
+
+
 def by_runtime(units: list[float], runtimes: list[int]) -> list[tuple[int, int]] | None:
     """units: Dauer der Dateien oder Kapitel in Sekunden. Liefert je Band (erste, letzte+1) Einheit.
     Die Grenze liegt dort, wo die aufsummierte Dauer der Laufzeit laut Audible am nächsten kommt."""
@@ -206,10 +229,12 @@ def _plan_strict(src: Path, files: list[Path], wanted: list[dict], lo: int, hi: 
         raise ValueError("Die Dateien tragen keine Bandtitel, die zur Laufzeit laut Audible passen; nach Nummer oder Laufzeit lässt sich bei "
                          "Lücken im Katalog nicht sicher aufteilen")
     named = by_name(src, files, series, lo, hi)
-    if named:
-        groups = {wanted[n - lo]["id"]: fs for n, fs in named.items()}
-        if all(fits(b, dur(groups[b["id"]])) for b in wanted):
-            return {"how": "nach Bandnummer im Datei- oder Ordnernamen", "books": wanted, "parts": {b["id"]: whole(b) for b in wanted}}
+    for found, how in ((named, "nach Bandnummer im Datei- oder Ordnernamen"),
+                       (None if named else by_lead(src, files, series, lo, hi), "nach Bandnummer im Datei- oder Ordnernamen, erster Band ohne Nummer")):
+        if found:
+            groups = {wanted[n - lo]["id"]: fs for n, fs in found.items()}
+            if all(fits(b, dur(groups[b["id"]])) for b in wanted):
+                return {"how": how, "books": wanted, "parts": {b["id"]: whole(b) for b in wanted}}
     runtimes = [b.get("runtime_min") or 0 for b in wanted]
     if not all(runtimes):
         raise ValueError("Die Dateinamen nennen keine passenden Bandnummern oder Titel, und bei Audible fehlt die Laufzeit eines Bandes")

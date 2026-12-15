@@ -39,11 +39,17 @@ FORMAT = {".m4b": "M4B", ".m4a": "M4B", ".aac": "M4B", ".mp4": "M4B", ".mp3": "M
 
 def duplicate_sets(files: list[Path], seconds=None) -> dict | None:
     """Liegt dasselbe Buch in zwei Formaten im Ordner (z. B. 3 M4B und 28 MP3, beide 15 h)? Dann zählt nur eine Fassung,
-    bevorzugt M4B. Liefert {'keep', 'drop', 'text'} oder None. seconds: Datei -> Dauer."""
+    bevorzugt M4B. Auch zweimal M4B, einmal AAC-LC und einmal xHE-AAC (Loopbreaker 15.12.): xHE-AAC spielen ffmpeg und viele
+    Player nicht ab, es bleibt die AAC-LC-Fassung. Liefert {'keep', 'drop', 'text'} oder None. seconds: Datei -> Dauer."""
     seconds = seconds or (lambda f: probe(f)["duration"])
     groups: dict[str, list[Path]] = {}
     for f in files:
-        groups.setdefault(FORMAT.get(f.suffix.lower(), f.suffix.lower()), []).append(f)
+        kind = FORMAT.get(f.suffix.lower(), f.suffix.lower())
+        try:
+            kind += " xHE-AAC" if probe(f).get("profile") == "xHE-AAC" else ""
+        except Exception:
+            pass  # unlesbare Datei: das meldet die Prüfung selbst
+        groups.setdefault(kind, []).append(f)
     if len(groups) < 2:
         return None
     dur = {}
@@ -88,7 +94,8 @@ def _probe(path: Path) -> dict:
     lies = implausible(duration, path.stat().st_size, stream.get("bit_rate"))
     if lies:
         duration = decoded_seconds(path) or duration
-    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}, "header_lies": lies}
+    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}, "header_lies": lies,
+            "profile": stream.get("profile") or ""}
 
 
 def implausible(duration: float, size: int, bit_rate) -> bool:
@@ -225,10 +232,12 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
             else:
                 total += info["duration"]
                 tags = tags or info["tags"]
+    dup = None if broken else duplicate_sets(files)
+    play = dup["keep"] if dup else files  # die doppelte Fassung wird weder gezählt noch abgelegt
     if broken:
         add("Dateien", "fail", f"{len(broken)} von {len(files)} Dateien sind nicht lesbar ({broken[0][:120]})")
-    elif not decodes(files[0], False) or not decodes(files[-1], True):
-        if codec_gap(files[0]):
+    elif not decodes(play[0], False) or not decodes(play[-1], True):
+        if codec_gap(play[0]):
             add("Dateien", "warn", "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören")
         else:
             add("Dateien", "fail", "Anfang oder Ende lässt sich nicht abspielen, die Datei ist beschädigt oder abgeschnitten")
@@ -236,7 +245,7 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
         add("Dateien", "fail", f"{holes} enthält Lücken aus Null-Bytes, der Download ist unvollständig")
     else:
         add("Dateien", "ok", f"{len(files)} {'Datei' if len(files) == 1 else 'Dateien'}, alle lesbar")
-    if not broken and (dup := duplicate_sets(files)):
+    if dup:
         total = sum(probe(f)["duration"] for f in dup["keep"])
         add("Doppelt", "warn", dup["text"])
 
@@ -320,7 +329,32 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     tagged_narr = " ".join(tags.get(k, "") for k in ("artist", "album_artist", "composer", "comment", "description", "narrator", "performer"))
     if (nf := variants.narrator_check(book, [("Ansage", heard_text), ("Tags", tagged_narr), ("Releasename", release)])):
         add("Sprecher", nf["status"], nf["text"])
+    # Anderer Sprecher oder andere Laufzeit, aber Audible führt eine Ausgabe desselben Buches, zu der beides passt: kein
+    # Zweifelsfall, abgelegt wird mit deren ASIN und Sprecher. Nicht bei einer Fassung, die an einen Sprecher gebunden ist.
+    off = any(c["name"] == "Laufzeit" and c.get("kind") in ("close", "other", "short") or c["name"] == "Sprecher" and c["status"] == "warn"
+              for c in checks)
+    if off and not broken and not book.get("want_narr") and (alt := other_edition(book, minutes, " ".join((heard_text, tagged_narr, release)))):
+        use_edition(checks, alt, minutes)
     return _result(checks, len(files), minutes)
+
+
+def other_edition(book: dict, minutes: int, text: str) -> dict | None:
+    from . import asinmatch
+    return asinmatch.other_edition(book, minutes, text)
+
+
+def use_edition(checks: list[dict], alt: dict, minutes: int) -> None:
+    """Prüfpunkte auf die gefundene Ausgabe umstellen; der Punkt «Ausgabe» trägt ASIN und Sprecher für die Ablage."""
+    from .diagnose import hm
+    narr = ", ".join(alt["narrators"][:3]) or "?"
+    for c in checks:
+        if c["name"] == "Laufzeit":
+            c.update(status="ok", kind="ok", text=f"{hm(minutes)}, die Ausgabe von {narr} bei Audible dauert {hm(alt['minutes'])}")
+        elif c["name"] == "Sprecher" and c["status"] == "warn":
+            c.update(status="ok", text=f"Sprecher passt zur Audible-Ausgabe {alt['asin']} ({narr})")
+    checks.append({"name": "Ausgabe", "status": "ok", "kind": "edition", "asin": alt["asin"], "narrator": ", ".join(alt["narrators"]),
+                   "minutes": alt["minutes"], "year": alt["year"], "text": f"Andere Audible-Ausgabe: {', '.join(x for x in (narr, alt['publisher'], alt['year']) if x)} ({alt['asin']}). "
+                   "Abgelegt wird mit ihrer ASIN und ihrem Sprecher"})
 
 
 SPOKEN = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "

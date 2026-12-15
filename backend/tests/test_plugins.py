@@ -95,3 +95,15 @@ def test_nicht_fuer_diesen_band(quelle, monkeypatch):
     monkeypatch.setattr(torrent, "configured", lambda: False)
     res = search.guided(bid)
     assert {"key": "beispiel", "name": "Beispielquelle", "active": False} in res["sources"] and not quelle.calls
+
+
+def test_eigene_suchbegriffe(quelle, monkeypatch):
+    db.init()
+    bid = db.conn().execute("INSERT INTO book(lang, title, author, owned) VALUES('en','Half a Kingdom','Joe Abercrombie',0)").lastrowid
+    monkeypatch.setattr(usenet, "configured", lambda: False)
+    monkeypatch.setattr(torrent, "configured", lambda: False)
+    search.guided(bid)
+    assert quelle.calls[-1] == ("search", usenet.slow_queries({"title": "Half a Kingdom", "author": "Joe Abercrombie"}))
+    monkeypatch.setattr(quelle, "queries", lambda book: [book["title"]], raising=False)
+    search.guided(bid)
+    assert quelle.calls[-1] == ("search", ["Half a Kingdom"])

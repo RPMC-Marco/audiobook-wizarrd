@@ -506,3 +506,37 @@ def test_hidden_pack_by_title_is_recognised_when_only_some_volumes_fit(tmp_path,
     assert search._span_by_title(book, files, tmp_path) == (1, 3)
     _fake_pack(tmp_path / "x", monkeypatch, {"Pack/05--The_Big_Four": [40], "Pack/16--Dumb_Witness": [40]})
     assert search._span_by_title(book, sorted((tmp_path / "x").rglob("*.mp3")), tmp_path / "x") is None  # kein Band passt
+
+
+def test_erster_band_ohne_nummer_wird_nach_nummer_statt_alphabetisch_zugeordnet(tmp_path, monkeypatch):
+    """15.12. «Dragon Emperor (Books 1-3)»: Ordner «Dragon Emperor 2/» sortiert vor «Dragon Emperor/», Band 1 und 3 fast gleich lang."""
+    books = [dict(id=i, title=t, sequence=str(i), runtime_min=rt, series="Dragon Emperor")
+             for i, t, rt in ((1, "Dragon Emperor", 448), (2, "Dragon Emperor 2", 469), (3, "Dragon Emperor 3", 449))]
+    _fake_pack(tmp_path, monkeypatch, {"Eric Vall - Dragon Emperor": [200, 248], "Eric Vall - Dragon Emperor 2": [200, 269],
+                                       "Eric Vall - Dragon Emperor 3": [200, 248]})
+    p = bundle.plan(tmp_path, books, 1, 3)
+    assert "erster Band ohne Nummer" in p["how"]
+    assert {i: {f.parent.name for f, _, _ in fs} for i, fs in p["parts"].items()} == {
+        1: {"Eric Vall - Dragon Emperor"}, 2: {"Eric Vall - Dragon Emperor 2"}, 3: {"Eric Vall - Dragon Emperor 3"}}
+
+
+def test_erste_datei_ohne_nummer_mit_sonderzeichen(tmp_path, monkeypatch):
+    """15.12. «Death: Genesis - Books 1 & 2»: «Death꞉_Genesis.m4b» (U+A789) sortiert hinter «Death_Genesis_2_…m4b»."""
+    from abw import verify
+    books = [dict(id=1, title="Death: Genesis: An Isekai LitRPG", sequence="1", runtime_min=875, series="Death: Genesis"),
+             dict(id=2, title="Death: Genesis 2: An Isekai LitRPG", sequence="2", runtime_min=1060, series="Death: Genesis")]
+    mins = {"Death꞉_Genesis.m4b": 875, "Death_Genesis_2_An_Isekai_LitRPG.m4b": 1060}
+    for name in mins:
+        (tmp_path / name).write_bytes(b"x")
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": mins[f.name] * 60, "tags": {}})
+    p = bundle.plan(tmp_path, books, 1, 2)
+    assert {i: [f.name for f, _, _ in fs] for i, fs in p["parts"].items()} == {
+        1: ["Death꞉_Genesis.m4b"], 2: ["Death_Genesis_2_An_Isekai_LitRPG.m4b"]}
+
+
+def test_ohne_nummer_aber_laufzeit_passt_nicht_bleibt_ungeteilt(tmp_path, monkeypatch):
+    books = [dict(id=i, title=f"Saga {i}", sequence=str(i), runtime_min=rt, series="Saga") for i, rt in ((1, 300), (2, 600))]
+    _fake_pack(tmp_path, monkeypatch, {"Saga": [600], "Saga 2": [300]})
+    with pytest.raises(ValueError):
+        bundle.plan(tmp_path, books, 1, 2)
+    assert bundle.by_lead(tmp_path, sorted(tmp_path.rglob("*.mp3")), "Saga", 1, 2)  # Zuordnung ja, aber die Laufzeit entscheidet

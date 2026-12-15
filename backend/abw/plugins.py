@@ -11,6 +11,7 @@ Eine Quelle ist ein Objekt mit diesen Angaben:
   configured()         ist die Quelle eingerichtet?
   active_for(book)     für diesen Band durchsuchen? (optional, sonst configured())
   search(queries)      -> (Treffer, Fehlermeldungen); Treffer wie bei Usenet mit guid, title, size, source=key
+  queries(book)        optional: eigene Suchbegriffe für search(), sonst die für langsame Seiten (usenet.slow_queries)
   refresh(guid)        Download-Angaben eines gespeicherten Treffers frisch holen
   submit(guid, marker) Download starten, Ordnername = marker; gibt die Kennung beim Download-Client zurück
   status(rows)         {download.id: {"state": queued|downloading|arrived|failed, "progress", "error"}}
@@ -72,6 +73,11 @@ def get(key: str | None):
 def active_for(src, book: dict) -> bool:
     f = getattr(src, "active_for", None)
     return f(book) if f else src.configured()
+
+
+def queries_for(src, book: dict, default: list[str]) -> list[str]:
+    f = getattr(src, "queries", None)
+    return f(book) if f else default
 
 
 def reset() -> None:

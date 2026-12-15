@@ -5,12 +5,15 @@ from datetime import date, datetime, timedelta, timezone
 from . import db
 
 
-def collect() -> dict:
+def collect(only: str | None = None) -> dict:
+    """Kennzahlen. Hörzeit ohne `only` über alle Konten, sonst nur dieses Audiobookshelf-Konto ("" = keines verknüpft)."""
     c = db.conn()
     today = date.today().isoformat()
     one = lambda sql, *a: c.execute(sql, a).fetchone()[0] or 0
-    missing = one("SELECT COUNT(*) FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.owned=0 AND b.ignored IS NULL AND e.monitored=1"
-                  " AND (b.release_date IS NULL OR b.release_date<=?)", today)
+    missing = one("SELECT COUNT(*) FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.owned=0 AND b.ignored IS NULL "
+                  " AND (b.release_date IS NULL OR b.release_date<=?)"
+                  # ohne Angabe gilt eine Fassung mit Buch im Bestand als überwacht, wie auf der Bibliotheksseite
+                  " AND (e.monitored=1 OR (e.monitored IS NULL AND EXISTS (SELECT 1 FROM book o WHERE o.edition_id=e.id AND o.owned=1)))", today)
     upcoming = c.execute("SELECT b.title, b.release_date, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
                          " WHERE b.owned=0 AND b.ignored IS NULL AND b.release_date>? ORDER BY b.release_date LIMIT 1", (today,)).fetchone()
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
@@ -22,7 +25,8 @@ def collect() -> dict:
         "upcoming": one("SELECT COUNT(*) FROM book WHERE owned=0 AND ignored IS NULL AND release_date>?", today),
         "downloads_active": sum(states.get(s, 0) for s in ("queued", "downloading", "arrived")),
         "review_open": states.get("review", 0) + states.get("verified", 0),
-        "listening_hours_week": round(one("SELECT SUM(seconds) FROM listen_session WHERE day>=?", week) / 3600, 1),
+        "listening_hours_week": round((one("SELECT SUM(seconds) FROM listen_session WHERE day>=?", week) if only is None else
+                                       one("SELECT SUM(seconds) FROM listen_session WHERE day>=? AND abs_user_id=?", week, only) if only else 0) / 3600, 1),
         "next_release": dict(upcoming) if upcoming else None,
     }
 

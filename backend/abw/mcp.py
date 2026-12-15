@@ -34,7 +34,7 @@ TOOLS = {
         "schema": {"type": "object", "properties": {"limit": {"type": "integer", "default": 20}, "unread_only": {"type": "boolean", "default": False}}},
     },
     "library_stats": {
-        "description": "Kennzahlen: Bücher im Bestand, fehlende Bände, laufende Downloads, offene Prüfungen, Hörstunden der Woche, nächste Erscheinung.",
+        "description": "Kennzahlen: Bücher im Bestand, fehlende Bände, laufende Downloads, offene Prüfungen, Hörstunden der Woche (eigenes Konto, für Administratoren alle), nächste Erscheinung.",
         "schema": {"type": "object", "properties": {}},
     },
     "search_audible": {
@@ -275,8 +275,11 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
     if name == "notifications":
         res = notifications.listing(uid, limit=min(int(args.get("limit") or 20), 100), unread_only=bool(args.get("unread_only")))
         return [{k: n[k] for k in ("kind", "title", "body", "created", "read_at")} for n in res["items"]]
-    if name == "library_stats":
-        return metrics.collect()
+    if name == "library_stats":  # Hörzeit wie im Hörverlauf: Administratoren alle Konten, sonst das eigene
+        if user.get("role") == "admin":
+            return metrics.collect()
+        row = db.conn().execute("SELECT abs_user_id FROM user WHERE id=?", (uid,)).fetchone()
+        return metrics.collect(only=(row["abs_user_id"] if row else None) or "")
     if name == "search_audible":
         lang = args.get("lang") or "en"
         owned = {r["asin"] for r in db.conn().execute("SELECT asin FROM book WHERE owned=1 AND asin IS NOT NULL")}

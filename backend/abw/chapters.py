@@ -9,7 +9,12 @@ import httpx
 from . import abs as abs_mod
 from . import config, db, langs
 
-REGION = {x.code: x.chapters for x in langs.LANGS}
+REGION = {x.code: x.chapters for x in langs.LANGS}  # falls kein Store eingestellt ist
+
+
+def region(lang: str) -> str:
+    """Kapitel aus dem Audible-Store der Bibliothek: ASIN und Kapitel gelten je Store."""
+    return getattr(config, f"AUDIBLE_REGION_{lang.upper()}", None) or REGION[lang]
 
 
 def candidates_sql() -> str:
@@ -18,7 +23,7 @@ def candidates_sql() -> str:
 
 
 def fetch(asin: str, lang: str) -> dict | None:
-    r = httpx.get(f"https://api.audnex.us/books/{asin}/chapters", params={"region": REGION[lang]}, timeout=30)
+    r = httpx.get(f"https://api.audnex.us/books/{asin}/chapters", params={"region": region(lang)}, timeout=30)
     if r.status_code in (400, 404):
         return None
     r.raise_for_status()
