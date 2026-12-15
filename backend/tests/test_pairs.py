@@ -126,3 +126,18 @@ def test_single_books_get_audible_runtime(monkeypatch):
     row = c.execute("SELECT audible_min FROM book WHERE edition_id=?", (eid,)).fetchone()
     assert row["audible_min"] == 926
     assert c.execute("SELECT kind FROM edition WHERE id=?", (eid,)).fetchone()["kind"] == "single"
+
+
+def test_umbrella_series_without_number_is_not_picked(monkeypatch):
+    legends = {"asin": "SER-LEG", "title": "Star Wars: Legends", "sequence": ""}
+    thrawn = {"asin": "SER-THR", "title": "Star Wars: The Thrawn Trilogy - Legends", "sequence": "1"}
+    monkeypatch.setattr(audible, "_get", _fake_get({"B0HEIR0001": {"asin": "B0HEIR0001", "series": [legends, thrawn]},
+                                                    "B0VOID0001": {"asin": "B0VOID0001", "series": [legends]}}, []))
+    heir = [{"asin": "B0HEIR0001", "title": "Heir to the Empire", "author": "Timothy Zahn"}]
+    void = [{"asin": "B0VOID0001", "title": "Into the Void", "author": "Tim Lebbon"}]
+    # Zwei Serien in Audiobookshelf mit Komma: die genannte Teilserie mit Bandnummer, nicht die Sammelserie
+    assert audible.find_series_asin("en", "Star Wars: Legends, Star Wars: The Thrawn Trilogy - Legends", heir) == ("SER-THR", None)
+    assert audible.find_series_asin("en", "Star Wars: Thrawn", heir) == ("SER-THR", None)
+    # Nur die Sammelserie ohne Bandnummer und mit anderem Namen: keine Serie
+    assert audible.find_series_asin("en", "Star Wars: Dawn of the Jedi", void) == (None, "single")
+    assert audible.find_series_asin("en", "Star Wars: Legends", void) == ("SER-LEG", None)

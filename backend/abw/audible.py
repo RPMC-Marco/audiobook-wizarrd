@@ -109,27 +109,39 @@ def find_series_asin(lang: str, name: str, books: list) -> tuple[str | None, str
     """Audible-Serie zu einer Fassung über ihre Bücher. Liefert (Serien-ASIN, None) oder, wenn keine Serie zu finden ist,
     (None, Art): «single» = Audible kennt die Bücher, führt sie aber in keiner Serie, «absent» = kein Buch bei Audible."""
     key = db.series_key(name)
-    fallback, known = None, False
+    # Audiobookshelf nennt mehrere Serien mit Komma («Star Wars: Legends, Star Wars: The Thrawn Trilogy - Legends»).
+    # Ohne genauen Treffer zählt eine Serie, die als Teil im Namen steht, dann eine mit Bandnummer. Sammelserien
+    # ohne Bandnummer («Star Wars: Legends») gelten nur, wenn ihr Name passt.
+    parts = {db.series_key(x) for x in name.split(", ")} if ", " in name else set()
+    best, known = None, False
+
+    def consider(series: list) -> str | None:
+        nonlocal best
+        for s in series or []:
+            k = db.series_key(s.get("title"))
+            if k == key:
+                return s["asin"]
+            rank = (k in parts) * 2 + bool((s.get("sequence") or "").strip())
+            if s.get("asin") and rank and (best is None or rank > best[0]):
+                best = (rank, s["asin"])
+        return None
+
     real = [b for b in books if b["asin"] and ASIN_OK.match(b["asin"])]
     for b in real[:6]:
         p = _get(lang, f"/1.0/catalog/products/{b['asin']}", response_groups="series").get("product", {})
         known = known or bool(p)
-        for s in p.get("series") or []:
-            if db.series_key(s.get("title")) == key:
-                return s["asin"], None
-            fallback = fallback or s.get("asin")
-    if fallback:
-        return fallback, None
+        if hit := consider(p.get("series")):
+            return hit, None
+    if best:
+        return best[1], None
     # Platzhalter statt ASIN: über Titel und Autor suchen (höchstens drei Bücher, damit grosse Ordner nicht ausufern)
     for b in [b for b in books if b not in real][:3]:
         p = lookup_book(lang, b["title"], b["author"])
         known = known or bool(p)
-        for s in (p or {}).get("series") or []:
-            if db.series_key(s.get("title")) == key:
-                return s["asin"], None
-            fallback = fallback or s.get("asin")
-    if fallback:
-        return fallback, None
+        if hit := consider((p or {}).get("series")):
+            return hit, None
+    if best:
+        return best[1], None
     return None, "single" if known else "absent"
 
 
