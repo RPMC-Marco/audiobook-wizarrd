@@ -254,3 +254,30 @@ def test_seriennamen_mit_band_bleiben():
     """«Band {0} {1}» meint eine Bandnummer, nicht Serien wie «Band of Brothers»."""
     assert i18n.tr("Band of Brothers", "en") == "Band of Brothers"
     assert i18n.tr("Band 3 zu kurz", "en") != "Band 3 zu kurz"
+
+
+@pytest.mark.parametrize("de, en", [
+    ("Usenet-Ziel", "Usenet destination"),
+    ("gestartet", "started"),
+    ("12 gematcht", "12 matched"),
+    ("Durch Neustart abgebrochen", "Interrupted by a restart"),
+    ("Aufteilen", "Split"),
+    ("Titel anders", "Different title"),
+    ("Laufzeit ±0%", "Runtime ±0%"),
+    ("Kapitel 91%", "Chapters 91%"),
+    ("Kopiert, wird geprüft (Tab «Prüfen»), danach mit dem Bestand verglichen",
+     "Copied, being checked (Review tab), then compared with the library copy"),
+    ("3 Bücher mit Goodreads-Genres, 1 nicht gefunden, 2 Fehler, 4 offen", "3 books with Goodreads genres, 1 not found, 2 errors, 4 left"),
+])
+def test_nachtraege_zu_github_14(de, en):
+    """Speicherplatz, Fortschritt, Verlauf, ASIN-Abgleich und Handimport zeigten Deutsch (GitHub #14, Nachträge)."""
+    assert i18n.tr(de, "en") == en
+    assert i18n.tr(de, "fr") not in (de, en)
+
+
+def test_asin_abgleich_wird_uebersetzt():
+    """Die Gründe unter Werkzeuge > ASIN-Abgleich kommen über /api/asin und brauchen die Übersetzung der Antwort."""
+    from abw import api
+    assert api.TRANSLATE.match("/api/asin")
+    tree = i18n.tr_tree({"best_why": ["Titel gleich", "Sprecher gleich", "Band gleich", "Laufzeit ±0%"]}, "en")
+    assert tree["best_why"] == ["Same title", "Same narrator", "Same volume", "Runtime ±0%"]
