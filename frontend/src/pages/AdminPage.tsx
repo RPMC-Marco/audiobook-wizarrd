@@ -51,10 +51,10 @@ const GROUPS: Group[] = [
       info: a => t('Geprüft: {{v0}} von {{v1}} Büchern', { v0: a.integrity.checked.toLocaleString(locale()), v1: a.integrity.total.toLocaleString(locale()) }) + (a.integrity.damaged.length ? ' · ' + t('{{v0}} beschädigt', { v0: a.integrity.damaged.length }) : '') },
   ] },
   { n: 4, title: t('E-Books'), hint: t('EPUB neben das Hörbuch legen'), tiles: [
-    { task: 'ebook_auto', title: t('E-Books suchen'), hint: t('Sucht EPUBs über Usenet, sonst EBookBay und Internet Archive, je drei Bücher pro Lauf. Jedes EPUB wird nach dem Download geprüft und kommt in den Buchordner.'),
+    { task: 'ebook_auto', title: t('E-Books suchen'), hint: t('Sucht EPUBs in Stufen, je drei Bücher pro Lauf: gerade gehörte Serien, To Read, schon gehörte Serien, dann alle übrigen Hörbücher. Jedes EPUB wird nach dem Download geprüft und kommt in den Buchordner.'),
       subs: [
-        { key: 'auto_ebook', label: t('Zu neu abgelegten Hörbüchern') },
-        { key: 'auto_ebook_listening', label: t('Zu Serien, die gerade gehört werden') },
+        { key: 'auto_ebook', label: t('Zu allen übrigen Hörbüchern') },
+        { key: 'auto_ebook_listening', label: t('Zu gehörten Serien und To Read') },
         { key: 'auto_ebook_upcoming', label: t('Vorab zu angekündigten Bänden'), needsImport: true },
         { key: 'notify_ebook', label: t('Melden, wenn ein E-Book abgelegt ist') },
       ] },

@@ -82,3 +82,11 @@ button:disabled { cursor: not-allowed; }
 .no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
 .tab-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
 .tab-strip::-webkit-scrollbar { display: none; }
+/* Suche von Hand: gefragte Quelle mit Lichtstreifen, neuer Treffer leuchtet kurz, guter Treffer glüht sanft */
+@keyframes search-sweep { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes search-new { from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--search) 90%, transparent), 0 0 22px color-mix(in srgb, var(--search) 30%, transparent); } }
+@keyframes search-glow { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent); } 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 70%, transparent), 0 0 32px color-mix(in srgb, var(--ok) 20%, transparent); } }
+.search-sweep { animation: search-sweep 1.6s ease-in-out infinite; }
+.search-new { animation: search-new 1.8s ease-out both; }
+.search-glow { animation: search-glow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .search-sweep, .search-new, .search-glow { animation: none; } }

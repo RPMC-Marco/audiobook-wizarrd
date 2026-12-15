@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, db, importer, langs, libraries, links, scoring, torrent, usenet
+from . import config, db, importer, langs, libraries, links, plugins, scoring, torrent, usenet
 
 
 def has_epub(path) -> bool:
@@ -50,7 +50,8 @@ def scan(progress=lambda msg: None) -> str:
 
 
 # ---------- EPUB über Usenet suchen, laden, prüfen und in den Buchordner legen ----------
-# Quellen: zuerst Usenet, sonst EBookBay und Internet Archive (Torrent über qBittorrent).
+# Quellen: zuerst Usenet, dann E-Book-Quellen aus Erweiterungen (plugins.py), zuletzt EBookBay und Internet Archive
+# (Torrent über qBittorrent).
 # Abgelegt wird nur eine neue Datei im Ordner des Hörbuchs; vorhandene Dateien werden nie überschrieben oder gelöscht.
 # Die Bewertung ist bewusst locker: ein EPUB ist klein, und ob es wirklich passt, zeigt die Prüfung nach dem Download.
 CATEGORY = 7020  # Newznab: Bücher / E-Books
@@ -231,6 +232,13 @@ def torrent_ready() -> bool:
     return bool(config.EBOOK_TORRENT_INDEXER_IDS and config.QBIT_URL and config.secret("QBIT_USERNAME") and config.QBIT_SAVE_ROOT)
 
 
+SOURCE_ORDER = {"usenet": 0, "torrent": 2}  # bei gleicher Bewertung: Usenet, dann Erweiterungen (1), zuletzt Torrent
+
+
+def extra_ready() -> bool:
+    return any(s.configured() for s in plugins.ebook_sources())
+
+
 def _query(http, book: dict, siblings, queries: list[str], indexers: list[int], protocol: str, found: dict, errors: list[str]) -> None:
     for q in queries:
         try:
@@ -268,9 +276,9 @@ def torrent_queries(book: dict) -> list[str]:
     return list(dict.fromkeys([title, f"{title} {sur}".strip()]))
 
 
-def search(book: dict, siblings: list[str] = (), sources: tuple = ("usenet", "torrent"), everything: bool = False) -> tuple[list[dict], list[str]]:
-    """Alle EPUB-Treffer, beste zuerst. Zuerst Usenet; nur ohne ladbaren Treffer auch EBookBay und Internet Archive
-    (die sind langsam). everything=True (Auswahl von Hand) fragt immer alle Quellen und zeigt auch schon gescheiterte
+def search(book: dict, siblings: list[str] = (), sources: tuple = ("usenet", "extra", "torrent"), everything: bool = False) -> tuple[list[dict], list[str]]:
+    """Alle EPUB-Treffer, beste zuerst. Zuerst Usenet; nur ohne ladbaren Treffer die E-Book-Quellen aus Erweiterungen
+    und danach EBookBay und Internet Archive (die sind langsam). everything=True (Auswahl von Hand) fragt immer alle Quellen und zeigt auch schon gescheiterte
     Treffer, als verworfen markiert. Liefert (Treffer, Fehlermeldungen)."""
     found: dict[str, dict] = {}
     errors: list[str] = []
@@ -286,7 +294,7 @@ def search(book: dict, siblings: list[str] = (), sources: tuple = ("usenet", "to
             r.update(verdict="verworfen", score=0)
         return r
     rank = lambda: sorted((_one(h) for h in found.values() if everything or (h["guid"] not in tried and h["guid"] not in hid)),
-                          key=lambda h: (RANK[h["verdict"]], h["source"] != "usenet", -h["score"], -h["grabs"]))
+                          key=lambda h: (RANK[h["verdict"]], SOURCE_ORDER.get(h["source"], 1), -h["score"], -h["grabs"]))
     loadable = lambda hits: any(h["verdict"] in ("sicher", "möglich") for h in hits)
     if "usenet" in sources and usenet.configured():
         for q in usenet.queries(book, audio=False)[:3]:
@@ -295,6 +303,18 @@ def search(book: dict, siblings: list[str] = (), sources: tuple = ("usenet", "to
             _add(rows, "usenet", found)
     with httpx.Client(timeout=60, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
         hits = rank()
+        for src in (s for s in plugins.ebook_sources() if "extra" in sources or s.key in sources):
+            if not src.configured() or (loadable(hits) and not everything):
+                continue
+            try:
+                rows, errs = src.search(book, torrent_queries(book))
+            except Exception as exc:
+                rows, errs = [], [f"{src.name}: {type(exc).__name__}"]
+            errors += errs
+            for raw in rows:
+                found.setdefault(raw["guid"], {"guid": raw["guid"], "title": raw["title"], "indexer": raw.get("indexer") or src.name,
+                                               "source": src.key, "size": raw.get("size"), "grabs": raw.get("grabs") or 0})
+            hits = rank()
         if "torrent" in sources and torrent_ready() and (everything or not loadable(hits)):
             http.timeout = httpx.Timeout(170)  # das Internet Archive braucht oft über eine Minute
             for q in torrent_queries(book):
@@ -336,7 +356,7 @@ def blocker(book: dict) -> str | None:
 
 def request_quick(book_id: int) -> dict:
     """Für den Knopf: Usenet sofort durchsuchen; ohne Treffer laufen die langsamen Quellen im Hintergrund weiter."""
-    r = request(book_id, sources=("usenet",))
+    r = request(book_id, sources=("usenet", "extra"))
     if r["started"] or r.get("blocked") or not torrent_ready():
         return r
 
@@ -350,10 +370,10 @@ def request_quick(book_id: int) -> dict:
             "durchsucht (das dauert einige Minuten); ein passender Treffer wird von selbst geladen."}
 
 
-def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "torrent")) -> dict:
+def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "extra", "torrent")) -> dict:
     """Sucht das EPUB zu einem Buch und startet den Download des besten ladbaren Treffers."""
     from . import search as search_mod
-    if not ((usenet.configured() and usenet.sab_configured()) or torrent_ready()):
+    if not ((usenet.configured() and usenet.sab_configured()) or torrent_ready() or extra_ready()):
         return {"started": False, "message": "Keine Quelle für E-Books eingerichtet (Prowlarr mit SABnzbd oder qBittorrent fehlt)"}
     book, siblings = search_mod.book_ctx(book_id)
     why = blocker(book)
@@ -373,8 +393,12 @@ def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "torre
             result, message = "error", "Die Suche ist fehlgeschlagen: " + "; ".join(errors)[:200]
         if best:
             marker = f"abw-ebook-{book_id}-{secrets.token_hex(4)}"
+            state = "queued"
             try:
-                if best["source"] == "torrent":
+                if plugins.ebook(best["source"]):
+                    plugins.ebook(best["source"]).fetch(best["guid"], marker)
+                    nzo, state = None, "arrived"  # schon geladen: die nächste Runde von track prüft und legt ab
+                elif best["source"] == "torrent":
                     nzo = torrent.submit(best["guid"], marker, force=True)  # nicht hinter den Hörbüchern anstehen
                 else:
                     nzo = usenet.submit(usenet.fetch_nzb(best["guid"]), marker)
@@ -384,7 +408,7 @@ def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "torre
                 c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, guid, size, score, marker, client_id, state, auto, created, updated,"
                           " source, seq_ok) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                           (book_id, best.get("indexer"), best["title"], best["guid"], best.get("size"), best["score"], marker, nzo,
-                           "queued", int(auto), _now(), _now(), best["source"], int(best["seq_ok"])))
+                           state, int(auto), _now(), _now(), best["source"], int(best["seq_ok"])))
                 result = "started"
                 message = f"EPUB lädt von {best.get('indexer') or best['source']}: «{best['title'][:100]}» ({best['score']} Punkte, {best['verdict']})"
         # Ohne Treffer erst nach 7, 14, 21, höchstens 28 Tagen wieder; nach einem Fehler schon nach einer Stunde
@@ -394,17 +418,56 @@ def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "torre
     return {"started": result == "started", "message": message}
 
 
+def _sources() -> list[dict]:
+    """E-Book-Quellen in Suchreihenfolge: Usenet, Erweiterungen, zuletzt die langsamen EBookBay und Internet Archive."""
+    return [{"key": "usenet", "name": "Usenet", "active": usenet.configured()},
+            *({"key": s.key, "name": s.name, "active": s.configured()} for s in plugins.ebook_sources()),
+            {"key": "torrent", "name": "EBookBay, Internet Archive", "active": torrent_ready()}]
+
+
+def _can_start(book: dict) -> tuple[bool, str | None]:
+    why = blocker(book)
+    can = (usenet.configured() and usenet.sab_configured()) or torrent_ready() or extra_ready()
+    return bool(can) and not why, why
+
+
+def guided_plan(book_id: int) -> dict:
+    """Auswahl von Hand, Start: Band und Quellen. Gespeicherte EPUB-Treffer gibt es nicht; die Oberfläche fragt danach
+    jede Quelle einzeln mit guided_source."""
+    from . import search as search_mod
+    book, _ = search_mod.book_ctx(book_id)
+    can, why = _can_start(book)
+    return {"book": search_mod.book_info(book), "results": [], "errors": [], "paused": [],
+            "queries": list(dict.fromkeys(usenet.queries(book, audio=False)[:3] + torrent_queries(book))),
+            "can_start": can, "blocked": why, "searched_at": None, "cached": False, "listed": False, "sources": _sources(),
+            "stop_score": config.SEARCH_STOP_SCORE}
+
+
+def guided_source(book_id: int, key: str, final: bool = False) -> dict:
+    """Eine E-Book-Quelle für die Auswahl von Hand fragen."""
+    from . import search as search_mod
+    book, siblings = search_mod.book_ctx(book_id)
+    src = next((s for s in _sources() if s["key"] == key), None)
+    if not src:
+        raise LookupError(f"Unbekannte Quelle {key}")
+    if not src["active"]:
+        return {"results": [], "errors": [], "paused": [], "skipped": True, "searched_at": _now()}
+    with _lock:
+        hits, errors = search(book, siblings, sources=(key,), everything=True)
+    links.save_results(hits)
+    return {"results": hits, "errors": errors, "paused": [], "skipped": False, "searched_at": _now(), "listed": False}
+
+
 def guided(book_id: int) -> dict:
     """Auswahl von Hand: alle EPUB-Treffer aller Quellen mit Punktzahl und Begründung, beste zuerst."""
     from . import search as search_mod
     book, siblings = search_mod.book_ctx(book_id)
-    sources = [{"key": "usenet", "name": "Usenet", "active": usenet.configured()},
-               {"key": "torrent", "name": "EBookBay, Internet Archive", "active": torrent_ready()}]
+    sources = _sources()
     why = blocker(book)
     with _lock:
         hits, errors = search(book, siblings, everything=True)
     links.save_results(hits)
-    can = (usenet.configured() and usenet.sab_configured()) or torrent_ready()
+    can = (usenet.configured() and usenet.sab_configured()) or torrent_ready() or extra_ready()
     return {"book": search_mod.book_info(book), "results": hits, "errors": errors,
             "queries": list(dict.fromkeys(usenet.queries(book, audio=False)[:3] + torrent_queries(book))),
             "can_start": bool(can) and not why, "blocked": why, "searched_at": _now(), "cached": False, "listed": False, "sources": sources}
@@ -418,16 +481,22 @@ def grab(book_id: int, picked: dict) -> dict:
     if why:
         raise ValueError(why)
     guid = picked["guid"]
-    source = "torrent" if picked.get("source") == "torrent" else "usenet"
-    if not (torrent if source == "torrent" else usenet).known(guid):
+    extra = plugins.ebook(picked.get("source"))
+    source = extra.key if extra else "torrent" if picked.get("source") == "torrent" else "usenet"
+    if not (extra or (torrent if source == "torrent" else usenet)).known(guid):
         raise LookupError("Der Treffer ist nicht mehr bekannt. Bitte neu suchen.")
     hit = score(book, {"guid": guid, "title": picked["title"], "indexer": picked.get("indexer"), "source": source, "size": picked.get("size"), "grabs": 0}, siblings)
     marker = f"abw-ebook-{book_id}-{secrets.token_hex(4)}"
-    nzo = torrent.submit(guid, marker, force=True) if source == "torrent" else usenet.submit(usenet.fetch_nzb(guid), marker)
+    state = "queued"
+    if extra:
+        extra.fetch(guid, marker)
+        nzo, state = None, "arrived"
+    else:
+        nzo = torrent.submit(guid, marker, force=True) if source == "torrent" else usenet.submit(usenet.fetch_nzb(guid), marker)
     c = db.conn()
     c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, guid, size, score, marker, client_id, state, auto, created, updated,"
               " source, seq_ok, manual) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
-              (book_id, hit.get("indexer"), hit["title"], guid, hit.get("size"), hit["score"], marker, nzo, "queued", 0, _now(), _now(),
+              (book_id, hit.get("indexer"), hit["title"], guid, hit.get("size"), hit["score"], marker, nzo, state, 0, _now(), _now(),
                source, int(hit.get("seq_ok", False))))
     return {"started": True, "message": f"EPUB lädt von {hit.get('indexer') or source}: «{hit['title'][:100]}» (von Hand gewählt)"}
 
@@ -568,7 +637,6 @@ def finish(job: dict) -> str:
     """Angekommenen Download prüfen und das passende EPUB ablegen. Liefert den neuen Zustand.
     Ein EPUB, das nicht zum gesuchten Buch passt, wird vor dem Verwerfen gegen den übrigen Bestand geprüft und
     dort abgelegt, wo es eindeutig passt und noch keines liegt (anderer Band, Sammel-Download)."""
-    from . import abs as abs_mod
     from . import search as search_mod
     c = db.conn()
     end = lambda state, error=None, target=None: c.execute(
@@ -577,7 +645,18 @@ def finish(job: dict) -> str:
         book, siblings = search_mod.book_ctx(job["book_id"])
     except LookupError:
         book, siblings = None, []
+    extra = plugins.ebook(job.get("source"))
+    if extra:
+        src = extra.folder(job["marker"])
+        state = _finish(job, src, end, book, siblings, c)
+        shutil.rmtree(src, ignore_errors=True)  # Ordner der Erweiterung nur für diesen Download: nach der Prüfung weg
+        return state
     src = (config.TORRENT_COMPLETE_ROOT if job.get("source") == "torrent" else config.USENET_COMPLETE_ROOT) / job["marker"]
+    return _finish(job, src, end, book, siblings, c)
+
+
+def _finish(job: dict, src: Path, end, book, siblings, c) -> str:
+    from . import abs as abs_mod
     files = sorted(p for p in src.rglob("*") if p.is_file() and p.suffix.lower() == ".epub") if src.is_dir() else []
     if not files:
         return end("rejected", "Im Download liegt kein EPUB")
@@ -680,13 +759,14 @@ def track(progress=lambda msg: None) -> str:
             + (f", {again} mit dem nächsten Treffer neu gestartet" if again else ""))
 
 
-AUTO_BATCH = 3
+AUTO_BATCH = 3  # je Stufe und Lauf
+# Rest: alle vorhandenen Hörbücher ohne EPUB; nie gesuchte zuerst, darin die von ABW abgelegten, dann die am längsten nicht gesuchten
 AUTO_CANDIDATES = (
     "SELECT b.id FROM book b LEFT JOIN ebook_search q ON q.book_id=b.id"
     " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.rel_path IS NOT NULL"
-    " AND EXISTS (SELECT 1 FROM download d WHERE d.book_id=b.id AND d.state='done')"  # von ABW abgelegte Hörbücher
     " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
-    " AND (q.next_search IS NULL OR q.next_search<=?)")
+    " AND (q.next_search IS NULL OR q.next_search<=?)"
+    " ORDER BY q.last_search IS NOT NULL, NOT EXISTS (SELECT 1 FROM download d WHERE d.book_id=b.id AND d.state='done'), q.last_search, b.id")
 
 
 # Angekündigte Bände überwachter Serien, deren Hörbuch noch nicht erschienen ist: Bände mit Termin zuerst, die nächsten vorn
@@ -697,52 +777,97 @@ UPCOMING_CANDIDATES = (
     " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
     " AND (q.next_search IS NULL OR q.next_search<=:now)")
 
+# Bände ohne EPUB, die gesucht werden dürfen: vorhandene und, mit eingeschalteter Ablage, angekündigte; Wartezeit gilt
+_SEARCHABLE = (
+    " COALESCE(b.epub,0)=0"
+    " AND ((b.owned=1 AND b.rel_path IS NOT NULL) OR (b.owned=0 AND b.ignored IS NULL AND b.release_date>:today AND :pre=1))"
+    " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
+    " AND (q.next_search IS NULL OR q.next_search<=:now)")
+
 
 LISTENING_DAYS = 14  # so lange nach dem letzten Hören gilt eine Serie als «wird gerade gehört»
 
 
-def listening_candidates(limit: int = AUTO_BATCH) -> list[int]:
-    """Bände der Serien, die irgendein Benutzer gerade hört: vorhandene Bände ohne EPUB und, wenn die
-    Ablage eingeschaltet ist, angekündigte Bände derselben Fassung. Die zuletzt gehörte Serie zuerst, darin der gehörte Band
-    und die folgenden vor den früheren. Die Wartezeit nach erfolgloser Suche gilt weiter."""
-    c = db.conn()
-    since = (datetime.now(timezone.utc) - timedelta(days=LISTENING_DAYS)).isoformat()
-    heard = c.execute(
-        "SELECT b.edition_id, MAX(p.updated) last, MAX(CASE WHEN p.finished=0 THEN b.seq END) cur FROM user_progress p JOIN book b ON b.id=p.book_id"
-        " WHERE b.edition_id IS NOT NULL AND p.progress>0 AND p.updated>=? GROUP BY b.edition_id ORDER BY last DESC", (since,)).fetchall()
-    today, now, out = date.today().isoformat(), _now(), []
-    for h in heard:
-        rows = c.execute(
-            "SELECT b.id, b.seq FROM book b LEFT JOIN ebook_search q ON q.book_id=b.id WHERE b.edition_id=? AND COALESCE(b.epub,0)=0"
-            " AND ((b.owned=1 AND b.rel_path IS NOT NULL) OR (b.owned=0 AND b.ignored IS NULL AND b.release_date>? AND ?=1))"
-            " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
-            " AND (q.next_search IS NULL OR q.next_search<=?)",
-            (h["edition_id"], today, int(bool(config.IMPORT_ENABLED)), now)).fetchall()
-        cur = h["cur"] if h["cur"] is not None else -1
+def _params() -> dict:
+    return {"today": date.today().isoformat(), "pre": int(bool(config.IMPORT_ENABLED)), "now": _now()}
+
+
+def _edition_candidates(groups, limit: int, skip=()) -> list[int]:
+    """Bände ohne EPUB je Fassung, die Fassungen in der gegebenen Reihenfolge. groups: (edition_id, aktueller Band oder
+    None); der aktuelle Band und die folgenden vor den früheren."""
+    c, p, out = db.conn(), _params(), []
+    for edition_id, cur in groups:
+        rows = c.execute("SELECT b.id, b.seq FROM book b LEFT JOIN ebook_search q ON q.book_id=b.id WHERE b.edition_id=:e AND" + _SEARCHABLE,
+                         {**p, "e": edition_id}).fetchall()
+        cur = -1 if cur is None else cur
         rows = sorted(rows, key=lambda r: (r["seq"] is None, (r["seq"] or 0) < cur, r["seq"] or 0))
-        out += [r["id"] for r in rows if r["id"] not in out]
+        out += [r["id"] for r in rows if r["id"] not in out and r["id"] not in skip]
         if len(out) >= limit:
             break
     return out[:limit]
 
 
+def _heard(since: str | None = None) -> list[tuple[int, float | None]]:
+    """Fassungen, in die irgendein Benutzer hineingehört hat (seit since), zuletzt gehörte zuerst, mit dem aktuellen Band."""
+    rows = db.conn().execute(
+        "SELECT b.edition_id, MAX(p.updated) last, MAX(CASE WHEN p.finished=0 THEN b.seq END) cur FROM user_progress p JOIN book b ON b.id=p.book_id"
+        " WHERE b.edition_id IS NOT NULL AND p.progress>0 AND p.updated>=? GROUP BY b.edition_id ORDER BY last DESC", (since or "",)).fetchall()
+    return [(r["edition_id"], r["cur"]) for r in rows]
+
+
+def listening_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
+    """Bände der Serien, die irgendein Benutzer gerade hört (letzte LISTENING_DAYS Tage). Die zuletzt gehörte Serie zuerst,
+    darin der gehörte Band und die folgenden vor den früheren."""
+    since = (datetime.now(timezone.utc) - timedelta(days=LISTENING_DAYS)).isoformat()
+    return _edition_candidates(_heard(since), limit, skip)
+
+
+def toread_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
+    """Bände auf «To Read» irgendeines Benutzers: ganze Fassungen ab dem ersten Band ohne EPUB und einzelne Bücher,
+    in der Reihenfolge der Listen (vorderste Plätze zuerst)."""
+    c, out = db.conn(), []
+    rows = c.execute("SELECT kind, ref_id FROM toread WHERE kind IN ('edition','book') GROUP BY kind, ref_id ORDER BY MIN(pos), MIN(added)").fetchall()
+    p = _params()
+    for r in rows:
+        if r["kind"] == "edition":
+            ids = _edition_candidates([(r["ref_id"], None)], limit, [*skip, *out])
+        else:
+            ids = [x["id"] for x in c.execute("SELECT b.id FROM book b LEFT JOIN ebook_search q ON q.book_id=b.id WHERE b.id=:b AND" + _SEARCHABLE,
+                                              {**p, "b": r["ref_id"]}) if x["id"] not in skip and x["id"] not in out]
+        out += ids
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+def heard_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
+    """Bände der Serien, in die irgendein Benutzer schon einmal hineingehört hat, zuletzt gehörte zuerst."""
+    return _edition_candidates(_heard(), limit, skip)
+
+
 def auto(progress=lambda msg: None) -> str:
-    """Holt das EPUB zu Serien, die gerade gehört werden (zuerst), zu neu abgelegten Hörbüchern und vorab zu angekündigten
-    Bänden. Jeder Teil hat seinen Schalter."""
-    c = db.conn()
-    ids = []
-    if db.setting("auto_ebook_listening") == "1":
-        ids += listening_candidates()
-    listening = len(ids)
-    if db.setting("auto_ebook") == "1":
-        ids += [r["id"] for r in c.execute(AUTO_CANDIDATES + " ORDER BY q.last_search IS NOT NULL, q.last_search LIMIT ?", (_now(), AUTO_BATCH))
-                if r["id"] not in ids]
-    new = len(ids) - listening
-    if db.setting("auto_ebook_upcoming") == "1" and config.IMPORT_ENABLED:
-        ids += [r["id"] for r in c.execute(UPCOMING_CANDIDATES + " ORDER BY q.last_search IS NOT NULL, b.release_date>='2100', b.release_date, q.last_search LIMIT :n",
-                                           {"today": date.today().isoformat(), "now": _now(), "n": AUTO_BATCH}) if r["id"] not in ids]
+    """Holt EPUBs in Stufen, jede mit bis zu AUTO_BATCH Büchern pro Lauf: Serien, die gerade gehört werden; Serien und
+    Bücher auf «To Read»; schon gehörte Serien; alle übrigen Hörbücher; vorab angekündigte Bände. Die ersten drei Stufen
+    hängen am Schalter für gehörte Serien, die übrigen Hörbücher an auto_ebook, angekündigte Bände an auto_ebook_upcoming."""
     if all(db.setting(k) != "1" for k in ("auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening")):
         return "Alle E-Book-Schalter sind aus"
+    c, on = db.conn(), db.setting("auto_ebook_listening") == "1"
+    ids: list[int] = []
+    counts: list[int] = []
+
+    def stage(found) -> None:
+        new = [i for i in found if i not in ids][:AUTO_BATCH]
+        ids.extend(new)
+        counts.append(len(new))
+    stage(listening_candidates(skip=ids) if on else [])
+    stage(toread_candidates(skip=ids) if on else [])
+    stage(heard_candidates(skip=ids) if on else [])
+    more = AUTO_BATCH + len(ids)  # Bände aus den Stufen davor fallen weg
+    stage([r["id"] for r in c.execute(AUTO_CANDIDATES + " LIMIT ?", (_now(), more))] if db.setting("auto_ebook") == "1" else [])
+    more = AUTO_BATCH + len(ids)
+    stage([r["id"] for r in c.execute(UPCOMING_CANDIDATES + " ORDER BY q.last_search IS NOT NULL, b.release_date>='2100', b.release_date, q.last_search LIMIT :n",
+                                      {"today": date.today().isoformat(), "now": _now(), "n": more})]
+          if db.setting("auto_ebook_upcoming") == "1" and config.IMPORT_ENABLED else [])
     started = 0
     for i, book_id in enumerate(ids):
         progress(f"Buch {i + 1} von {len(ids)}")
@@ -750,8 +875,9 @@ def auto(progress=lambda msg: None) -> str:
             started += request(book_id, auto=True)["started"]
         except Exception:
             continue
-    return (f"{listening} Bände gerade gehörter Serien, {new} neue Hörbücher und {len(ids) - new - listening} angekündigte Bände gesucht,"
-            f" {started} EPUBs gestartet")
+    listening, toread, heard, rest, upcoming = counts
+    return (f"{listening} Bände gerade gehörter Serien, {toread} von To Read, {heard} schon gehörter Serien, {rest} übrige Hörbücher"
+            f" und {upcoming} angekündigte Bände gesucht, {started} EPUBs gestartet")
 
 
 def request_series(series_id: int) -> int:

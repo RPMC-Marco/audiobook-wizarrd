@@ -29,7 +29,7 @@ REGIONS = {"us": ("audible.com", "audible"), "uk": ("audible.co.uk", "audible.uk
 @dataclass(frozen=True)
 class Field:
     env: str                # Umgebungsvariable mit dem Grundwert
-    kind: str = "str"       # str, url, ids, keys, path, bool, float, secret, scheme, region, libs, newznab
+    kind: str = "str"       # str, url, ids, keys, path, bool, float, score, secret, scheme, region, libs, newznab
     default: str = ""
     group: str = ""         # Abschnitt in den Einstellungen
 
@@ -78,6 +78,7 @@ FIELDS: dict[str, Field] = {
     "TORRENT_SEED": Field("ABW_TORRENT_SEED", "bool", "0", "qbit"),
     # Reihenfolge der Quellen beim Suchen, Kennungen mit Komma; fehlende kommen in der Grundreihenfolge dahinter
     "SOURCE_ORDER": Field("ABW_SOURCE_ORDER", "keys", "", "sources"),
+    "SEARCH_STOP_SCORE": Field("ABW_SEARCH_STOP_SCORE", "score", "60", "sources"),  # Suche von Hand hält ab dieser Punktzahl an
     "NTFY_URL": Field("NTFY_URL", "url", "", "notify"),
     "NTFY_TOPIC": Field("NTFY_TOPIC", "str", "", "notify"),
     "NTFY_TOKEN": Field("NTFY_TOKEN", "secret", "", "notify"),
@@ -149,6 +150,8 @@ def _typed(name: str, text: str):
     if kind == "newznab":
         from . import newznab
         return newznab.parse(text)
+    if kind == "score":  # Punktzahl 1 bis 100
+        return min(100, max(1, int(text))) if text.strip().isdigit() else int(FIELDS[name].default)
     if kind == "float":
         try:
             return float(text)

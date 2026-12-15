@@ -460,7 +460,6 @@
  "Sprecher passt ({0})": "Narrator matches ({0})",
  "Sterne müssen zwischen 1 und 5 liegen": "Star ratings must be between 1 and 5",
  "Suche nach Hörbüchern und E-Books": "Search for audiobooks and e-books",
- "Sucht das EPUB zu neu abgelegten Hörbüchern und vorab zu angekündigten Bänden, deren Hörbuch noch nicht erschienen ist (Usenet, sonst EBookBay und Internet Archive), je drei Bücher pro Lauf. Jeder Teil hat seinen Schalter.": "Searches for the EPUB files of newly added audiobooks and previously announced volumes whose audiobook has not yet been released (Usenet, otherwise EBookBay and the Internet Archive), three books per run. Each part has its own button.",
  "Sucht fällige fehlende Bände überwachter Serien und lädt sichere Treffer. Läuft nur bei eingeschalteter Automatik.": "Searches for missing volumes due in monitored series and downloads confirmed matches. Only runs when the automatic function is enabled.",
  "Sucht für bis zu drei Bücher im Bestand mit schwacher Datenrate eine bessere Fassung und lädt nur sichere Treffer mit deutlich mehr Daten je Minute. Nach der Ankunft ersetzt nur eine eindeutig bessere Fassung den Bestand. Nur bei eingeschaltetem Schalter.": "Looks for a better version of up to three library books with a low bitrate and only downloads safe results with clearly more data per minute. After arrival, only a clearly better version replaces the library copy. Only when switched on.",
  "Sucht in allen Quellen": "Searches all sources",
@@ -559,7 +558,6 @@
  "{0} Audiobookshelf-Sitzungen erneuert{1}": "{0} Audiobookshelf sessions refreshed{1}",
  "{0} Autorenabfragen, {1} Sprachfassungen automatisch verknüpft": "{0} author queries, {1} language editions linked automatically",
  "{0} Bände": "{0} volumes",
- "{0} Bände gerade gehörter Serien, {1} neue Hörbücher und {2} angekündigte Bände gesucht, {3} EPUBs gestartet": "Searched {0} volumes of series being listened to, {1} new audiobooks and {2} announced volumes, {3} EPUBs started",
  "{0} Bände gesucht: {1} gestartet, {2} mit unsicheren Treffern, {3} ohne Treffer, {4} Fehler": "{0} volumes searched: {1} started, {2} with unsure results, {3} without results, {4} errors",
  "{0} Bücher ({1}) bei Audible": "{0} books ({1}) on Audible",
  "{0} Bücher bei Audible geholt, {1} offen": "{0} books fetched from Audible, {1} left",
@@ -1046,5 +1044,9 @@
  "{0} Meldungen zu erschienenen Hörbüchern, {1} Wochen-Zusammenfassungen": "{0} notifications about released audiobooks, {1} weekly digests",
  "{0} von {1} Bänden im Bestand": "{0} of {1} volumes in the library",
  "{0} von {1} Serien gehörter Autoren aufgenommen": "{0} of {1} series by listened authors added",
- "{0}, {1} Sammelbände in den Papierkorb": "{0}, {1} omnibuses moved to the trash"
+ "{0}, {1} Sammelbände in den Papierkorb": "{0}, {1} omnibuses moved to the trash",
+ "{0} Bände gerade gehörter Serien, {1} von To Read, {2} schon gehörter Serien, {3} übrige Hörbücher und {4} angekündigte Bände gesucht, {5} EPUBs gestartet": "Searched {0} volumes of series being listened to, {1} from To Read, {2} of series listened to before, {3} other audiobooks and {4} announced volumes; started {5} EPUBs",
+ "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.": "Searches EPUBs in stages, three books per run each: series being listened to, series and books on To Read, series listened to before, all other audiobooks and announced volumes ahead of release. Usenet first, then extensions, finally EBookBay and Internet Archive. Each part has its own switch.",
+ "Unbekannte Quelle {0}": "Unknown source {0}",
+ "{0}: eine Zahl von 1 bis 100": "{0}: a number from 1 to 100"
 }

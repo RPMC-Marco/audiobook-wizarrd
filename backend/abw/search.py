@@ -220,6 +220,75 @@ def _sure_single(book: dict, siblings: list[str], results: list[dict], blocked: 
     return False
 
 
+def _sources(book: dict) -> list[dict]:
+    """Quellen in Suchreihenfolge; active = wird für diesen Band gefragt (eingerichtet, Erweiterung passt zur Sprache)."""
+    return [{"key": x["key"], "name": x["name"],
+             "active": plugins.active_for(plugins.get(x["key"]), book) if x["key"] not in BUILTIN else x["active"]}
+            for x in sources_view()]
+
+
+def _ask(key: str, book: dict, enough=None, slow: list[str] | None = None) -> tuple[list[dict], list[str], list]:
+    """Eine Quelle fragen: (Treffer ohne Bewertung, Fehlermeldungen, von Prowlarr gesperrte Indexer)."""
+    if key == "usenet":
+        more, errs = usenet.search(book, enough=enough)
+        return more, errs, usenet.paused()
+    if key == "audiobookbay":
+        more, errs = torrent.search(usenet.abb_queries(book), enough=enough)
+        return more, errs, []
+    src = plugins.get(key)
+    try:
+        more, errs = src.search(plugins.queries_for(src, book, slow if slow is not None else usenet.slow_queries(book)))
+    except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
+        more, errs = [], [f"{src.name}: {exc}"]
+    return more, errs, []
+
+
+def guided_plan(book_id: int) -> dict:
+    """Start der Suche von Hand: Band, Quellen in Reihenfolge und die zuletzt gespeicherten Treffer, ohne eine Quelle zu fragen.
+    Danach fragt die Oberfläche die Quellen einzeln mit guided_source."""
+    book, siblings = book_ctx(book_id)
+    row = db.conn().execute("SELECT searched_at, payload FROM book_result WHERE book_id=?", (book_id,)).fetchone()
+    out = {"results": [], "errors": [], "queries": usenet.queries(book), "paused": []}
+    if row:
+        out = json.loads(row["payload"])
+        for r in out["results"]:
+            r.update(scoring.score(book, r, siblings))
+        _mark_blocked(book_id, out["results"])
+        out["results"].sort(key=_rank)
+    return {**out, "book": book_info(book), "sources": _sources(book), "searched_at": row["searched_at"] if row else None,
+            "cached": bool(row), "listed": _listed(book_id), "can_start": can_start(), "stop_score": config.SEARCH_STOP_SCORE}
+
+
+def guided_source(book_id: int, key: str, final: bool = False) -> dict:
+    """Eine Quelle für die Suche von Hand fragen. Ihre Treffer ersetzen in der gespeicherten Suche die alten derselben
+    Quelle, die übrigen bleiben. final=True: letzte Quelle einer Runde, in der alle gefragt wurden."""
+    book, siblings = book_ctx(book_id)
+    src = next((s for s in _sources(book) if s["key"] == key), None)
+    if not src:
+        raise LookupError(f"Unbekannte Quelle {key}")
+    if not src["active"]:
+        return {"results": [], "errors": [], "paused": [], "skipped": True, "searched_at": _now()}
+    more, errs, paused = _ask(key, book)
+    for r in more:
+        r.update(scoring.score(book, r, siblings))
+    _mark_blocked(book_id, more)
+    more.sort(key=_rank)
+    links.save_results(more)
+    c = db.conn()
+    row = c.execute("SELECT payload FROM book_result WHERE book_id=?", (book_id,)).fetchone()
+    old = json.loads(row["payload"]) if row else {"results": [], "paused": []}
+    merged = sorted([r for r in old["results"] if r.get("source") != key] + more, key=_rank)
+    out = {"book": book_info(book), "results": merged, "errors": errs, "sources": _sources(book), "queries": usenet.queries(book),
+           "paused": paused if key == "usenet" else old.get("paused", [])}
+    c.execute("INSERT OR REPLACE INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)", (book_id, _now(), json.dumps(out)))
+    unsure = open_unsure(merged)
+    if unsure:
+        c.execute("UPDATE book_search SET unsure=? WHERE book_id=? AND last_result='unsure'", (unsure, book_id))
+    elif final and not errs:
+        c.execute("UPDATE book_search SET last_result='none', unsure=0 WHERE book_id=? AND last_result='unsure'", (book_id,))
+    return {"results": more, "errors": errs, "paused": paused, "skipped": False, "searched_at": _now(), "listed": _listed(book_id)}
+
+
 def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
     """Alle Treffer der eingeschalteten Quellen mit Punktzahl und Begründung, beste zuerst.
 
@@ -239,9 +308,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
             out["results"].sort(key=_rank)
             return {**out, "book": book_info(book), "searched_at": row["searched_at"], "cached": True, "listed": _listed(book_id),
                     "can_start": can_start()}
-    sources = [{"key": x["key"], "name": x["name"],
-                "active": plugins.active_for(plugins.get(x["key"]), book) if x["key"] not in BUILTIN else x["active"]}
-               for x in sources_view()]
+    sources = _sources(book)
     enough = None
     if early_stop:
         blocked = set(rejected_reasons(book_id)) | {r["guid"] for r in c.execute("SELECT guid FROM book_reject WHERE book_id=?", (book_id,))} | set(hidden(book_id))
@@ -261,21 +328,16 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
                 continue
             if enough and results and enough(results):
                 continue
-            more, errs = usenet.search(book, enough=enough)
-            paused = usenet.paused()
+            more, errs, paused = _ask(key, book, enough)
         elif key == "audiobookbay":
             if not torrent.configured() or (enough and enough(results)):
                 continue
-            more, errs = torrent.search(usenet.abb_queries(book), enough=enough)
+            more, errs, _ = _ask(key, book, enough)
         else:
-            src = plugins.get(key)
-            if not plugins.active_for(src, book) or sure():
+            if not plugins.active_for(plugins.get(key), book) or sure():
                 continue
             slow = slow or usenet.slow_queries(book)
-            try:
-                more, errs = src.search(plugins.queries_for(src, book, slow))
-            except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
-                more, errs = [], [f"{src.name}: {exc}"]
+            more, errs, _ = _ask(key, book, slow=slow)
         results += more
         errors += errs
     for r in results:

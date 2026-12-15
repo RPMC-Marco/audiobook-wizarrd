@@ -9,18 +9,21 @@ import type { CfgView } from './Connections'
 export function SourceOrderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }) {
   const [list, setList] = useState(cfg.sources)
   const [saved, setSaved] = useState(cfg.sources.map(s => s.key).join(','))
+  const [stop, setStop] = useState(cfg.fields.SEARCH_STOP_SCORE?.value || '60')
+  const [savedStop, setSavedStop] = useState(stop)
+  const stopOk = /^\d+$/.test(stop) && +stop >= 1 && +stop <= 100
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const custom = cfg.fields.SOURCE_ORDER?.source !== 'default' && !!cfg.fields.SOURCE_ORDER?.value
-  const dirty = list.map(s => s.key).join(',') !== saved
+  const dirty = list.map(s => s.key).join(',') !== saved || stop !== savedStop
   const move = (i: number, by: number) => setList(l => {
     const n = [...l]; [n[i], n[i + by]] = [n[i + by], n[i]]; return n
   })
   const store = async (value: string | null) => {
     setBusy(true); setMsg(null)
     try {
-      const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: { SOURCE_ORDER: value } }) })
-      setList(c.sources); setSaved(c.sources.map(s => s.key).join(','))
+      const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: { SOURCE_ORDER: value, SEARCH_STOP_SCORE: stop } }) })
+      setList(c.sources); setSaved(c.sources.map(s => s.key).join(',')); setSavedStop(stop)
       setMsg({ ok: true, text: t('Gespeichert') }); onSaved(c)
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
   }
@@ -40,8 +43,15 @@ export function SourceOrderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { 
           </li>
         ))}
       </ol>
+      <label className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-semibold">{t('Suche von Hand hält an ab')}</span>
+        <input type="number" inputMode="numeric" min={1} max={100} value={stop} onChange={e => setStop(e.target.value)}
+          className="h-10 w-20 rounded-lg border border-line bg-bg px-3 text-sm tabular-nums" aria-invalid={!stopOk} />
+        <span className="text-muted">{t('Punkten')}</span>
+        <span className="basis-full text-xs text-muted">{t('Die geführte Suche fragt eine Quelle nach der anderen. Bringt eine Quelle einen Treffer mit so vielen Punkten, hält sie an; weitersuchen geht dann von Hand. Grundwert 60.')}</span>
+      </label>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={() => store(list.map(s => s.key).join(','))} disabled={busy || !dirty}><Save size={15} aria-hidden />{saveLabel}</Button>
+        <Button variant="primary" onClick={() => store(list.map(s => s.key).join(','))} disabled={busy || !dirty || !stopOk}><Save size={15} aria-hidden />{saveLabel}</Button>
         {custom && <Button onClick={() => store(null)} disabled={busy}><RotateCcw size={15} aria-hidden />{t('Grundreihenfolge')}</Button>}
         {msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
       </div>

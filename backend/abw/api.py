@@ -1254,6 +1254,8 @@ def config_put(body: ConfigSave):
                 value = newznab.with_keys(value, config.raw(name))
                 if err := newznab.problem(value):
                     raise HTTPException(400, err)
+            if f.kind == "score" and value and not (value.isdigit() and 1 <= int(value) <= 100):
+                raise HTTPException(400, f"{name}: eine Zahl von 1 bis 100")
             if f.kind == "region" and value and value.lower() not in config.REGIONS:
                 raise HTTPException(400, f"{name}: unbekannter Audible-Store")
             if f.kind == "scheme" and (err := folders.problem(value, single=name == "FOLDER_SINGLE")):
@@ -1344,6 +1346,23 @@ def book_search(book_id: int, fresh: int = 0):
     """Ohne fresh=1 kommt die zuletzt gespeicherte Suche zurück, falls es eine gibt."""
     try:
         return search.guided(book_id, fresh=bool(fresh))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/search/plan")
+def book_search_plan(book_id: int):
+    """Suche von Hand: Quellen und gespeicherte Treffer; danach fragt die Oberfläche jede Quelle einzeln."""
+    try:
+        return search.guided_plan(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/search/source/{key}")
+def book_search_source(book_id: int, key: str, final: int = 0):
+    try:
+        return search.guided_source(book_id, key, final=bool(final))
     except LookupError as exc:
         raise HTTPException(404, str(exc))
 
@@ -1828,6 +1847,22 @@ def ebook_search(book_id: int):
     """Alle EPUB-Treffer aller Quellen zum Auswählen von Hand."""
     try:
         return ebook.guided(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/ebook/search/plan")
+def ebook_search_plan(book_id: int):
+    try:
+        return ebook.guided_plan(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/ebook/search/source/{key}")
+def ebook_search_source(book_id: int, key: str, final: int = 0):
+    try:
+        return ebook.guided_source(book_id, key, final=bool(final))
     except LookupError as exc:
         raise HTTPException(404, str(exc))
 
