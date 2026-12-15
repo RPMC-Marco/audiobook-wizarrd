@@ -61,3 +61,26 @@ def test_lots_of_ffmpeg_errors_do_not_hang(tmp_path, monkeypatch):
     worker.join(timeout=60)
     assert not worker.is_alive(), "convert() hängt"
     assert result[0]["files"] == 3
+
+
+def test_auto_waits_while_busy_or_cpu_high(monkeypatch):
+    from abw import db, tasks
+    db.init()
+    db.set_setting("auto_convert", "1")
+    monkeypatch.setattr(convert, "pending_sql", lambda: "SELECT 1 AS id")
+    ran = []
+    monkeypatch.setattr(convert, "run_job", lambda book_id: ran.append(book_id))
+    monkeypatch.setitem(tasks._state["verify"], "running", True)
+    monkeypatch.setattr(convert, "cpu_usage", lambda: pytest.fail("misst trotz laufender Prüfung"))
+    assert "Ankunftsprüfung" in convert.auto()
+    monkeypatch.setitem(tasks._state["verify"], "running", False)
+    monkeypatch.setattr(convert, "cpu_usage", lambda: 60.0)
+    assert "60 % CPU" in convert.auto()
+    assert not ran
+
+
+def test_cpu_usage_counts_iowait_as_idle(monkeypatch):
+    reads = iter([(1000, 800), (2000, 1700)])
+    monkeypatch.setattr(convert, "_cpu_times", lambda: next(reads))
+    monkeypatch.setattr(convert.time, "sleep", lambda s: None)
+    assert convert.cpu_usage() == 10.0

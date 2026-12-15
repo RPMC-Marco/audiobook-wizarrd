@@ -126,3 +126,23 @@ def test_volume_already_owned_alone_is_not_cut_again(tmp_path, monkeypatch):
     job = c.execute("SELECT * FROM libsplit_job WHERE book_id=?", (bid,)).fetchone()
     kids = c.execute("SELECT b.seq FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=?", (job["parent_id"],)).fetchall()
     assert [k["seq"] for k in kids] == [2.0] and "Band 1 liegt schon einzeln im Bestand" in job["message"]
+
+
+@needs_ffmpeg
+def test_row_deleted_while_cutting_is_made_again(tmp_path, monkeypatch):
+    bid, eid, folder, trash, dl = setup_bundle(tmp_path, monkeypatch, [1, 2], [40, 20, 70, 50])
+    c = db.conn()
+    c.execute("DELETE FROM book WHERE owned=1 AND asin IN ('A1', 'A2')")  # Einzelbände aus früheren Tests
+    from abw import bundle
+    cut = bundle._cut
+
+    def cut_and_sync(src, dst, start, end, title):  # ein Abgleich räumt während des Schneidens die neuen Zeilen weg
+        cut(src, dst, start, end, title)
+        c.execute("DELETE FROM book WHERE edition_id=? AND owned=0", (eid,))
+    monkeypatch.setattr(bundle, "_cut", cut_and_sync)
+    book = next(b for b in libsplit.candidates() if b["id"] == bid)
+    assert libsplit.run_one(book) == "split"
+    job = c.execute("SELECT * FROM libsplit_job WHERE book_id=?", (bid,)).fetchone()
+    kids = c.execute("SELECT b.seq, b.asin FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=? ORDER BY b.seq",
+                     (job["parent_id"],)).fetchall()
+    assert [(k["seq"], k["asin"]) for k in kids] == [(1.0, "A1"), (2.0, "A2")]

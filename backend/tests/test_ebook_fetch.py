@@ -256,3 +256,11 @@ def test_handauswahl_startet_den_gewaehlten_treffer(tmp_path, monkeypatch):
     assert (job["manual"], job["state"], job["auto"]) == (1, "queued", 0)
     with pytest.raises(ValueError, match="lädt schon"):
         ebook.grab(1, {"guid": "g-zwei", "title": "x", "source": "usenet"})
+
+
+def test_gekuerzter_titel_im_epub():
+    de = {"title": "Die Herrschaft der Seanchaner", "author": "Robert Jordan", "lang": "de", "series": "Das Rad der Zeit", "sequence": "25"}
+    meta = {"title": "Die Herrschaft Der Seanchane", "authors": ["Robert Jordan"], "language": "de"}
+    assert ebook.mismatch(de, meta, []) is None
+    assert "Titel" in ebook.mismatch(de, {**meta, "title": "Die Herrschaft Der Seanch"}, [])  # mehr als zwei Buchstaben fehlen
+    assert "Titel" in ebook.mismatch({**de, "title": "Der Mond"}, {**meta, "title": "Der Mon"}, [])  # kurzes Wort zählt nicht

@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,6 +17,9 @@ from . import db, libraries, verify
 SOURCES = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wma"}
 COPYABLE = {"aac"}  # schon AAC: ohne Neukodierung übernehmen
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")  # Tagesordner im Papierkorb
+CPU_LIMIT = 25  # Prozent CPU des ganzen Rechners, darüber wartet die Automatik
+CPU_WINDOW = 20  # Sekunden Messdauer
+BUSY_TASKS = ("verify", "integrity", "libsplit", "embed")  # Aufgaben mit viel Platten- und Rechenarbeit
 progress_now: dict = {}
 
 
@@ -113,7 +117,7 @@ def convert(book: dict, report=lambda pct: None) -> dict:
             lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(pos * 1000)}", f"END={int((pos + i['dur']) * 1000)}", f"title={_esc(name)}"]
             pos += i["dur"]
         meta.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        cmd = ["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(meta)]
+        cmd = ["nice", "-n", "19", "ionice", "-c3", "ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(meta)]
         if cover:
             cmd += ["-i", str(cover)]
         cmd += ["-map", "0:a", "-map_metadata", "1", "-map_chapters", "1"]
@@ -216,13 +220,38 @@ def pending_sql() -> str:
             " AND b.id NOT IN (SELECT book_id FROM convert_job)")
 
 
+def _cpu_times() -> tuple[int, int]:
+    """Summe aller und der untätigen Zeiten (idle + iowait) aus /proc/stat, gilt für den ganzen Rechner."""
+    with open("/proc/stat", encoding="ascii") as f:
+        fields = [int(v) for v in f.readline().split()[1:]]
+    return sum(fields), fields[3] + (fields[4] if len(fields) > 4 else 0)
+
+
+def cpu_usage(seconds: float = CPU_WINDOW) -> float:
+    total_a, idle_a = _cpu_times()
+    time.sleep(seconds)
+    total_b, idle_b = _cpu_times()
+    total = total_b - total_a
+    return 100.0 * (total - (idle_b - idle_a)) / total if total > 0 else 0.0
+
+
+def busy_task() -> str | None:
+    from . import tasks  # tasks importiert dieses Modul
+    return next((tasks.TASKS[k][0] for k in BUSY_TASKS if tasks._state[k]["running"]), None)
+
+
 def auto(progress=lambda msg: None) -> str:
     c = db.conn()
     n = c.execute(f"SELECT COUNT(*) FROM ({pending_sql()})").fetchone()[0]
     if db.setting("auto_convert") != "1":
         return f"Automatische Umwandlung ist ausgeschaltet, {n} Bücher warten"
-    if os.getloadavg()[0] > (os.cpu_count() or 4) * 1.5:
-        return f"Rechner ausgelastet, Umwandlung wartet ({n} Bücher offen)"
+    if not n:
+        return "Nichts umzuwandeln"
+    if (other := busy_task()):
+        return f"«{other}» läuft, Umwandlung wartet ({n} Bücher offen)"
+    progress("Misst die Auslastung")
+    if (cpu := cpu_usage()) > CPU_LIMIT:
+        return f"Rechner ausgelastet ({cpu:.0f} % CPU), Umwandlung wartet ({n} Bücher offen)"
     row = c.execute(pending_sql() + " ORDER BY b.size LIMIT 1").fetchone()
     if not row:
         return "Nichts umzuwandeln"

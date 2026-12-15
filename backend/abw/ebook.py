@@ -82,6 +82,12 @@ def _head(title: str, series: str | None = None) -> set[str]:
     return head
 
 
+def _cut_short(word: str, have: set[str]) -> bool:
+    """Ein Wort im EPUB-Titel ist um höchstens zwei Buchstaben gekürzt («Seanchane» statt «Seanchaner»).
+    Manche EPUBs tragen den Titel abgeschnitten in den Metadaten."""
+    return any(len(h) >= 5 and 0 < len(word) - len(h) <= 2 and word.startswith(h) for h in have)
+
+
 def _nums(text: str, series: str = "") -> set[str]:
     """Alle Bandnummern im Text: ausdrückliche («Book 8», «#4») und frei stehende ein- bis dreistellige Zahlen."""
     free = {m.lstrip("0") or "0" for w in re.split(r"[^a-z0-9.]+", scoring.plain(text)) if (m := w) and re.fullmatch(r"\d{1,3}", w)}
@@ -460,7 +466,7 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
     seq_ok: Der Treffer nannte schon die richtige Bandnummer."""
     have = set(scoring.words(meta["title"]))
     own = _head(book["title"], book.get("series"))
-    if not own or not own <= have:
+    if not own or not all(w in have or _cut_short(w, have) for w in own):
         return f"Das EPUB trägt einen anderen Titel («{meta['title'][:80]}»)"
     seq = scoring.seq_key(book.get("sequence"))
     nums = _nums(meta["title"], book.get("series") or "") - _nums(book["title"])
