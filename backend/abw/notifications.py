@@ -182,9 +182,10 @@ def digest(now: datetime | None = None) -> int:
         counts: dict[str, int] = {}
         for x in notes:
             counts[x["title"]] = counts.get(x["title"], 0) + 1
-        summary = ", ".join(f"{k} ({v})" if v > 1 else k for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+        parts = sorted(counts.items(), key=lambda kv: -kv[1])
+        summary = ", ".join(f"{k} ({v})" if v > 1 else k for k, v in parts)
         title = "Deine Woche: 1 Meldung" if len(notes) == 1 else f"Deine Woche: {len(notes)} Meldungen"
-        push.enqueue(r["user_id"], title, summary[:300], "/benachrichtigungen", "abw-digest")
+        push.enqueue(r["user_id"], title, summary[:300], "/benachrichtigungen", "abw-digest", parts=parts)
         sent += 1
     return sent
 

@@ -116,9 +116,16 @@ def num_key(n: str) -> str:
     return ((whole.lstrip("0") or "0") + dot + frac).removesuffix(".0")
 
 
+NUM_WORD = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split()) if i}
+NUM_WORD |= {w: str(i) for i, w in enumerate("null eins zwei drei vier funf sechs sieben acht neun zehn elf zwolf".split()) if i}
+NUM_WORD |= {w: str(i) for i, w in enumerate("zero un deux trois quatre cinq six sept huit neuf dix onze douze".split()) if i}
+# Ausgeschriebene Nummer nach einem Bandwort: «Book Two», «Band drei», «Tome deux»
+WORD_NUMBER = re.compile(r"\b(book|band|vol(?:ume)?|teil|part|folge|tome|livre)\s+(" + "|".join(NUM_WORD) + r")\b")
+
+
 def numbers(release: str, series: str = "") -> set[str]:
-    """Ausdrückliche Bandnummern: 'Book 8', '#4', 'Band 03' und zweistellige '02' direkt nach dem Seriennamen."""
-    p = plain(release)
+    """Ausdrückliche Bandnummern: 'Book 8', 'Book Two', '#4', 'Band 03' und zweistellige '02' direkt nach dem Seriennamen."""
+    p = WORD_NUMBER.sub(lambda m: f"{m.group(1)} {NUM_WORD[m.group(2)]}", plain(release))
     found = {num_key(n) for n in NUMBER.findall(p)}
     key = " ".join(words(series))
     if key:

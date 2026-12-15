@@ -111,12 +111,16 @@ def has_devices(user_id: int) -> bool:
     return bool(db.conn().execute("SELECT 1 FROM push_sub WHERE user_id=? LIMIT 1", (user_id,)).fetchone())
 
 
-def enqueue(user_id: int, title: str, body: str, link: str, tag: str) -> None:
-    """Meldung vormerken. Ohne Gerät des Benutzers passiert nichts."""
+def enqueue(user_id: int, title: str, body: str, link: str, tag: str, parts: list[tuple[str, int]] | None = None) -> None:
+    """Meldung vormerken. Ohne Gerät des Benutzers passiert nichts. parts: Text aus einzelnen Meldungstiteln mit Anzahl
+    (Wochen-Zusammenfassung); er wird je Gerät aus den übersetzten Titeln neu gebaut, body ist dann nur der Rückfall."""
     global _worker
     if not has_devices(user_id):
         return
-    _queue.put((user_id, {"title": title, "body": body, "url": link or "/benachrichtigungen", "tag": tag}))
+    msg = {"title": title, "body": body, "url": link or "/benachrichtigungen", "tag": tag}
+    if parts:
+        msg["parts"] = parts
+    _queue.put((user_id, msg))
     with _lock:
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_run, name="abw-push", daemon=True)
@@ -160,11 +164,17 @@ def deliver(user_id: int, msgs: list[dict]) -> int:
 
 def _in_lang(msgs: list[dict], lang: str, date_order: str = "dmy") -> list[dict]:
     """Gespeichert wird Deutsch; übersetzt (und Daten umgestellt) wird je Gerät. Viele Meldungen werden zu einer Sammelmeldung."""
-    msgs = [{**m, "title": i18n.tr(m["title"], lang, date_order), "body": i18n.tr(m["body"], lang, date_order)} for m in msgs]
+    msgs = [{**{k: v for k, v in m.items() if k != "parts"}, "title": i18n.tr(m["title"], lang, date_order),
+             "body": _parts(m["parts"], lang, date_order) if m.get("parts") else i18n.tr(m["body"], lang, date_order)} for m in msgs]
     if len(msgs) > MAX_SINGLE:
         msgs = [{"title": i18n.tr(f"{len(msgs)} neue Meldungen", lang, date_order), "body": " · ".join(m["body"] for m in msgs[:4]) + (" …" if len(msgs) > 4 else ""),
                  "url": "/benachrichtigungen", "tag": "abw-sammel"}]
     return msgs
+
+
+def _parts(parts: list[tuple[str, int]], lang: str, date_order: str = "dmy") -> str:
+    """«Hörbuch erschienen (3), Neu im Bestand» aus den einzeln übersetzten Titeln; als Ganzes kennt ihn keine Übersetzung."""
+    return ", ".join(f"{i18n.tr(t, lang, date_order)} ({n})" if n > 1 else i18n.tr(t, lang, date_order) for t, n in parts)[:300]
 
 
 def _send(sub, payload: dict) -> bool:

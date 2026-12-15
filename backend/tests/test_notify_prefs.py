@@ -10,7 +10,7 @@ def setup(monkeypatch):
     for t in ("book", "edition", "series", "follow", "follow_mute", "notification", "notify_pref"):
         c.execute(f"DELETE FROM {t}")
     sent = []
-    monkeypatch.setattr(push, "enqueue", lambda uid, title, body, link, tag: sent.append((uid, title, body)))
+    monkeypatch.setattr(push, "enqueue", lambda uid, title, body, link, tag, parts=None: sent.append((uid, title, body)))
     sid = c.execute("INSERT INTO series(name, norm) VALUES('Zyklus Q','zyklusq')").lastrowid
     return c, sid, sent
 

@@ -173,3 +173,26 @@ def test_kaputte_id3_felder_sind_kein_schaden(monkeypatch, tmp_path):
     assert _ffmpeg(monkeypatch, TAGS, 30_000_000).decodes(tmp_path / "x.mp3", False)
     assert _ffmpeg(monkeypatch, TAGS * 2, 30_000_000).decodes(tmp_path / "x.mp3", True)
     assert not _ffmpeg(monkeypatch, TAGS + HEADER, 5_000_000).decodes(tmp_path / "x.mp3", False)
+
+
+def test_other_volume_by_runtime_and_title():
+    """Download ist ein anderer Band der Serie: Laufzeit trifft ihn auf die Minute, Tags oder Ansage nennen seinen Titel."""
+    from abw.verify import other_volume
+    short = [{"name": "Laufzeit", "status": "fail", "kind": "short"}]
+    lesser = {"title": "Star Wars: Thrawn Ascendancy: Lesser Evil", "sequence": "17",
+              "seq_runtimes": {"17": 1393, "28": 1016, "30": 802}, "seq_titles": {"17": "Lesser Evil", "28": "Thrawn (Star Wars)", "30": "Thrawn: Alliances"}}
+    assert other_volume(lesser, short, 1017, "Star Wars: Thrawn A long time ago. Star Wars. Thrawn. By Timothy Zahn")[0] == "28"
+    mage = {"title": "Overpowered Level 1 Mage", "sequence": "1", "seq_runtimes": {"1": 837, "2": 541},
+            "seq_titles": {"1": "Overpowered Level 1 Mage", "2": "Overpowered Level 1 Mage Book Two: OP MC Cozy Slice of Life Litrpg"}}
+    assert other_volume(mage, short, 541, "Overpowered Level 1 Mage Book Two")[0] == "2"
+    # Nur die Laufzeit trifft, der Titel des anderen Bandes fällt nicht: keine Aussage
+    assert other_volume(lesser, short, 1017, "Lesser Evil by Timothy Zahn") is None
+    # Laufzeit passt zum gesuchten Band: nichts zu prüfen
+    assert other_volume(mage, [{"name": "Laufzeit", "status": "ok", "kind": "ok"}], 541, "Book Two") is None
+
+
+def test_spoken_lang_from_intro_phrases():
+    from abw.verify import spoken_lang
+    assert spoken_lang("James Islington Hierarchy The Strength of the Few Aus dem Englischen übersetzt von Gerda M. Pum Gelesen von Stefan Kaminski") == "de"
+    assert spoken_lang("Written by Sean Sears, read by Tim Drew") == "en"
+    assert spoken_lang("The Strength of the Few") is None

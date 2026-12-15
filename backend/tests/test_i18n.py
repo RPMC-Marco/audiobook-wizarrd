@@ -281,3 +281,15 @@ def test_asin_abgleich_wird_uebersetzt():
     assert api.TRANSLATE.match("/api/asin")
     tree = i18n.tr_tree({"best_why": ["Titel gleich", "Sprecher gleich", "Band gleich", "Laufzeit ±0%"]}, "en")
     assert tree["best_why"] == ["Same title", "Same narrator", "Same volume", "Runtime ±0%"]
+
+
+def test_weekly_digest_body_in_device_language():
+    """Die Wochen-Zusammenfassung reiht Meldungstitel aneinander; übersetzt wird jeder Titel einzeln (GitHub #33)."""
+    from abw import push
+    parts = [("Hörbuch erschienen", 3), ("Neuer Band angekündigt", 1)]
+    msgs = [{"title": "Deine Woche: 4 Meldungen", "body": "Hörbuch erschienen (3), Neuer Band angekündigt", "url": "/", "tag": "abw-digest", "parts": parts}]
+    out = push._in_lang(msgs, "en")[0]
+    assert out["title"] == "Your week: 4 notifications"
+    assert out["body"] == "Audiobook released (3), New volume announced"
+    assert "parts" not in out
+    assert push._in_lang(msgs, "de")[0]["body"] == "Hörbuch erschienen (3), Neuer Band angekündigt"

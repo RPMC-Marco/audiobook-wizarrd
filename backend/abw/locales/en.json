@@ -1052,5 +1052,7 @@
  "Sammelband Band {0}–{1} der Teilreihe {2} (hier Band {3}–{4}), enthält Band {5}: wird nach dem Download in Einzelbände aufgeteilt": "Omnibus volumes {0}–{1} of the sub-series {2} (volumes {3}–{4} here), contains volume {5}: split into single volumes after download",
  "Bandnummer {0} der Teilreihe {1} passt": "Volume number {0} of the sub-series {1} matches",
  "Gesamtausgabe einer anderen Reihe des Autors: {0}": "Complete edition of another series by the author: {0}",
- "Teilreihe genannt ({0})": "Sub-series named ({0})"
+ "Teilreihe genannt ({0})": "Sub-series named ({0})",
+ "Anderer Band": "Different volume",
+ "Laufzeit und Titel passen zu Band {0} der Serie («{1}», {2} min bei Audible)": "Runtime and title match volume {0} of the series (“{1}”, {2} min on Audible)"
 }

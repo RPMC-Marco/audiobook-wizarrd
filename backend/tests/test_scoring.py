@@ -359,3 +359,11 @@ def test_other_volume_named_only_in_subtitle():
     assert r["verdict"] == "verworfen" and any("anderen Bandes" in x["text"] for x in r["reasons"]), r["reasons"]
     r = score(le, {"title": "Star Wars Thrawn Ascendancy Lesser Evil - Timothy Zahn [M4B]", "size": 900_000_000}, list(le["sib_subtitles"]))
     assert not any("anderen Bandes" in x["text"] for x in r["reasons"]), r["reasons"]
+
+
+def test_numbers_spelled_out_after_volume_word():
+    from abw.scoring import numbers
+    assert numbers("Overpowered Level 1 Mage Book Two - SeanS3r3s [M4B]") == {"2"}
+    assert numbers("Die Chroniken Band drei") == {"3"}
+    assert numbers("Tome deux") == {"2"}
+    assert numbers("One Piece") == set()

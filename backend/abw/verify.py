@@ -305,7 +305,8 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
             heard = set(scoring.words(sp["text"]))
             named = scoring.coverage(title, heard) >= 0.6 or bool(surnames & heard)
             quote = sp["text"].strip()[:140]
-            if lang != wanted and sp["probability"] >= 0.8:
+            sure = sp["probability"] >= 0.8 or spoken_lang(sp["text"]) == lang
+            if lang != wanted and sure:
                 add("Ansage", "fail", f"Gesprochen wird {LANG_NAME.get(lang, lang)}, gesucht ist {LANG_NAME[wanted]}. Gehört: «{quote}»")
             elif lang != wanted:
                 add("Ansage", "warn", f"Sprache unsicher erkannt ({LANG_NAME.get(lang, lang)}). Gehört: «{quote}»")
@@ -315,6 +316,9 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
                 add("Ansage", "ok", f"{LANG_NAME[wanted]}; Titel wird in den ersten 75 Sekunden nicht genannt. Gehört: «{quote}»")
         except Exception as exc:
             add("Ansage", "warn", f"Spracherkennung nicht möglich: {str(exc)[:120]}")
+    if (sib := other_volume(book, checks, minutes, " ".join((tags.get("title", ""), tags.get("album", ""), heard_text)))):
+        add("Anderer Band", "fail", f"Laufzeit und Titel passen zu Band {sib[0]} der Serie («{sib[1][:60]}», {sib[2]} min bei Audible)")
+        checks[-1]["kind"] = "band"
     # Falscher Band im Tag, aber Ansage nennt den gesuchten Band und die Laufzeit passt: der Tag irrt
     # («Judicator Jane 5» mit Album-Tag «Judicator Jane 4», Ansage «Book 5», Laufzeit auf die Minute, 20.11.)
     tag_fail = next((c for c in checks if c["name"] == "Tags" and c.get("kind") == "band"), None)
@@ -336,6 +340,35 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     if off and not broken and not book.get("want_narr") and (alt := other_edition(book, minutes, " ".join((heard_text, tagged_narr, release)))):
         use_edition(checks, alt, minutes)
     return _result(checks, len(files), minutes)
+
+
+def spoken_lang(text: str) -> str | None:
+    """Sprache, die eine typische Wendung der Ansage nennt («gelesen von», «read by»); None ohne oder bei mehreren."""
+    from . import langs
+    p = scoring.plain(text)
+    hits = {x.code for x in langs.LANGS if any(f in p for f in x.spoken)}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def other_volume(book: dict, checks: list[dict], minutes: int, heard: str) -> tuple[str, str, int] | None:
+    """Download ist ein anderer Band derselben Serie: Laufzeit weicht vom gesuchten ab, trifft aber einen anderen Band auf
+    wenige Minuten, und Tags oder Ansage nennen dessen Titel («Star Wars: Thrawn» statt «Thrawn Ascendancy: Lesser Evil»,
+    «Book Two» statt Band 1). Die Laufzeit allein reicht nicht: in grossen Serien liegen viele Bände nahe beieinander."""
+    if not any(c["name"] == "Laufzeit" and c.get("kind") in ("short", "other", "long_unnamed") for c in checks):
+        return None
+    own_seq = scoring.seq_key(book.get("sequence"))
+    have = set(scoring.words(heard)) | set(scoring.words(" ".join(SPOKEN.get(w, w) for w in scoring.words(heard))))
+    import re
+    own = scoring.significant(re.split(r"[:(]| - ", book["title"])[0]) | scoring.significant(book["title"])
+    titles = book.get("seq_titles") or {}
+    for seq, rt in (book.get("seq_runtimes") or {}).items():
+        if seq == own_seq or seq not in titles or abs(rt - minutes) > max(3, rt * 0.005):
+            continue
+        key = scoring.significant(re.split(r"[:(]| - ", titles[seq])[0])
+        # Name des anderen Bandes vollständig gehört, und er ist mehr als der eigene oder der eigene fehlt weitgehend
+        if key and key <= have and (key - own or scoring.coverage(own, have) < 0.8):
+            return seq, titles[seq], rt
+    return None
 
 
 def other_edition(book: dict, minutes: int, text: str) -> dict | None:
