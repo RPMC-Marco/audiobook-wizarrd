@@ -38,15 +38,8 @@ const byRank = (a: Result, b: Result) => RANK[a.verdict] - RANK[b.verdict] || b.
 const tone = (score: number) => score >= 70 ? 'var(--ok)' : score >= 40 ? 'var(--warn)' : 'var(--muted)'
 /** Hält die Suche an: genug Punkte, nicht verworfen und nicht von dir ausgeblendet */
 const isHit = (r: Result, stop: number) => r.score >= stop && r.verdict !== 'verworfen' && !r.hidden_until
-const DAY = 86_400_000
 // Kleinbuchstaben ohne Akzente und Satzzeichen, damit «Spider-Man» auch «spider man» findet
 const fold = (tx: string) => tx.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-/** Hochgeladen vor dem Erscheinen des Buchs? Ein Tag Spielraum für Zeitzonen; ohne Datum nie. */
-const tooOld = (r: Result, book: BookInfo | undefined, searchedAt: string) => {
-  if (r.age_days == null || !book?.release_date) return false
-  const uploaded = new Date(searchedAt).getTime() - r.age_days * DAY
-  return uploaded < new Date(book.release_date).getTime() - DAY
-}
 const size = (b: number | null) => !b ? '–' : b > 1e9 ? t('{{v0}} GB', { v0: (b / 1e9).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : t('{{v0}} MB', { v0: Math.round(b / 1e6) })
 const age = (d: number | null) => d == null ? '' : d < 1 ? t('heute') : d < 60 ? t('vor {{v0}} Tagen', { v0: d }) : d < 730 ? t('vor {{v0}} Monaten', { v0: Math.round(d / 30) }) : t('vor {{v0}} Jahren', { v0: Math.round(d / 365) })
 const names = (xs: string[]) => xs.length < 2 ? xs.join('') : t('{{v0}} und {{v1}}', { v0: xs.slice(0, -1).join(', '), v1: xs[xs.length - 1] })
@@ -174,12 +167,10 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
   const [errors, setErrors] = useState<string[]>([])
   const [paused, setPaused] = useState<Paused[]>([])
   const [listed, setListed] = useState(false)
-  const [searchedAt, setSearchedAt] = useState(() => new Date().toISOString())
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
   const [text, setText] = useState('')
-  const [hideOld, setHideOld] = useState(true)
   const [showHidden, setShowHidden] = useState(false)
   const [why, setWhy] = useState(false)
   const setBookId = (id: number) => { setNonce(0); setBookIdRaw(id) }
@@ -199,7 +190,6 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
         const r = await api<SourceReply>(`/books/${book}/${base}search/source/${encodeURIComponent(s.key)}?final=${last ? 1 : 0}`)
         if (run.current !== id) return
         setFresh(f => ({ ...f, [s.key]: r.results }))
-        setSearchedAt(r.searched_at)
         if (r.errors.length) setErrors(e => [...e, ...r.errors])
         if (s.key === 'usenet') setPaused(r.paused)
         if (r.listed !== undefined) setListed(r.listed)
@@ -269,22 +259,19 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
   const stop = plan?.stop_score ?? 60
   const running = phase === 'loading' || phase === 'running'
   const srcName = (key: string) => plan?.sources.find(s => s.key === key)?.name ?? key
-  // E-Books erscheinen oft vor dem Hörbuch: dort gilt der Datumsfilter nicht
-  const dateFilter = !ebook
-  const visible = (r: Result, at: string) => (showHidden || !r.hidden_until) && !(dateFilter && hideOld && tooOld(r, info, at))
+  const visible = (r: Result) => showHidden || !r.hidden_until
   const freshAll = Object.values(fresh).flat().sort(byRank)
   const stored: Row[] = plan ? plan.results.filter(r => !(r.source in fresh)).map(r => ({ ...r, old: true })) : []
-  const top = freshAll.find(r => !r.hidden_until && visible(r, searchedAt))
+  const top = freshAll.find(r => !r.hidden_until && visible(r))
   const good = !!top && isHit(top, stop)
   const words = fold(text).split(' ').filter(Boolean)
   const matches = (r: Result) => !words.length || words.every(w => fold(r.title).includes(w))
   const rows: Row[] = [
-    ...freshAll.filter(r => r !== top && visible(r, searchedAt) && matches(r)),
-    ...stored.filter(r => visible(r, plan?.searched_at ?? searchedAt) && matches(r)),
+    ...freshAll.filter(r => r !== top && visible(r) && matches(r)),
+    ...stored.filter(r => visible(r) && matches(r)),
   ]
   const all = [...freshAll, ...stored]
   const hiddenByMe = all.filter(r => r.hidden_until).length
-  const old = dateFilter ? all.filter(r => tooOld(r, info, searchedAt)).length : 0
   const filtered = all.length - rows.length - (top ? 1 : 0)
   const curKey = plan?.sources.find(s => states[s.key] === 'active')?.key
   const cur = curKey ? srcName(curKey) : plan?.sources.find(s => s.active)?.name ?? ''
@@ -478,12 +465,6 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
                     <input type="search" value={text} onChange={e => setText(e.target.value)} placeholder={t('Treffer filtern, z. B. Sprecher oder Format')}
                       className="h-10 w-full rounded-lg border border-line bg-surface pl-8 pr-3 text-sm" />
                   </label>
-                  {dateFilter && (
-                    <label className="inline-flex min-h-10 items-center gap-2 text-sm text-muted" title={info?.release_date ? t('Erschienen {{v0}}. Treffer ohne Datum bleiben sichtbar.', { v0: fmtDate(info.release_date) }) : t('Erscheinungsdatum unbekannt, der Filter wirkt nicht')}>
-                      <input type="checkbox" checked={hideOld} onChange={e => setHideOld(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-                      {t('Älter als das Buch ausblenden')}{old ? t(' ({{v0}})', { v0: old }) : ''}
-                    </label>
-                  )}
                   {(hiddenByMe > 0 || showHidden) && (
                     <label className="inline-flex min-h-10 items-center gap-2 text-sm text-muted">
                       <input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
