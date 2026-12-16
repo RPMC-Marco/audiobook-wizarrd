@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.11.9-d23a63)
+![Version](https://img.shields.io/badge/version-0.15.27-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -21,7 +21,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [Essential](#-essential-or-complete) · [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
 
-<img src="docs/screenshots/series.png?v=0.10.22" alt="Series overview" width="900">
+<img src="docs/screenshots/series.png?v=0.15.27" alt="Series overview" width="900">
 
 <img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200">
 
@@ -74,7 +74,7 @@ its background jobs stop; saved data stays, so switching back on picks up where 
 | <img src="docs/screenshots/missing.png?v=0.11.9" alt="Missing books with filters" width="600"> | <img src="docs/screenshots/m-missing.png?v=0.11.9" alt="Missing books on the phone" width="220"> |
 
 <p align="center">
-<img src="docs/screenshots/features.png?v=0.11.9" alt="Settings: turn features on or off" width="760">
+<img src="docs/screenshots/features.png?v=0.15.27" alt="Settings: turn features on or off" width="760">
 </p>
 
 ---
@@ -149,7 +149,9 @@ Audiobookshelf account, so other clients keep working side by side.
   three model sizes (32–190 MB, downloaded once and verified by checksum). The e-book text is kept for offline books too
 - **Notifications** as real Android notifications (new volumes, recommendations, …) – no Google services needed, the app picks
   them up from your server
-- **Updates itself** from this repository's GitHub releases, after checking checksum, package name and version
+- **Updates itself** from this repository's GitHub releases, after checking checksum, package name and version – never while you
+  are listening or the sleep timer runs; the update waits in the profile menu
+- **Skip buttons** and the current chapter in the media notification; the next volume starts on its own at the end of a book
 - Your server address on first start, nothing else; no account data is stored in the APK
 
 ### 📚 Library – every series, complete
@@ -164,6 +166,8 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Status at a glance:** complete, incomplete, new book coming, actively searching, downloading, in review
 - **English, German, French and Dutch editions on one card**, plus alternative recordings (full cast, dramatized, other narrators) as their own rows
 - **Standalone books** grouped per author, **omnibus editions** recognised and not counted as missing volumes
+- **Sub-series** (e.g. a trilogy inside a larger universe) know the volumes you already own under the parent series, and
+  omnibus packs are checked against every series a book belongs to
 - **Ignore single volumes** you don't want (a 7.5 novella, a spin-off): they no longer count as missing and are never searched
 - **Filters** by language, status, genre, tag and who requested it; **sort** by name, recently added, missing volumes, next release,
   length – tucked behind one floating filter button, only the search stays at the top. The first cards from last time appear instantly
@@ -216,7 +220,11 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Scoring with reasons:** every result is rated *sure*, *possible* or *rejected* – and ABW tells you why (title, volume number,
   author, narrator, language, size, omnibus, uploaded before release …). Results the same size as a download that already failed the
   runtime check are never *sure*, and a result that has disappeared at the indexer counts as failed, so the next best one is tried
-- **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days)
+- **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days). The guided
+  search goes source by source, stops as soon as a sure result turns up and lets you search the remaining sources with one click
+- **Several torrent indexers** with their own pace: searches on slow or rate-limited indexers (AudioBookBay among them) are spaced
+  out, a slow indexer no longer holds up the others, and a blocked one is searched again automatically once the block ends.
+  Archives in torrent and hoster downloads are unpacked
 - **Arrival check – nothing unchecked reaches your library.** Every download, manual import and quality upgrade goes through it:
   - **Files:** every file is probed, and the first and last 30 seconds are actually decoded, which catches truncated or corrupt
     files. It also flags zero-byte gaps left by unfinished torrents, archive parts that were not fully unpacked, and the same book
@@ -224,7 +232,8 @@ Audiobookshelf account, so other clients keep working side by side.
   - **Runtime vs. Audible with a diagnosis** instead of a plain *wrong*: within a few minutes is fine, up to an hour is flagged for a
     look. Beyond that ABW tells an **omnibus** (volume range or collection word in the name, or the runtime matches the whole
     series, then it is split per volume) from **another recording** (dramatized instead of unabridged …), an **abridged or
-    incomplete** download and a mislabelled one
+    incomplete** download and a mislabelled one. A download whose runtime matches **another volume of the series** to the minute
+    is caught as that volume, and a different recording of the same book goes to *Decide* instead of being rejected
   - **Tags:** the right volume number (ignoring *Part 01*, *(1 of 3)* and numbers that belong to the title), no title of a
     *different* volume of the same series, title and author present
   - **Spoken intro** *(optional, faster-whisper)*: the first 75 seconds are transcribed. Is it the right **language**, are title or
@@ -294,8 +303,8 @@ Audiobookshelf account, so other clients keep working side by side.
 
 ## 📸 Screenshots
 
-All screenshots use a demo library with made-up users and listening sessions. The read-along text is from
-*Alice's Adventures in Wonderland* (public domain).
+All screenshots use demo data with made-up users (library and admin pages are from a cleaned copy of a real library, as of
+0.15.27). The read-along text is from *Alice's Adventures in Wonderland* (public domain).
 
 ### Listening on the phone (Android app)
 
@@ -313,33 +322,33 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 |---|---|
 | <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.10.22" alt="Listen overview" width="440"> |
 | **Series detail** | **Recommend to other users** |
-| <img src="docs/screenshots/detail.png?v=0.10.22" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.10.22" alt="Recommend" width="440"> |
+| <img src="docs/screenshots/detail.png?v=0.15.27" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.10.22" alt="Recommend" width="440"> |
 | **Who may recommend to whom (admin)** | **Discover: for you** |
-| <img src="docs/screenshots/rec-rules.png?v=0.10.22" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.10.22" alt="For you" width="440"> |
+| <img src="docs/screenshots/rec-rules.png?v=0.10.22" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.15.27" alt="For you" width="440"> |
 | **Discover: top lists** | **Rate what you heard** |
-| <img src="docs/screenshots/toplists.png?v=0.10.22" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png?v=0.10.22" alt="Rate" width="440"> |
+| <img src="docs/screenshots/toplists.png?v=0.15.27" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png?v=0.10.22" alt="Rate" width="440"> |
 | **Top list per tag** | **Authors, with merge suggestions** |
-| <img src="docs/screenshots/tagtop.png?v=0.10.22" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png?v=0.10.22" alt="Authors" width="440"> |
+| <img src="docs/screenshots/tagtop.png?v=0.10.22" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png?v=0.15.27" alt="Authors" width="440"> |
 | **Notifications** | **Choose which notifications you get** |
 | <img src="docs/screenshots/notifications.png?v=0.10.22" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png?v=0.10.22" alt="Notification settings" width="440"> |
 | **Release calendar and calendar subscription** | **Listening history** |
-| <img src="docs/screenshots/calendar.png?v=0.10.22" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png?v=0.10.22" alt="Listening history" width="440"> |
+| <img src="docs/screenshots/calendar.png?v=0.15.27" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png?v=0.10.22" alt="Listening history" width="440"> |
 | **Statistics** | **My ratings** |
 | <img src="docs/screenshots/stats.png?v=0.10.22" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png?v=0.10.22" alt="My ratings" width="440"> |
 | **Year in review** | **Review: what needs your decision** |
 | <img src="docs/screenshots/wrapped.png?v=0.10.22" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png?v=0.10.22" alt="Review" width="440"> |
 | **Automation tiles** | **Quality upgrade: books with weak audio** |
-| <img src="docs/screenshots/tasks.png?v=0.10.22" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png?v=0.10.22" alt="Quality upgrade" width="440"> |
+| <img src="docs/screenshots/tasks.png?v=0.15.27" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png?v=0.10.22" alt="Quality upgrade" width="440"> |
 | **Manual import of folders ABW did not download** | **Connections (admin)** |
 | <img src="docs/screenshots/manual-import.png?v=0.10.22" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png?v=0.10.22" alt="Connections" width="440"> |
 | **Admin overview: what needs you** | **Setup wizard** |
-| <img src="docs/screenshots/admin.png?v=0.10.22" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png?v=0.10.22" alt="Setup wizard" width="440"> |
+| <img src="docs/screenshots/admin.png?v=0.15.27" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png?v=0.10.22" alt="Setup wizard" width="440"> |
 
 ### More on the phone
 
 | Library | Series detail | For you | Rate |
 |---|---|---|---|
-| <img src="docs/screenshots/m-series.png?v=0.10.22" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.10.22" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.10.22" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
+| <img src="docs/screenshots/m-series.png?v=0.15.27" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.15.27" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.10.22" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
 | **Notifications** | **Listening history** | **Statistics** | **Year in review** |
 | <img src="docs/screenshots/m-notifications.png?v=0.10.22" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png?v=0.10.22" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png?v=0.10.22" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png?v=0.10.22" alt="Year in review on the phone" width="200"> |
 | **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Automation tiles (admin)** |
@@ -347,7 +356,7 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 
 ### Dark design
 
-<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.10.22" alt="Series detail in the dark design" width="880"></p>
+<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.15.27" alt="Series detail in the dark design" width="880"></p>
 
 ---
 
@@ -786,7 +795,9 @@ Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential o
   nächtliche Prüfung auf Schäden, eigene Ordnerstruktur mit Vorschau (auch wie Libation `Titel [ASIN]`), **Bestand neu ablegen**
   nach dem Schema mit Rücknahme, **ASIN-Abgleich** mit Vorschlägen für besser passende Ausgaben, Metadaten in die Dateien
   schreiben, **Qualitäts-Upgrade**, **Handimport** fremder Ordner mit derselben Prüfung, Mindest-Speicherplatz vor jedem Download,
-  auch Indexer, die nur Magnet-Links liefern
+  auch Indexer, die nur Magnet-Links liefern. **Geführte Suche Quelle für Quelle** (hält bei einem sicheren Treffer an),
+  mehrere Torrent-Indexer mit eigenem Takt, Archive werden entpackt, ein Download mit der Laufzeit eines **anderen Bandes**
+  wird als dieser erkannt, eine andere Aufnahme desselben Buchs kommt zum Entscheiden statt verworfen zu werden
 - **Für Selbsthoster:** ein Docker-Image, SQLite, Setup-Wizard, alle Verbindungen in der Oberfläche einstell- und prüfbar,
   Anmeldung auch mit dem Audiobookshelf-Konto, API-Schlüssel je Benutzer, MCP-Server für KI-Assistenten (auf Wunsch auch mit
   Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch, Englisch und Französisch,
