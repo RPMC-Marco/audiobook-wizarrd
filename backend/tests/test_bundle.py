@@ -454,6 +454,20 @@ def test_pack_by_title_splits_fitting_volumes_and_holds_the_misfit(tmp_path, mon
     assert kids[ids[2]]["state"] == "review" and "Sammelband" in kids[ids[2]]["checks"]  # trotz bestandener Prüfung nur von Hand
 
 
+def test_misfit_already_owned_is_rejected_not_held(tmp_path, monkeypatch):
+    """Discworld-Gesamtausgabe 16.12.: ältere Lesungen nach Titel herausgelöst, Laufzeit passt nicht, der Bestand passt zu
+    Audible. Der Bestand bleibt, der Band kommt nicht unter «Entscheiden»."""
+    ids, d = titled_pack(tmp_path, monkeypatch, (1, 1, 30))
+    db.conn().execute("UPDATE book SET owned=1, rel_path='Elderlings/Book 3 - Ship of Magic' WHERE id=?", (ids[2],))
+    from abw import verify
+    short = lambda: {"verdict": "rejected", "checks": [{"name": "Laufzeit", "status": "fail", "kind": "short", "text": "Nur 79 %"}], "files": 1, "minutes": 0}
+    monkeypatch.setattr(verify, "verify", lambda book, folder, speech=True, release="", siblings=(): short())
+    monkeypatch.setattr(search, "import_download", lambda i: None)
+    search.verify_arrived()
+    kid = db.conn().execute("SELECT state, misfit FROM download WHERE parent_id=? AND book_id=?", (d["id"], ids[2])).fetchone()
+    assert kid["misfit"] == 1 and kid["state"] == "rejected"
+
+
 def test_pack_by_title_where_no_volume_fits_stays_unsplit(tmp_path, monkeypatch):
     ids, d = titled_pack(tmp_path, monkeypatch, (30, 30, 30))
     search.split_bundle(d)

@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.15.28-d23a63)
+![Version](https://img.shields.io/badge/version-0.15.29-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -389,7 +389,7 @@ services:
     environment:
       PUID: 1000          # user that owns your library and download folders
       PGID: 1000
-      TZ: Europe/Berlin
+      TZ: Europe/Berlin   # your time zone; listening stats and the heat map use it
     volumes:
       - ./data:/data
       # Only needed when ABW should file books into your library:

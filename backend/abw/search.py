@@ -629,9 +629,9 @@ def verify_arrived(progress=lambda msg: None) -> str:
             v["checks"].append({"name": "Vergleich mit Bestand", "status": "warn" if cmp["better"] else "fail", "text": cmp["text"]})
             state, error = ("review", None) if cmp["better"] else ("rejected", cmp["text"])
             v["verdict"] = "review" if cmp["better"] else "rejected"
-        elif r["misfit"]:
+        elif r["misfit"] and not r["replaces"]:
             # Aus einem Sammelband nach Titel herausgelöst, obwohl die Laufzeit nicht passt: nie automatisch ablegen oder verwerfen,
-            # sondern einzeln unter «Entscheiden»
+            # sondern einzeln unter «Entscheiden». Liegt der Band schon im Bestand, bleibt der und der Download ist verworfen.
             v["checks"].append({"name": "Sammelband", "status": "warn", "text": "Nach Titel aus dem Sammelband herausgelöst, die Laufzeit passt "
                                 "nicht zu Audible. Bitte von Hand ablegen oder verwerfen."})
             state, v["verdict"] = "review", "review"

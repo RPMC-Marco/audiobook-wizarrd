@@ -1,5 +1,6 @@
 """Hörverlauf aller Audiobookshelf-Konten: wer wann was gehört hat, als Wochen-, Monats- und Jahresrückblick.
 Quelle sind die Hörsitzungen von Audiobookshelf (nur lesend). Nur für Administratoren."""
+import os
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -8,7 +9,16 @@ from zoneinfo import ZoneInfo
 from . import abs as abs_mod
 from . import config, db
 
-TZ = ZoneInfo("Europe/Zurich")
+
+def _zone() -> ZoneInfo:
+    """Zeitzone aus der Umgebungsvariable TZ (wie im Container gesetzt), sonst UTC."""
+    try:
+        return ZoneInfo(os.environ.get("TZ") or "UTC")
+    except (ValueError, KeyError):
+        return ZoneInfo("UTC")
+
+
+TZ = _zone()
 PAGE = 500
 STALE_DAYS = 30  # angefangen, aber so lange nicht mehr weitergehört: «liegengeblieben»
 MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
