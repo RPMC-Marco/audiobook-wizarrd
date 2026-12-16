@@ -61,3 +61,6 @@ def test_neu_im_bestand_und_erschienen():
     notifications.mark_read(1)
     notifications.clear(1)
     assert notifications.listing(1)["total"] == 0
+    # gelöschte Meldung kommt beim nächsten Lauf nicht wieder
+    c.execute("UPDATE book SET owned=0 WHERE id=?", (bid,))
+    assert "0 Meldungen" in notifications.released() and notifications.listing(1)["total"] == 0

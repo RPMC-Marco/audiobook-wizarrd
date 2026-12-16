@@ -192,7 +192,7 @@ def digest(now: datetime | None = None) -> int:
 
 def listing(user_id: int, limit: int = 50, offset: int = 0, unread_only: bool = False) -> dict:
     c = db.conn()
-    where = "user_id=?" + (" AND read_at IS NULL" if unread_only else "")
+    where = "user_id=? AND cleared_at IS NULL" + (" AND read_at IS NULL" if unread_only else "")
     items = [dict(r) for r in c.execute(f"SELECT id, kind, title, body, link, cover, created, read_at FROM notification WHERE {where}"
                                         " ORDER BY id DESC LIMIT ? OFFSET ?", (user_id, limit, offset))]
     total = c.execute(f"SELECT COUNT(*) FROM notification WHERE {where}", (user_id,)).fetchone()[0]
@@ -210,4 +210,7 @@ def mark_read(user_id: int, ids: list[int] | None = None) -> None:
 
 
 def clear(user_id: int) -> None:
-    db.conn().execute("DELETE FROM notification WHERE user_id=? AND read_at IS NOT NULL", (user_id,))
+    """Gelesene Meldungen ausblenden. Die Zeile bleibt bis zum Aufräumen nach KEEP_DAYS, sonst käme dieselbe Meldung
+    (gleicher dedupe) beim nächsten Lauf wieder."""
+    db.conn().execute("UPDATE notification SET cleared_at=? WHERE user_id=? AND read_at IS NOT NULL AND cleared_at IS NULL",
+                      (_now(), user_id))
