@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import config, db, notifications
 
 SCOPES = ("followed", "monitored", "all")
+PAST_DEFAULT = 30  # erschienene Bände so viele Tage im Abo behalten, damit der Termin nicht am Erscheinungstag verschwindet
 LANGS = ("all", "de", "en", "fr")
 
 

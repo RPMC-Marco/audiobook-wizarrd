@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.15.29-d23a63)
+![Version](https://img.shields.io/badge/version-0.15.30-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -197,7 +197,8 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Choose what you get:** every notification type can be switched off per user (e.g. no e-book messages), series can be **muted**
   without unfollowing, and push can come as a **weekly digest**
 - **Release calendar** of upcoming volumes for the series you follow (or all languages), also as a **calendar subscription** (`.ics`)
-  for Google, Apple or Outlook calendar, filtered by language and by what you follow
+  for Google, Apple or Outlook calendar, filtered by language and by what you follow; released volumes stay for 30 days
+  by default (or none, 90, 365 days, always), with their state: in library, missing, downloading
 - **Atom feed** of your notifications (new in library, announced, released, narrators) for any feed reader
 
 ### 📊 Listening history and statistics
@@ -782,7 +783,7 @@ Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential o
   Goodreads-Regal als Wunschliste
 - **Meldungen:** Serien, Autoren und Sprecher markieren, Meldungen in der App, als Browser-Push, in der Android-App, über ntfy oder
   einen Webhook (Discord, Slack, Teams), jede Meldungsart einzeln abschaltbar, Serien stummschalten, Wochen-Zusammenfassung,
-  Erscheinungskalender auch als Kalender-Abo (`.ics`), Atom-Feed
+  Erscheinungskalender auch als Kalender-Abo (`.ics`), erschienene Bände bleiben einstellbar lange stehen, Atom-Feed
 - **Hörverlauf und Statistik:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
   **Jahresrückblick** als Kartenfolge, Statistik zum Bestand, eigene Bewertungen und Topliste je Tag
 - **Verwaltung** (Admins): Übersicht mit allem, was dich braucht, die **Automatik als Kacheln** in der Reihenfolge, die ein Buch

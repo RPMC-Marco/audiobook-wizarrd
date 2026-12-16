@@ -1978,5 +1978,12 @@
  "«{{v0}}» herunterladen": "Download “{{v0}}”",
  "Halt": "Stop",
  "aus früherer Suche": "from an earlier search",
- "Blass: Treffer aus der Suche vom {{v0}}, deren Quelle diesmal nicht gefragt wurde.": "Faded: matches from the search on {{v0}} whose source was not asked this time."
+ "Blass: Treffer aus der Suche vom {{v0}}, deren Quelle diesmal nicht gefragt wurde.": "Faded: matches from the search on {{v0}} whose source was not asked this time.",
+ "Keine": "None",
+ "Immer": "Always",
+ "{{n}} Tage": "{{n}} days",
+ "Erschienene": "Released",
+ "Erschienen": "Released",
+ "Erschienene Bände zeigen": "Show released volumes",
+ "vor {{n}} Tagen": "{{n}} days ago"
 }

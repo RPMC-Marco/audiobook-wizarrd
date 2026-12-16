@@ -1833,5 +1833,12 @@
  "«{{v0}}» herunterladen": "Télécharger « {{v0}} »",
  "Halt": "Arrêt",
  "aus früherer Suche": "d'une recherche précédente",
- "Blass: Treffer aus der Suche vom {{v0}}, deren Quelle diesmal nicht gefragt wurde.": "En pâle : résultats de la recherche du {{v0}} dont la source n'a pas été interrogée cette fois."
+ "Blass: Treffer aus der Suche vom {{v0}}, deren Quelle diesmal nicht gefragt wurde.": "En pâle : résultats de la recherche du {{v0}} dont la source n'a pas été interrogée cette fois.",
+ "Keine": "Aucun",
+ "Immer": "Toujours",
+ "{{n}} Tage": "{{n}} jours",
+ "Erschienene": "Parus",
+ "Erschienen": "Parus",
+ "Erschienene Bände zeigen": "Afficher les tomes parus",
+ "vor {{n}} Tagen": "il y a {{n}} jours"
 }

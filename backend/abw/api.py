@@ -2684,9 +2684,9 @@ def toread_discover(body: Watch, request: Request):
 
 
 @app.get("/api/calendar.ics")
-def calendar_ics(request: Request, lang: str = "all", scope: str = "followed"):
+def calendar_ics(request: Request, lang: str = "all", scope: str = "followed", past: int = icsfeed.PAST_DEFAULT):
     try:
-        entries = icsfeed.select(calendar(me(request)["id"]), me(request)["id"], lang, scope)
+        entries = icsfeed.select(calendar(me(request)["id"], past=past), me(request)["id"], lang, scope)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     ui = i18n.pick(request.query_params.get("ui"))
@@ -2837,20 +2837,25 @@ def apikey_delete(key_id: int, request: Request):
 
 
 @app.get("/api/calendar")
-def calendar_view(request: Request):
-    return calendar(me(request)["id"])
+def calendar_view(request: Request, past: int = 0):
+    return calendar(me(request)["id"], past=past)
 
 
-def calendar(user_id: int | None = None) -> list[dict]:
-    """Angekündigte Bände, früheste zuerst. Mit Benutzer nur aus den Bibliotheken, die er sieht."""
+def calendar(user_id: int | None = None, past: int = 0) -> list[dict]:
+    """Angekündigte Bände, früheste zuerst. Mit Benutzer nur aus den Bibliotheken, die er sieht.
+    past: zusätzlich die in so vielen Tagen davor erschienenen Bände (state sagt, ob im Bestand, fehlend oder unterwegs),
+    damit ein Termin nach dem Erscheinen nicht aus Kalender und Abo verschwindet; negativ heisst alle."""
+    since = "" if past < 0 else (date.today() - timedelta(days=past)).isoformat() if past else None
+    today = date.today().isoformat()
     out = []
     for s in load(user_id).values():
         for e in s["editions"]:
             for b, st in zip(e["_books"], e["_states"]):
-                if st == "upcoming":
+                released = since is not None and st != "ignored" and since <= (b["release_date"] or "") <= today
+                if st == "upcoming" or released:
                     out.append({"series_id": s["id"], "series": e["name"], "lang": e["lang"], "monitored": e["monitored"],
                                 "title": titles.display(b["title"], e["name"]), "sequence": b["sequence"],
-                                "release_date": None if open_date(b["release_date"]) else b["release_date"],
+                                "release_date": None if open_date(b["release_date"]) else b["release_date"], "state": st,
                                 "cover": cover_of(b), "author": abs_mod.primary_author(b["author"]), "asin": b["asin"]})
     return sorted(out, key=lambda x: x["release_date"] or "9999")
 

@@ -1,4 +1,6 @@
 """Kalender-Abo: Filter nach Sprache und Umfang, gültiges iCalendar, Zugang nur mit dem Schlüssel; API-Schlüssel."""
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 from abw import api, auth, db, icsfeed, notifications
@@ -38,7 +40,7 @@ def test_ics_gueltig():
 def test_zugang_nur_mit_schluessel(monkeypatch):
     db.init()
     c = TestClient(api.app)
-    monkeypatch.setattr(api, "calendar", lambda user_id=None: E)
+    monkeypatch.setattr(api, "calendar", lambda user_id=None, past=0: E)
     tok = auth.feed_token(1)
     assert auth.feed_token(1) == tok
     r = c.get(f"/api/calendar.ics?token={tok}&scope=all&lang=de")
@@ -64,3 +66,21 @@ def test_api_schluessel(monkeypatch):
     assert auth.api_keys(42)[0]["last_used"]
     assert auth.delete_api_key(42, auth.api_keys(42)[0]["id"])
     assert c.get("/api/notifications", headers={"X-Api-Key": key}).status_code == 401
+
+
+def test_erschienene_bleiben_im_kalender(monkeypatch):
+    """Reddit 16.12.: angekündigte Bände verschwanden am Erscheinungstag aus Kalender und Abo. Mit past bleiben sie
+    so viele Tage stehen (negativ: immer), mit Zustand; ignorierte nicht."""
+    day = lambda n: (date.today() + timedelta(days=n)).isoformat()
+    book = lambda seq, rel: {"title": f"Band {seq}", "sequence": str(seq), "release_date": rel, "author": "A", "asin": f"B{seq}",
+                             "abs_item_id": None, "cover_url": None}
+    books = [book(1, day(-400)), book(2, day(-20)), book(3, day(-5)), book(4, day(-3)), book(5, day(10))]
+    states = ["owned", "missing", "downloading", "ignored", "upcoming"]
+    ed = {"name": "Serie", "lang": "en", "monitored": True, "_books": books, "_states": states}
+    monkeypatch.setattr(api, "load", lambda user_id=None: {1: {"id": 1, "editions": [ed]}})
+    seqs = lambda past: [(e["sequence"], e["state"]) for e in api.calendar(past=past)]
+    assert seqs(0) == [("5", "upcoming")]
+    assert seqs(30) == [("2", "missing"), ("3", "downloading"), ("5", "upcoming")]
+    assert seqs(7) == [("3", "downloading"), ("5", "upcoming")]
+    assert seqs(-1) == [("1", "owned"), ("2", "missing"), ("3", "downloading"), ("5", "upcoming")]
+    assert icsfeed.PAST_DEFAULT == 30

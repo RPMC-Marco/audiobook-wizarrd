@@ -4,6 +4,7 @@ import { api, langName, useData, type Lang as ContentLang } from './api'
 import { useLangs } from './session'
 import { Button, Chip, ErrorBox, ask } from './ui'
 import { t, uiLang } from './i18n'
+import { PAST, pastLabel } from './calendarPast'
 
 /** Android kennt webcal:// nicht (Fehler ERR_UNKNOWN_URL_SCHEME), dort nur Google Kalender und Link kopieren. */
 const ANDROID = /Android/i.test(navigator.userAgent)
@@ -19,10 +20,11 @@ export function CalendarFeed() {
   const [token, setToken] = useState<string | null>(null)
   const [scope, setScope] = useState<Scope>('followed')
   const [lang, setLang] = useState<Lang>('all')
+  const [past, setPast] = useState<number>(30)
   const langs = useLangs()
   const [copied, setCopied] = useState(false)
   const tok = token ?? data?.token
-  const url = tok ? `${window.location.origin}/api/calendar.ics?token=${encodeURIComponent(tok)}&lang=${lang}&scope=${scope}&ui=${uiLang()}` : ''
+  const url = tok ? `${window.location.origin}/api/calendar.ics?token=${encodeURIComponent(tok)}&lang=${lang}&scope=${scope}&past=${past}&ui=${uiLang()}` : ''
   const webcal = url.replace(/^https?:/, 'webcal:')
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* Zwischenablage gesperrt: Feld markieren */ }
@@ -46,6 +48,10 @@ export function CalendarFeed() {
         <span className="w-20 text-sm text-muted">{t('Sprache')}</span>
         <Chip active={lang === 'all'} onClick={() => setLang('all')}>{t('Alle Sprachen')}</Chip>
         {langs.map(l => <Chip key={l} active={lang === l} onClick={() => setLang(l)}>{langName(l)}</Chip>)}
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="w-20 text-sm text-muted">{t('Erschienene')}</span>
+        {PAST.map(d => <Chip key={d} active={past === d} onClick={() => setPast(d)}>{pastLabel(d)}</Chip>)}
       </div>
       {error && !tok ? <ErrorBox message={error} onRetry={reload} plain /> : (
         <>
