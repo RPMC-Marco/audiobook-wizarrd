@@ -1,4 +1,5 @@
-FROM node:22-alpine AS ui
+# Oberfläche nur einmal auf der Bau-Plattform bauen, das Ergebnis ist plattformunabhängig
+FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -6,7 +7,7 @@ COPY frontend/ ./
 RUN npx vite build
 
 FROM python:3.13-slim
-LABEL org.opencontainers.image.title="AudioBook Wizarrd" org.opencontainers.image.version="0.15.27"
+LABEL org.opencontainers.image.title="AudioBook Wizarrd" org.opencontainers.image.version="0.15.28"
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libarchive-tools && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt backend/requirements-whisper.txt ./

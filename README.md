@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.15.27-d23a63)
+![Version](https://img.shields.io/badge/version-0.15.28-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -367,6 +367,8 @@ All screenshots use demo data with made-up users (library and admin pages are fr
 volumes, new books from your authors, the release calendar and notifications.
 
 ### Option 1: prebuilt image (easiest)
+
+Images are published for `linux/amd64` and `linux/arm64` (e.g. ARM-based NAS or a Raspberry Pi with a 64-bit OS).
 
 ```sh
 docker run -d --name audiobook-wizarrd --restart unless-stopped \
@@ -804,7 +806,7 @@ Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential o
   Datums- und Uhrzeitformat wählbar, hell und dunkel, als PWA oder Android-App, Erweiterungen für eigene Quellen. Die Automatik
   ist nach der Einrichtung aus.
 
-**Schnellstart** mit dem fertigen Image:
+**Schnellstart** mit dem fertigen Image (für `linux/amd64` und `linux/arm64`):
 
 ```sh
 docker run -d --name audiobook-wizarrd --restart unless-stopped \
