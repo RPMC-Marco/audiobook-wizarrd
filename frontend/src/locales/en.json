@@ -1985,5 +1985,11 @@
  "Erschienene": "Released",
  "Erschienen": "Released",
  "Erschienene Bände zeigen": "Show released volumes",
- "vor {{n}} Tagen": "{{n}} days ago"
+ "vor {{n}} Tagen": "{{n}} days ago",
+ "Nicht angefangen": "Not started",
+ "Angefangen": "In progress",
+ "Hörstand": "Listening",
+ "Nach Hörstand filtern": "Filter by listening progress",
+ "Reihenfolge umkehren": "Reverse order",
+ "in den letzten 30 Tagen gehörte, unbewertete Bücher": "unrated books finished in the last 30 days"
 }

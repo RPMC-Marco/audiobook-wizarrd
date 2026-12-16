@@ -130,7 +130,7 @@ function BookRating({ b, onChange }: { b: Book; onChange: () => void }) {
 }
 
 /** Ein Band mit Status und Knöpfen; auch auf der Seite «Autor – Einzelbücher» (note = Zeile wie «Hinzugefügt von …»). */
-export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }: { b: Book; absUrl: string; lang: Lang; canMark?: CanMark; onSearch: (id: number) => void; onChange: () => void; note?: string }) {
+export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, ownToRead }: { b: Book; absUrl: string; lang: Lang; canMark?: CanMark; onSearch: (id: number) => void; onChange: () => void; note?: string; ownToRead?: boolean }) {
   const listen = useFeature('listen')
   const label = b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Angekündigt, Termin offen')) : undefined
   const admin = useAdmin()
@@ -198,7 +198,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
             <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted"><Headphones size={12} aria-hidden />{Math.round((b.progress ?? 0) * 100)} {t('% gehört')}</span>
           )}
           <ListenedButton b={b} canMark={canMark} onChange={onChange} />
-          {!b.sequence && !b.finished && <ToReadButton kind="book" id={b.id} title={b.title} />}
+          {(!b.sequence || ownToRead) && !b.finished && <ToReadButton kind="book" id={b.id} title={b.title} />}
           {SEARCHABLE.includes(b.state) && (admin ? (
             <button type="button" onClick={() => onSearch(b.id)}
               className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
@@ -249,6 +249,8 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
   const [filter, setFilter] = useState<'all' | 'open'>('all')
   const books = (e.books ?? []).filter(b => filter === 'all' || b.state !== 'owned')
   const ignored = (e.books ?? []).filter(b => b.state === 'ignored').length
+  // To Read für die ganze Fassung nur mit einzeln nummerierten Bänden; nur Sammelbände («1-3») bekommen je einen eigenen Knopf
+  const numbered = (e.books ?? []).some(b => b.sequence && !/[-–]/.test(b.sequence))
   const toggle = async () => {
     setBusy(true)
     try { await api(`/series/${sid}/monitor`, { method: 'POST', body: JSON.stringify({ edition_id: e.id, monitored: !e.monitored }) }); onChange() } finally { setBusy(false) }
@@ -272,7 +274,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
         {shownFlags(e.flags).map(f => <Badge key={f} status={f} />)}
         {e.link_source === 'auto-titel' && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted" title={t('ABW hat diese Fassung trotz anderem Titel selbst zugeordnet: einzige offene Serie des Autors, erster Band ähnlich lang. Falsch? Dann «Trennen».')}>{t('automatisch zugeordnet')}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
-          {(e.books ?? []).some(b => b.sequence && !/[-–]/.test(b.sequence)) && <ToReadButton kind="edition" id={e.id} title={e.name} />}
+          {numbered && <ToReadButton kind="edition" id={e.id} title={e.name} />}
           <Button onClick={() => setFilter(filter === 'all' ? 'open' : 'all')}>
             <ListFilter size={15} aria-hidden />{filter === 'all' ? t('Nur offene Bände') : t('Alle Bände')}
           </Button>
@@ -293,7 +295,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
       )}
       {books.length === 0
         ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{filter === 'open' ? t('Alle Bände dieser Fassung sind vorhanden.') : t('Zu dieser Fassung sind noch keine Bände bekannt.')}</p>
-        : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{books.map(b => <BookCard key={b.id} b={b} absUrl={absUrl} lang={e.lang} canMark={canMark} onSearch={onSearch} onChange={onChange} />)}</ul>}
+        : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{books.map(b => <BookCard key={b.id} b={b} absUrl={absUrl} lang={e.lang} canMark={canMark} onSearch={onSearch} onChange={onChange} ownToRead={!numbered} />)}</ul>}
     </section>
   )
 }

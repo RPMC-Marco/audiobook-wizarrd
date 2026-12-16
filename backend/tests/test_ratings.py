@@ -1,4 +1,6 @@
 """Bewertungen gehörter Bücher und ihr Einfluss auf «Für dich»."""
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 
 from abw import api, db, foryou, ratings, tags
@@ -16,9 +18,10 @@ def _setup():
         bid = c.execute("INSERT INTO book(edition_id, lang, title, asin, seq, owned) VALUES(?,?,?,?,?,1)",
                         (eid, "en", f"Band {n}", f"B0SERIE00{n}", float(n))).lastrowid
         ids.append(bid)
+    recent = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
     for bid in ids[:2]:
-        c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2026-11-19T00:00:00+00:00')", (bid,))
-    c.execute("INSERT INTO user_progress VALUES(1,?,0.5,0,'2026-11-19T00:00:00+00:00')", (ids[2],))
+        c.execute("INSERT INTO user_progress VALUES(1,?,1,1,?)", (bid, recent))
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.5,0,?)", (ids[2], recent))
     return c, eid, ids
 
 
@@ -39,6 +42,16 @@ def test_offen_nur_fertig_gehoerte_ohne_bewertung():
     # Zurücknehmen: wieder offen
     client.delete(f"/api/ratings/book/{ids[1]}")
     assert client.get("/api/ratings/count").json() == {"open": 1}
+
+
+def test_abzeichen_zaehlt_nur_kuerzlich_gehoerte():
+    """GitHub #36: hunderte alte, unbewertete Bücher hielten das Abzeichen dauerhaft auf «99+». Unter «Offen» bleiben sie."""
+    c, eid, ids = _setup()
+    old = (datetime.now(timezone.utc) - timedelta(days=ratings.COUNT_DAYS + 5)).isoformat()
+    c.execute("UPDATE user_progress SET updated=? WHERE book_id=?", (old, ids[0]))
+    client = TestClient(api.app)
+    assert client.get("/api/ratings/count").json() == {"open": 1}
+    assert [b["id"] for b in client.get("/api/ratings/open").json()[0]["books"]] == ids[:2]
 
 
 def test_ganze_serie_auf_einmal():
@@ -176,3 +189,10 @@ def test_topliste_je_tag_zeigt_serien_ab_70_prozent(monkeypatch):
     assert res["LitRPG"]["books"] == 2 and res["LitRPG"]["average"] == 4
     assert [e["kind"] for e in res["Isekai"]["entries"]] == ["book"]
     assert "Ohne Tag" not in res
+
+
+def test_serienliste_kennt_den_hoerstand():
+    """GitHub #35: Filter nach Hörstand braucht je Serie gehörte und angefangene Bände (über 1 %)."""
+    _setup()
+    s = next(x for x in TestClient(api.app).get("/api/series").json() if x["name"] == "Serie")
+    assert (s["owned"], s["listened"], s["started"]) == (3, 2, 3)

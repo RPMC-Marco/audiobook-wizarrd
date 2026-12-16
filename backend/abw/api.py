@@ -77,6 +77,11 @@ def cover_of(b) -> str | None:
     return f"/api/cover/{b['abs_item_id']}" if b["abs_item_id"] else b["cover_url"]
 
 
+def _started(p) -> bool:
+    """Angehört oder fertig: Fortschritt über 1 % (wie die Anzeige «% gehört»)."""
+    return bool(p) and (p[1] or (p[0] or 0) > 0.01)
+
+
 def progress_of(user_id: int | None) -> dict:
     """Hörfortschritt eines Benutzers: Buch -> (Anteil, fertig gehört)."""
     if not user_id:
@@ -197,6 +202,7 @@ def load(user_id: int | None = None) -> dict:
             "hours": round(_mean_editions(eds) / 60),
             "hours_editions": sum(1 for e in eds if any(b["owned"] and b["runtime_min"] for b in e["_books"])),
             "listened": sum(1 for b in owned_books if prog.get(b["id"], (0, False))[1]), "owned": len(owned_books),
+            "started": sum(1 for b in owned_books if _started(prog.get(b["id"]))),
             "auto": series_auto.get(s["id"], True), "ended": s["id"] in series_ended,
             "rating": ratings.summary([x for b in allb for x in stars_all.get(b["id"], [])], [x for b in allb for x in stars_mine.get(b["id"], [])]),
             "editions": eds,
@@ -296,6 +302,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
             "missing": states["missing"] + states["searching"] + states["failed"],
             "hours": round(sum(b["runtime_min"] or 0 for b in owned) / 60),
             "listened": sum(1 for b in owned if prog.get(b["id"], (0, False))[1]), "owned": len(owned), "total": len(items),
+            "started": sum(1 for b in owned if _started(prog.get(b["id"]))),
             "langs": langs, "titles": [b["title"] for b, _ in items],  # für die Suche der Serienansicht
             "rating": ratings.summary([x for b, _ in items for x in stars_all.get(b["id"], [])], [x for b, _ in items for x in stars_mine.get(b["id"], [])]),
         }

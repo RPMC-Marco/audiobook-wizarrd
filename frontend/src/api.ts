@@ -52,7 +52,7 @@ export interface Edition {
 }
 export interface Series {
   id: number; name: string; author: string; author_key: string; cover: string | null; flags: Flag[]; primary: Flag; added_at: string
-  next_release: string | null; missing: number; hours: number; hours_editions?: number; listened: number; owned: number; auto: boolean; ended?: boolean; editions: Edition[]
+  next_release: string | null; missing: number; hours: number; hours_editions?: number; listened: number; owned: number; started?: number; auto: boolean; ended?: boolean; editions: Edition[]
   rating: { avg: number; count: number; mine: number | null } | null
   /** Sortierschlüssel wie im Backend (ohne Artikel), damit Einzelbuch-Karten richtig einsortiert werden */
   sort?: string
@@ -60,7 +60,7 @@ export interface Series {
 /** Karte «Autor – Einzelbücher» in der Serienansicht: alle Einzelbücher ohne Serie eines Autors. */
 export interface SingleGroup {
   key: string; name: string; sort: string; author: string; author_key: string; cover: string | null; flags: Flag[]; primary: Flag
-  added_at: string; next_release: string | null; missing: number; hours: number; listened: number; owned: number; total: number
+  added_at: string; next_release: string | null; missing: number; hours: number; listened: number; owned: number; started?: number; total: number
   langs: { lang: Lang; owned: number; total: number; upcoming: number }[]
   titles: string[]
   rating: { avg: number; count: number; mine: number | null } | null

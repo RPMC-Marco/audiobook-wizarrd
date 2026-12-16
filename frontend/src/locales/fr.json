@@ -1840,5 +1840,11 @@
  "Erschienene": "Parus",
  "Erschienen": "Parus",
  "Erschienene Bände zeigen": "Afficher les tomes parus",
- "vor {{n}} Tagen": "il y a {{n}} jours"
+ "vor {{n}} Tagen": "il y a {{n}} jours",
+ "Nicht angefangen": "Pas commencé",
+ "Angefangen": "En cours",
+ "Hörstand": "Écoute",
+ "Nach Hörstand filtern": "Filtrer par progression d’écoute",
+ "Reihenfolge umkehren": "Inverser l’ordre",
+ "in den letzten 30 Tagen gehörte, unbewertete Bücher": "livres non notés terminés ces 30 derniers jours"
 }

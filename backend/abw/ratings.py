@@ -4,7 +4,7 @@ Bewerten lässt sich jedes Buch, das der Benutzer fertig gehört hat. «Nicht be
 damit das Buch nicht mehr unter «Offen» erscheint. Die Sterne fliessen in «Für dich» ein (siehe `foryou`).
 """
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import audible, db, tags
 
@@ -28,10 +28,16 @@ def stars_of(user_id: int) -> dict[int, int]:
         "SELECT book_id, stars FROM rating WHERE user_id=? AND stars IS NOT NULL", (user_id,))}
 
 
+COUNT_DAYS = 30  # das Abzeichen zählt nur kürzlich gehörte Bücher; ältere bleiben unter «Offen»
+
+
 def open_count(user_id: int) -> int:
+    """Unbewertete Bücher, die in den letzten COUNT_DAYS Tagen fertig gehört wurden. Ein alter Rückstand (hunderte Bücher
+    aus der Zeit vor ABW) hielte das Abzeichen sonst dauerhaft auf «99+» (GitHub #36)."""
+    since = (datetime.now(timezone.utc) - timedelta(days=COUNT_DAYS)).isoformat()
     return db.conn().execute(
-        "SELECT COUNT(*) FROM user_progress p WHERE p.user_id=? AND p.finished=1"
-        " AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.user_id=p.user_id AND r.book_id=p.book_id)", (user_id,)).fetchone()[0]
+        "SELECT COUNT(*) FROM user_progress p WHERE p.user_id=? AND p.finished=1 AND p.updated>=?"
+        " AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.user_id=p.user_id AND r.book_id=p.book_id)", (user_id, since)).fetchone()[0]
 
 
 def open_list(user_id: int) -> list[dict]:

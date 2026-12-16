@@ -121,7 +121,7 @@ function barAreas(areas: Area[]): Area[] {
   return bar
 }
 
-const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('unbewertete Bücher'), notes: t('ungelesene Meldungen') }
+const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('in den letzten 30 Tagen gehörte, unbewertete Bücher'), notes: t('ungelesene Meldungen') }
 
 /** Beim Laden ohne Adresse geöffnet (Startbildschirm, App): dann zuerst «Hören». */
 let openedBare = window.location.pathname === '/' && !window.location.search
