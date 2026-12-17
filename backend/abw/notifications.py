@@ -19,6 +19,7 @@ NOTE_KINDS = {
     "epub": "E-Book abgelegt",
     "recommend": "Empfehlungen anderer Benutzer",
     "rate": "Erinnerung ans Bewerten",
+    "placement": "Bibliothek prüfen",
 }
 DIGEST_DAYS = 7
 

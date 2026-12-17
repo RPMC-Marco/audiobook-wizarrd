@@ -10,6 +10,7 @@ import { audibleUrl, useAdmin, useFeature } from '../session'
 import { AuthorLink } from '../ui'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
+import { pickLibrary } from '../Watch'
 import { locale, t } from '../i18n'
 import { play } from '../player/store'
 import { openPlayer } from '../player/host'
@@ -377,6 +378,29 @@ function AutoPanel({ state, onClose, onPick, canPick }: { state: AutoState; onCl
   )
 }
 
+interface LibChoice { lang: Lang; library: string | null; name: string | null; locked: boolean; multi: boolean; options: { id: string; name: string }[] }
+
+/** Bibliothek je Sprachfassung; wählbar, solange noch kein Band im Bestand liegt und der Benutzer mehrere Bibliotheken sieht */
+function SeriesLibrary({ sid, title }: { sid: number; title: string }) {
+  const { data, reload } = useData<LibChoice[]>(`/series/${sid}/library`)
+  const change = async (x: LibChoice) => {
+    try {
+      await pickLibrary({ lang: x.lang, series_id: sid, book_id: null, current: x.library, matched: [], options: x.options }, title, t('In welche Bibliothek soll «{{v0}}»?', { v0: title }))
+      reload()
+    } catch (e) { await tell((e as Error).message) }
+  }
+  return <>{(data ?? []).filter(x => x.multi).map(x => (
+    <div key={x.lang}>
+      <dt className="text-faint">{t('Bibliothek')}{data!.length > 1 ? ` · ${langName(x.lang)}` : ''}</dt>
+      <dd className="font-semibold">
+        {x.options.length
+          ? <button type="button" onClick={() => change(x)} className="underline decoration-dotted underline-offset-4 hover:text-accent" title={t('Bibliothek ändern, solange noch kein Band geladen ist')}>{x.name ?? '?'}</button>
+          : <span title={x.locked ? t('Bände liegen schon in dieser Bibliothek') : undefined}>{x.name ?? '?'}</span>}
+      </dd>
+    </div>
+  ))}</>
+}
+
 export default function SeriesDetailPage() {
   const { id } = useParams()
   const { data: s, error, reload } = useData<SeriesDetail>(`/series/${id}`, 30000)
@@ -421,6 +445,7 @@ export default function SeriesDetailPage() {
               {s.editions.map(e => (
                 <div key={e.id}><dt className="text-faint">{langName(e.lang)}{e.variant ? t(' · {{v0}}', { v0: t(e.variant) }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
               ))}
+              <SeriesLibrary sid={s.id} title={s.name} />
               <div><dt className="text-faint">{t('Laufzeit im Bestand')}</dt><dd className="tabular font-semibold">{s.hours} {t('Stunden')}{s.hours_editions && s.hours_editions > 1 ? <span className="font-normal text-muted"> {t('(Mittel aus')}{' '}{s.hours_editions} {t('Fassungen)')}</span> : null}</dd></div>
               <div><dt className="text-faint">{t('Gehört')}</dt><dd className="tabular font-semibold">{s.listened} {t('von')}{' '}{s.owned}</dd></div>
               {s.next_release && <div><dt className="text-faint">{t('Nächster Band')}</dt><dd className="tabular font-semibold">{fmtDate(s.next_release)}</dd></div>}

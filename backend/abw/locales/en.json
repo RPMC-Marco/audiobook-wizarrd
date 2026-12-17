@@ -1054,5 +1054,11 @@
  "Gesamtausgabe einer anderen Reihe des Autors: {0}": "Complete edition of another series by the author: {0}",
  "Teilreihe genannt ({0})": "Sub-series named ({0})",
  "Anderer Band": "Different volume",
- "Laufzeit und Titel passen zu Band {0} der Serie («{1}», {2} min bei Audible)": "Runtime and title match volume {0} of the series (“{1}”, {2} min on Audible)"
+ "Laufzeit und Titel passen zu Band {0} der Serie («{1}», {2} min bei Audible)": "Runtime and title match volume {0} of the series (“{1}”, {2} min on Audible)",
+ "Bibliothek prüfen": "Check library",
+ "Das Buch liegt schon im Bestand; es bleibt in seiner Bibliothek": "You already own this book; it stays in its library",
+ "Diese Bibliothek gibt es nicht oder du siehst sie nicht": "This library doesn't exist or you can't see it",
+ "Von dieser Serie liegen schon Bände im Bestand; sie bleibt in ihrer Bibliothek": "You already own books from this series; it stays in its library",
+ "«{0}» liegt vorläufig in «{1}». Es passen mehrere Bibliotheken.": "“{0}” is in “{1}” for now. Several libraries fit.",
+ "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt.": "“{0}” is in “{1}” for now. No library rule fits."
 }

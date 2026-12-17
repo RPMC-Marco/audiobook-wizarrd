@@ -226,7 +226,7 @@ export function Section({ title, hint, children }: { title: string; hint?: React
 // ---------- Rückfragen und Hinweise ----------
 // Eigene Dialoge statt confirm()/alert() des Browsers: die erscheinen in manchen Umgebungen (eingebettete Ansicht,
 // App-Fenster) gar nicht, und der Knopf tut dann scheinbar nichts.
-interface Ask { text: string; confirm: string; info: boolean; resolve: (ok: boolean) => void; input?: (value: string) => void }
+interface Ask { text: string; confirm: string; info: boolean; resolve: (ok: boolean) => void; input?: (value: string) => void; choices?: { value: string; label: string }[]; initial?: string }
 let openDialog: ((a: Ask) => void) | null = null
 
 /** Rückfrage mit «Abbrechen» und Bestätigung. Liefert true, wenn bestätigt wurde. */
@@ -248,6 +248,15 @@ export function prompt(text: string, confirm = t('Speichern')): Promise<string |
   })
 }
 
+/** Auswahl aus mehreren Möglichkeiten. Liefert den gewählten Wert oder null bei Abbruch. */
+export function choose(text: string, choices: { value: string; label: string }[], initial?: string, confirm = t('Übernehmen')): Promise<string | null> {
+  return new Promise(resolve => {
+    let value = initial ?? choices[0]?.value ?? ''
+    if (!openDialog) { resolve(null); return }
+    openDialog({ text, confirm, info: false, choices, initial: value, input: v => { value = v }, resolve: ok => resolve(ok ? value : null) })
+  })
+}
+
 export function DialogHost() {
   const [a, setA] = useState<Ask | null>(null)
   useEffect(() => { openDialog = setA; return () => { openDialog = null } }, [])
@@ -264,15 +273,30 @@ export function DialogHost() {
       <div role="alertdialog" aria-modal="true" aria-describedby="abw-dialog-text" onClick={e => e.stopPropagation()}
         className="anim-rise w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
         <p id="abw-dialog-text" className="whitespace-pre-line break-words text-sm leading-relaxed">{a.text}</p>
-        {a.input && (
+        {a.choices && a.input && <Choices a={a} />}
+        {a.input && !a.choices && (
           <input type="text" autoFocus autoComplete="off" aria-label={t('Eingabe')} onChange={e => a.input!(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') close(true) }} className="mt-3 h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm" />
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           {!a.info && <Button onClick={() => close(false)}>{t('Abbrechen')}</Button>}
-          <Button variant="primary" autoFocus={!a.input} onClick={() => close(true)}>{a.confirm}</Button>
+          <Button variant="primary" autoFocus={!a.input || !!a.choices} onClick={() => close(true)}>{a.confirm}</Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function Choices({ a }: { a: Ask }) {
+  const [v, setV] = useState(a.initial ?? '')
+  return (
+    <div role="radiogroup" className="mt-3 space-y-1.5">
+      {a.choices!.map(c => (
+        <label key={c.value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${v === c.value ? 'border-accent text-accent' : 'border-line'}`}>
+          <input type="radio" name="abw-choice" value={c.value} checked={v === c.value} onChange={() => { setV(c.value); a.input!(c.value) }} />
+          {c.label}
+        </label>
+      ))}
     </div>
   )
 }

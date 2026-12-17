@@ -1054,5 +1054,11 @@
  "Gesamtausgabe einer anderen Reihe des Autors: {0}": "Édition intégrale d'une autre série de l'auteur : {0}",
  "Teilreihe genannt ({0})": "Sous-série mentionnée ({0})",
  "Anderer Band": "Autre tome",
- "Laufzeit und Titel passen zu Band {0} der Serie («{1}», {2} min bei Audible)": "La durée et le titre correspondent au tome {0} de la série (« {1} », {2} min sur Audible)"
+ "Laufzeit und Titel passen zu Band {0} der Serie («{1}», {2} min bei Audible)": "La durée et le titre correspondent au tome {0} de la série (« {1} », {2} min sur Audible)",
+ "Bibliothek prüfen": "Vérifier la bibliothèque",
+ "Das Buch liegt schon im Bestand; es bleibt in seiner Bibliothek": "Ce livre est déjà dans la collection ; il reste dans sa bibliothèque",
+ "Diese Bibliothek gibt es nicht oder du siehst sie nicht": "Cette bibliothèque n’existe pas ou vous n’y avez pas accès",
+ "Von dieser Serie liegen schon Bände im Bestand; sie bleibt in ihrer Bibliothek": "Des tomes de cette série sont déjà dans la collection ; elle reste dans sa bibliothèque",
+ "«{0}» liegt vorläufig in «{1}». Es passen mehrere Bibliotheken.": "« {0} » est provisoirement dans « {1} ». Plusieurs bibliothèques conviennent.",
+ "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt.": "« {0} » est provisoirement dans « {1} ». Aucune règle de classement ne convient."
 }

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, newznab, notifications, notify, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -355,6 +355,77 @@ def series_detail(sid: int, request: Request):
     return d
 
 
+class Place(BaseModel):
+    lang: str
+    library: str
+
+
+@app.get("/api/series/{sid}/library")
+def series_library(sid: int, request: Request):
+    """Bibliothek je Sprachfassung und was der Benutzer wählen darf (nur solange kein Band im Bestand liegt)."""
+    u = me(request)
+    c = db.conn()
+    out = []
+    for e in c.execute("SELECT lang, MAX(library) library, MAX(EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)) owned"
+                       " FROM edition WHERE series_id=? GROUP BY lang", (sid,)):
+        lib = e["library"] or config.main_lib(e["lang"])
+        opts = placement.options(u, e["lang"]) if not e["owned"] else []
+        out.append({"lang": e["lang"], "library": lib, "name": placement.lib_name(lib) if lib else None, "locked": bool(e["owned"]),
+                    "multi": len(placement.ranked(e["lang"])) > 1, "options": opts if len(opts) > 1 else []})
+    return out
+
+
+@app.post("/api/series/{sid}/library")
+def series_library_set(sid: int, body: Place, request: Request):
+    return _place(request, body, series_id=sid)
+
+
+@app.post("/api/books/{bid}/library")
+def book_library_set(bid: int, body: Place, request: Request):
+    return _place(request, body, book_id=bid)
+
+
+def _place(request: Request, body: Place, **ref):
+    try:
+        placement.choose(me(request), body.lang, body.library, **ref)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc))
+    return {"ok": True}
+
+
+@app.get("/api/placement")
+def placement_get():
+    """Ablageregeln mit den Bibliotheken und den Werten zum Anklicken."""
+    rules = placement.load()
+    libs = [{"id": x, "name": placement.lib_name(x), "lang": config.LIBS[x]["lang"], "main": config.LIBS[x]["main"]}
+            for lang in config.LANGS for x in placement.ranked(lang, rules)]
+    return {"libs": libs, "rules": rules["rules"], "values": placement.values()}
+
+
+class Rules(BaseModel):
+    order: list[str] = []
+    rules: dict[str, list[dict]] = {}
+
+
+@app.put("/api/placement")
+def placement_put(body: Rules):
+    return placement.save(body.model_dump())
+
+
+class Preview(BaseModel):
+    lang: str
+    conds: list[dict] = []
+
+
+@app.post("/api/placement/preview")
+def placement_preview(body: Preview):
+    return {"count": placement.preview(body.lang, placement.clean_conds(body.conds))}
+
+
 class Monitor(BaseModel):
     edition_id: int
     monitored: bool
@@ -506,9 +577,9 @@ def external(request: Request) -> bool:
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
-USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
+USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+USER_WRITE = re.compile(r"^/api/(series/\d+/(autosearch|library)|books/\d+/(autosearch|library)|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
@@ -2644,7 +2715,7 @@ def watchlist(request: Request):
 def watch_add(w: Watch, request: Request):
     """Hinzufügen: als fehlend in die Bibliothek aufnehmen und mit Vorrang suchen."""
     try:
-        return library.add(w.model_dump(), me(request)["id"])
+        return library.add(w.model_dump(), me(request)["id"], ask=True)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 

@@ -5,6 +5,7 @@ import { Button } from './ui'
 import { t } from './i18n'
 import { FolderForm } from './Folders'
 import { SourceOrderForm } from './SourceOrder'
+import { PlacementRules } from './PlacementRules'
 
 export interface CfgField { name: string; kind: string; group: string; source: 'db' | 'env' | 'default'; value: string; set?: boolean }
 export interface CfgView { fields: Record<string, CfgField>; langs: Lang[]; speech: boolean; plugins: string[]; sources: { key: string; name: string; active: boolean }[] }
@@ -55,6 +56,10 @@ export const GROUPS: Group[] = [
       { name: 'IMPORT_ENABLED', label: t('ABW darf Bücher in die Bibliothek legen'), type: 'checkbox' },
       { name: 'IMPORT_HARDLINK', label: t('Hardlinks statt Kopien, wenn Downloads und Bibliothek auf derselben Platte liegen'), type: 'checkbox' },
     ],
+  },
+  {
+    // nicht im Wizard: erst sinnvoll mit mehreren Bibliotheken einer Sprache
+    key: 'placement', title: t('Ablageregeln'), text: '', optional: true, later: true, fields: [],
   },
   {
     key: 'folders', title: t('Ordnerstruktur'), text: '',
@@ -215,6 +220,7 @@ type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; sa
 /** Ein Abschnitt Verbindungen; Ordnerstruktur und Reihenfolge der Quellen haben eigene Formulare. */
 export function GroupForm(props: FormProps) {
   if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
+  if (props.group.key === 'placement') return <PlacementRules />
   if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
   return <ServiceForm {...props} />
 }
