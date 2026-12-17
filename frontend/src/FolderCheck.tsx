@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, FolderInput, Loader2, Undo2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, FolderInput, Loader2, PauseCircle, Undo2 } from 'lucide-react'
 import { api, fmtDateTime, fmtNum, useData } from './api'
 import { Button, Chip } from './ui'
 import { t } from './i18n'
@@ -10,7 +10,10 @@ interface Proposal {
   from: string; to: string; problems: string[]; kind: 'name' | 'group'
 }
 interface Moved { id: number; book_id: number; title: string | null; lang: string | null; old_rel: string; new_rel: string; moved_at: string; abs_ok: number }
-interface Job { running: boolean; done: number; total: number; current: string | null; failed: { book_id: number; title: string | null; error: string }[]; text: string | null }
+interface Job {
+  running: boolean; done: number; total: number; current: string | null; failed: { book_id: number; title: string | null; error: string }[]; text: string | null
+  waiting: string | null; paused: boolean
+}
 interface Overview {
   scheme_series: string; scheme_single: string; total: number; fits: number; ready_count: number; blocked_count: number
   kinds: { name: number; group: number }; ready: Proposal[]; blocked: Proposal[]; ignored: Proposal[]; ignored_count: number
@@ -34,7 +37,7 @@ function Path({ from, to }: { from: string; to: string }) {
 export function FolderCheckPanel() {
   const { data, reload } = useData<Overview>('/folders/check')
   const [show, setShow] = useState<Show>('name')
-  const [busy, setBusy] = useState<number | 'all' | null>(null)
+  const [busy, setBusy] = useState<number | 'all' | 'every' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [job, setJob] = useState<Job | null>(null)
   const following = useRef(false)
@@ -61,12 +64,12 @@ export function FolderCheckPanel() {
   if (!data) return <div className="skeleton h-32 rounded-xl" />
   const now = job ?? data.job
   const running = now.running
-  const run = async (key: number | 'all', path: string, body?: object, method = 'POST') => {
+  const run = async (key: number | 'all' | 'every', path: string, body?: object, method = 'POST') => {
     setBusy(key); setMsg(null)
     try {
       const r = await api<{ text: string }>(path, { method, body: body ? JSON.stringify(body) : undefined })
       setMsg(r.text)
-      if (key === 'all') follow()
+      if (key === 'all' || key === 'every') follow()
       else reload()
     } catch (e) { setMsg((e as Error).message) } finally { setBusy(null) }
   }
@@ -74,6 +77,12 @@ export function FolderCheckPanel() {
   const moveAll = () => {
     const ids = items.slice(0, BATCH).map(p => p.book_id)
     if (ids.length && confirm(t('{{v0}} Buchordner jetzt verschieben?', { v0: ids.length }))) run('all', '/folders/check/move', { book_ids: ids })
+  }
+  /** Alle Vorschläge dieser Art: die Automatik pausiert, bis der letzte Ordner liegt; Downloads, Ablage und Umwandlung kommen sich so nicht in die Quere. */
+  const moveEvery = () => {
+    const n = show === 'name' || show === 'group' ? data.kinds[show] : 0
+    if (n && confirm(t('Die Automatik pausieren, laufende Aufgaben abwarten und dann alle {{v0}} Buchordner verschieben? Danach läuft die Automatik wieder wie vorher.', { v0: n })))
+      run('every', '/folders/check/move-all', { kind: show })
   }
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
@@ -97,17 +106,27 @@ export function FolderCheckPanel() {
         ? (
           <p role="status" className="mt-2 flex items-center gap-2 text-sm">
             <Loader2 size={14} className="animate-spin" aria-hidden />
-            {t('{{v0}} von {{v1}} verschoben', { v0: now.done + now.failed.length, v1: now.total })}
-            {now.current && <span className="truncate text-muted">· {now.current}</span>}
+            {now.waiting
+              ? t('Automatik pausiert, wartet auf: {{v0}}', { v0: now.waiting })
+              : now.total === 0 && now.paused ? t('Automatik pausiert, plant den Umzug')
+              : t('{{v0}} von {{v1}} verschoben', { v0: now.done + now.failed.length, v1: now.total })}
+            {!now.waiting && now.current && <span className="truncate text-muted">· {now.current}</span>}
           </p>
         )
         : msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
       {show !== 'moved' && show !== 'blocked' && show !== 'ignored' && items.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button disabled={busy !== null || running} onClick={moveAll}>
             {busy === 'all' || running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}
             {t('Die ersten {{v0}} verschieben', { v0: Math.min(BATCH, items.length) })}
           </Button>
+          {(show === 'name' || show === 'group') && data.kinds[show] > 0 && (
+            <Button disabled={busy !== null || running} onClick={moveEvery}
+              title={t('Pausiert Suche, Ablage, Umwandlung und die übrigen Schalter der Automatik, bis alle Ordner verschoben sind')}>
+              {busy === 'every' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <PauseCircle size={14} aria-hidden />}
+              {t('Automatik pausieren und alle {{v0}} verschieben', { v0: data.kinds[show] })}
+            </Button>
+          )}
         </div>
       )}
       {show === 'moved' ? (

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -32,6 +32,7 @@ def startup() -> None:
                            "'mkdir -p data && sudo chown 1000:1000 data'.")
     db.init()
     config.reload(db.conn())  # in der Oberfläche gespeicherte Einstellungen
+    restructure.resume()  # Neustart mitten in «alle verschieben»: Pause wie vorher
     try:
         if name := auth.admin_from_env():
             print(f"ABW: administrator '{name}' created from ABW_ADMIN_USER", flush=True)
@@ -1703,7 +1704,7 @@ def admin_overview():
         " ORDER BY d.updated DESC LIMIT 8")]
     return {"metrics": metrics.collect(), "paused": db.stored("auto_paused") == "1",
             "done_week": c.execute("SELECT COUNT(*) FROM download WHERE state='done' AND updated>=?", (week,)).fetchone()[0],
-            "failed_tasks": failed, "recent": recent}
+            "failed_tasks": failed, "recent": recent, "update": updates.status()}
 
 
 @app.get("/api/automation")
@@ -1727,6 +1728,7 @@ class Automation(BaseModel):
     auto_embed: bool | None = None
     auto_upgrade: bool | None = None
     auto_asin: bool | None = None
+    update_check: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
 
@@ -1739,7 +1741,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "update_check"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
@@ -1756,7 +1758,24 @@ def automation_set(body: Automation):
         tasks.request("upgrade")
     if body.auto_asin:
         tasks.request("asin")
+    if body.update_check:
+        tasks.request("updates")
     return search.auto_overview()
+
+
+class UpdateSkip(BaseModel):
+    version: str
+    skip: bool = True
+
+
+@app.post("/api/updates/skip")
+def updates_skip(body: UpdateSkip):
+    """Neue Version überspringen (Hinweis weg, bis eine neuere erscheint) oder wieder anzeigen."""
+    try:
+        updates.skip(body.version, body.skip)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return updates.status()
 
 
 @app.get("/api/manual")
@@ -1830,6 +1849,11 @@ def folders_check():
     return restructure.overview()
 
 
+@app.get("/api/folders/check/summary")
+def folders_summary():
+    return restructure.summary()
+
+
 @app.get("/api/folders/check/job")
 def folders_job():
     return restructure.job()
@@ -1850,6 +1874,18 @@ def folders_move(body: FolderMoves):
     except LookupError as exc:
         raise HTTPException(404, str(exc))
     except (ValueError, OSError, httpx.HTTPError) as exc:
+        raise HTTPException(409, str(exc))
+
+
+class FolderMoveAll(BaseModel):
+    kind: str
+
+
+@app.post("/api/folders/check/move-all")
+def folders_move_all(body: FolderMoveAll):
+    try:
+        return restructure.move_all(body.kind)
+    except ValueError as exc:
         raise HTTPException(409, str(exc))
 
 

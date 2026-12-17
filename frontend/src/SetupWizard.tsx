@@ -115,6 +115,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
         <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
           <p className="font-semibold">{t('Fertig eingerichtet.')}</p>
           <p className="text-muted">{t('ABW liest jetzt den Bestand aus Audiobookshelf und die Serien bei Audible. Das dauert beim ersten Mal einige Minuten. Suche, Download und Ablage bleiben aus, bis du sie unter Verwaltung, Automatik einschaltest.')}</p>
+          <p className="text-muted">{t('Liegen Bücher nicht nach deinem Ordnerschema, zeigt die Übersicht das nach dem Einlesen unter «Braucht dich». Unter Werkzeuge siehst du jeden Vorschlag und kannst alle auf einmal verschieben; die Automatik pausiert so lange.')}</p>
           {err && <p role="alert" className="text-bad">{err}</p>}
         </div>
       )}

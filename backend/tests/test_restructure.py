@@ -163,6 +163,53 @@ def test_sammelumzug_laeuft_im_hintergrund(lib):
         restructure._job["running"] = False
 
 
+def test_alle_verschieben_pausiert_wartet_und_stellt_zurueck(lib, monkeypatch):
+    from abw import tasks
+    root, fake = lib
+    a, _, _ = add_book(root, fake, "Erster", "Lose/Erster", series="Pause Saga", seq="1")
+    b, _, _ = add_book(root, fake, "Zweiter", "Lose/Zweiter", series="Pause Saga", seq="2")
+    db.set_setting("auto_paused", "0")
+    seen = []
+    tasks._state["convert"]["running"] = True  # eine Umwandlung läuft noch
+
+    def sleep(s):
+        seen.append((db.stored("auto_paused"), restructure._job["waiting"]))
+        tasks._state["convert"]["running"] = False
+    monkeypatch.setattr(restructure.time, "sleep", sleep)
+    try:
+        restructure.move_all("group")
+        restructure._thread.join(5)
+    finally:
+        tasks._state["convert"]["running"] = False
+    assert seen[0] == ("1", "MP3 zu M4B umwandeln")  # pausiert, wartet auf die Umwandlung
+    job = restructure.job()
+    assert not job["running"] and job["done"] >= 2 and not job["paused"]
+    assert (root / "Pause Saga/Book 1 - Erster/a.m4b").exists() and (root / "Pause Saga/Book 2 - Zweiter/a.m4b").exists()
+    assert db.stored("auto_paused") == "0" and db.stored("folders_resume") == ""
+
+
+def test_alle_verschieben_laesst_eine_vorherige_pause_stehen(lib):
+    root, fake = lib
+    add_book(root, fake, "Dritter", "Lose/Dritter", series="Ruhe Saga", seq="3")
+    db.set_setting("auto_paused", "1")
+    try:
+        restructure.move_all("group")
+        restructure._thread.join(5)
+        assert db.stored("auto_paused") == "1"
+        with pytest.raises(ValueError):
+            restructure.move_all("alles")
+    finally:
+        db.set_setting("auto_paused", "0")
+
+
+def test_neustart_mitten_im_umzug_hebt_die_pause_auf():
+    db.init()
+    db.set_setting("auto_paused", "1")
+    db.set_setting("folders_resume", "0")
+    restructure.resume()
+    assert db.stored("auto_paused") == "0" and db.stored("folders_resume") == ""
+
+
 def test_doppelpunkt_nur_mit_windows_sicheren_namen(lib, monkeypatch):
     root, fake = lib
     bid, _, _ = add_book(root, fake, "Eric Holler: Wo ist Lisa?", "Eric Holler/Book 1 - Eric Holler: Wo ist Lisa",
@@ -213,3 +260,17 @@ def test_vorschlag_ignorieren(lib):
     assert prop(bid) is not None
     with pytest.raises(LookupError):
         restructure.ignore(999999)
+
+
+def test_kurzfassung_fuer_die_uebersicht(lib, monkeypatch):
+    root, fake = lib
+    restructure._stale()
+    bid, _, _ = add_book(root, fake, "Karte", "Lose/Karte", series="Karten Saga", seq="1")
+    first = restructure.summary()
+    assert first["ready_count"] >= 1 and first["kinds"]["group"] >= 1
+    calls, real = [], restructure.overview
+    monkeypatch.setattr(restructure, "overview", lambda limit=0: calls.append(1))
+    assert restructure.summary() == first and not calls  # zwischengespeichert
+    monkeypatch.setattr(restructure, "overview", real)
+    restructure.ignore(bid)
+    assert restructure.summary()["ready_count"] == first["ready_count"] - 1  # nach einer Änderung neu gezählt

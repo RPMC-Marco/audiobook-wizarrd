@@ -1063,5 +1063,21 @@
  "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt. Hinzugefügt von {2}.": "« {0} » est provisoirement dans « {1} ». Aucune règle de classement ne convient. Ajouté par {2}.",
  "Vorschlag ausgeblendet": "Suggestion masquée",
  "Vorschlag wieder sichtbar": "Suggestion de nouveau visible",
- "Kein Vorschlag für dieses Buch": "Aucune suggestion pour ce livre"
+ "Kein Vorschlag für dieses Buch": "Aucune suggestion pour ce livre",
+ "Unbekannte Art von Vorschlag": "Type de proposition inconnu",
+ "Automatik pausiert, alle Buchordner werden verschoben": "Automatisation en pause, déplacement de tous les dossiers de livres",
+ "Laufende Aufgaben wurden nicht fertig: {0}": "Les tâches en cours ne se sont pas terminées : {0}",
+ "Nichts zu verschieben": "Rien à déplacer",
+ "Wartet, bis der Sammelumzug fertig ist": "Attend la fin du déplacement groupé",
+ "Ablage": "Classement",
+ "Aktuell ({0})": "À jour ({0})",
+ "AudioBook Wizarrd {0} ist erschienen": "AudioBook Wizarrd {0} est disponible",
+ "Fragt einmal am Tag auf GitHub nach, ob es eine neuere Version von AudioBook Wizarrd gibt, und meldet sie den Administratoren. Nur bei eingeschaltetem Schalter.": "Vérifie une fois par jour sur GitHub s’il existe une version plus récente d’AudioBook Wizarrd et prévient les administrateurs. Uniquement si l’option est activée.",
+ "Installiert ist {0}. Zum Aktualisieren das Image neu ziehen und den Container neu starten.": "Version installée : {0}. Pour mettre à jour, récupérez la nouvelle image et redémarrez le conteneur.",
+ "Neue ABW-Version": "Nouvelle version d’ABW",
+ "Neue ABW-Version suchen": "Rechercher une nouvelle version d’ABW",
+ "Neue Version {0} (installiert {1})": "Nouvelle version {0} (installée : {1})",
+ "frage GitHub": "interroge GitHub",
+ "Version {0} übersprungen": "Version {0} ignorée",
+ "Ungültige Version": "Version invalide"
 }

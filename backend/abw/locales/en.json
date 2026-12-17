@@ -1063,5 +1063,21 @@
  "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt. Hinzugefügt von {2}.": "“{0}” is in “{1}” for now. No library rule fits. Added by {2}.",
  "Vorschlag ausgeblendet": "Suggestion hidden",
  "Vorschlag wieder sichtbar": "Suggestion visible again",
- "Kein Vorschlag für dieses Buch": "No suggestion for this book"
+ "Kein Vorschlag für dieses Buch": "No suggestion for this book",
+ "Unbekannte Art von Vorschlag": "Unknown kind of proposal",
+ "Automatik pausiert, alle Buchordner werden verschoben": "Automation paused, moving all book folders",
+ "Laufende Aufgaben wurden nicht fertig: {0}": "Running tasks did not finish: {0}",
+ "Nichts zu verschieben": "Nothing to move",
+ "Wartet, bis der Sammelumzug fertig ist": "Waiting for the batch move to finish",
+ "Ablage": "Filing",
+ "Aktuell ({0})": "Up to date ({0})",
+ "AudioBook Wizarrd {0} ist erschienen": "AudioBook Wizarrd {0} is out",
+ "Fragt einmal am Tag auf GitHub nach, ob es eine neuere Version von AudioBook Wizarrd gibt, und meldet sie den Administratoren. Nur bei eingeschaltetem Schalter.": "Checks GitHub once a day for a newer version of AudioBook Wizarrd and notifies admins. Only when the switch is on.",
+ "Installiert ist {0}. Zum Aktualisieren das Image neu ziehen und den Container neu starten.": "You're running {0}. To update, pull the image and restart the container.",
+ "Neue ABW-Version": "New ABW version",
+ "Neue ABW-Version suchen": "Check for new ABW version",
+ "Neue Version {0} (installiert {1})": "New version {0} (running {1})",
+ "frage GitHub": "asking GitHub",
+ "Version {0} übersprungen": "Version {0} skipped",
+ "Ungültige Version": "Invalid version"
 }

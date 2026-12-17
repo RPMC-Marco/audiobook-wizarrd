@@ -5,7 +5,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, updates, upgrade, wishlist
 
 # key -> (Name, Beschreibung, Intervall in Minuten, Funktion)
 TASKS = {
@@ -39,6 +39,7 @@ TASKS = {
     "narrators": ("Sprechern folgen", "Fragt Audible.com und Audible.de nach neuen Titeln der markierten Sprecher und meldet sie allen, die den Sprecher markiert haben.", 1440, narrators.check),
     "upgrade": ("Qualitäts-Upgrade", "Sucht für bis zu drei Bücher im Bestand mit schwacher Datenrate eine bessere Fassung und lädt nur sichere Treffer mit deutlich mehr Daten je Minute. Nach der Ankunft ersetzt nur eine eindeutig bessere Fassung den Bestand. Nur bei eingeschaltetem Schalter.", 60, upgrade.run),
     "fallback": ("Weitere Kataloge prüfen", "Sucht Bände, die Audible nicht führt, bei Audiobook Guild, AudioSilo und (mit Schlüssel) Hardcover und nimmt sie als fehlend oder angekündigt auf. Mit Audible-Serie nur Bände nach dem letzten Audible-Band. Jede Serie einmal pro Woche, höchstens 150 pro Lauf.", 360, fallback.sync),
+    "updates": ("Neue ABW-Version suchen", "Fragt einmal am Tag auf GitHub nach, ob es eine neuere Version von AudioBook Wizarrd gibt, und meldet sie den Administratoren. Nur bei eingeschaltetem Schalter.", 1440, updates.check),
     "authors": ("Autorenkatalog prüfen", "Sucht weitere Serien deiner Autoren auf Audible.com und Audible.de und verknüpft Sprachfassungen.", 1440, audible.sync_authors),
 }
 # Aufgaben, die nur für eine zuschaltbare Funktion arbeiten; ist sie aus, laufen sie nicht

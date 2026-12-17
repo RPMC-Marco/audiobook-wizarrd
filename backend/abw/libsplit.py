@@ -14,7 +14,7 @@ import shutil
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audible, bundle, config, db, libraries, scoring, verify
+from . import audible, bundle, config, db, libraries, restructure, scoring, verify
 
 HINT = re.compile(r"publisher'?s pack|box(?:ed)? ?set|omnibus|sammelband|coffret", re.I)  # nur im Titel; Bandbereiche erkennt span_of
 VOLUME = re.compile(r"\b(?:book|volume|vol|band|buch|tome|livre)\.?\s*0*(\d{1,3})\b", re.I)
@@ -315,6 +315,8 @@ def finish(progress=lambda msg: None) -> int:
 
 def auto(progress=lambda msg: None) -> str:
     """Zyklische Aufgabe: abschliessen, dann höchstens drei neue Sammelbände planen und, wenn sicher, aufteilen."""
+    if restructure.busy():
+        return "Wartet, bis der Sammelumzug fertig ist"
     moved = finish(progress)
     todo = candidates()
     res = {"split": 0, "unsafe": 0, "skipped": 0, "error": 0}

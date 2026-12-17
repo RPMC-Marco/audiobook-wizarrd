@@ -20,6 +20,7 @@ NOTE_KINDS = {
     "recommend": "Empfehlungen anderer Benutzer",
     "rate": "Erinnerung ans Bewerten",
     "placement": "Bibliothek prüfen",
+    "update": "Neue ABW-Version",
 }
 DIGEST_DAYS = 7
 

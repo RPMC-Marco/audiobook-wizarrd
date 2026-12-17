@@ -9,6 +9,18 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.15.43', items: [
+      { text: t('Hinweis auf neue Versionen: «Überspringen» blendet eine Version aus, bis eine neuere erscheint. Die übersprungenen stehen unter Automatik › Meldungen.'), admin: true },
+    ] },
+    { version: '0.15.42', items: [
+      { text: t('ABW sagt Bescheid, wenn eine neue Version erschienen ist: Hinweis in der Übersicht und eine Meldung. Abschalten unter Automatik › Meldungen.'), admin: true },
+    ] },
+    { version: '0.15.41', items: [
+      { text: t('Übersicht: Liegen Bücher nicht nach dem Ordnerschema, steht das unter «Braucht dich», mit Link zu den Werkzeugen.'), admin: true },
+    ] },
+    { version: '0.15.40', items: [
+      { text: t('Ordnerprüfung: «Automatik pausieren und alle verschieben» verschiebt alle Vorschläge einer Art in einem Lauf. Die Automatik wartet so lange und läuft danach wie vorher.'), admin: true },
+    ] },
     { version: '0.15.39', items: [
       { text: t('Nach einem Update zeigt ABW einmal, was neu ist. Später findest du es im Profilmenü unter «Was ist neu».') },
     ] },

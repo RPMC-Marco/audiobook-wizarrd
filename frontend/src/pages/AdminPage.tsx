@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, ClipboardCheck, HardDrive, Loader2, Pause, Play, Wrench } from 'lucide-react'
+import { AlertTriangle, ArrowUpCircle, CheckCircle2, ClipboardCheck, FolderTree, HardDrive, Loader2, Pause, Play, Wrench } from 'lucide-react'
 import { api, fmtDateTime, useData } from '../api'
 import { Button, ErrorBox, Page, Section } from '../ui'
 import { CleanupPanel } from '../Cleanup'
@@ -18,14 +18,16 @@ interface Damaged { book_id: number; title: string; series: string | null; serie
 interface Auto {
   paused: boolean; min_free_gb: number; space: { name: string; free_gb: number; total_gb: number }[]
   auto_search: boolean; auto_import: boolean; auto_cleanup: boolean; auto_convert: boolean; auto_chapters: boolean; auto_embed: boolean
-  auto_integrity: boolean; auto_upgrade: boolean; auto_asin: boolean; asin: { checked: number; total: number; set: number; report: number }; auto_ebook: boolean; auto_ebook_upcoming: boolean; auto_ebook_listening: boolean
+  auto_integrity: boolean; auto_upgrade: boolean; auto_asin: boolean; update_check: boolean; update: UpdateStatus; asin: { checked: number; total: number; set: number; report: number }; auto_ebook: boolean; auto_ebook_upcoming: boolean; auto_ebook_listening: boolean
   notify_ebook: boolean; auto_author_series: boolean; notify: boolean; notify_configured: boolean; import_enabled: boolean
   embed: { ok: number; failed: number; busy: number; open: number }; integrity: { total: number; checked: number; damaged: Damaged[] }
   batch: number; open: number; due: number; never: number; unsure: unknown[]
 }
 type SwitchKey = 'auto_search' | 'auto_import' | 'auto_cleanup' | 'auto_convert' | 'auto_chapters' | 'auto_embed' | 'auto_integrity' | 'auto_upgrade' | 'auto_asin'
-  | 'auto_ebook' | 'auto_ebook_upcoming' | 'auto_ebook_listening' | 'notify_ebook' | 'auto_author_series' | 'notify'
-interface TileDef { task: string; title: string; hint: string; sw?: SwitchKey; subs?: { key: SwitchKey; label: string; needsImport?: boolean }[]; info?: (a: Auto) => string; test?: string }
+  | 'auto_ebook' | 'auto_ebook_upcoming' | 'auto_ebook_listening' | 'notify_ebook' | 'auto_author_series' | 'notify' | 'update_check'
+interface UpdateStatus { available: boolean; current: string; latest: string | null; url: string | null; skipped: { version: string; at: string; url: string }[] }
+interface TileDef { task: string; title: string; hint: string; sw?: SwitchKey; subs?: { key: SwitchKey; label: string; needsImport?: boolean }[]; info?: (a: Auto) => string; test?: string
+  extra?: (a: Auto, reload: () => void) => ReactNode }
 interface Group { n: number; title: string; hint: string; tiles: TileDef[] }
 
 /** Die Kacheln, geordnet nach dem Weg eines Buchs. Was hier fehlt, läuft als Hintergrund-Abgleich immer. */
@@ -65,8 +67,33 @@ const GROUPS: Group[] = [
   ] },
   { n: 6, title: t('Meldungen'), hint: t('Glocke, Push, ntfy und Webhook'), tiles: [
     { task: 'notify', title: t('Meldungen über ntfy und Webhook'), sw: 'notify', test: '/notify/test', hint: t('Meldet neue Bücher im Bestand, angekündigte Bände und Fälle für «Prüfen» an ntfy oder einen Webhook. Glocke und Push laufen immer; sie stellt jeder Benutzer selbst ein.') },
+    { task: 'updates', title: t('Neue ABW-Version melden'), sw: 'update_check', hint: t('Fragt einmal am Tag auf GitHub nach, ob es eine neuere Version gibt. Dann steht oben unter «Braucht dich» ein Hinweis, und die Administratoren bekommen eine Meldung. Ausgeschaltet fragt ABW GitHub nicht.'),
+      info: a => t('Installiert: {{v0}}', { v0: a.update.current }) + (a.update.latest ? ' · ' + t('neueste auf GitHub: {{v0}}', { v0: a.update.latest }) : ''),
+      extra: (a, reload) => <SkippedUpdates skipped={a.update.skipped} reload={reload} /> },
   ] },
 ]
+/** Neue Version überspringen (Hinweis weg, bis eine neuere erscheint) oder wieder anzeigen. */
+const skipUpdate = (version: string, skip: boolean) => api('/updates/skip', { method: 'POST', body: JSON.stringify({ version, skip }) })
+
+/** Übersprungene Versionen, die neuer sind als die installierte. */
+function SkippedUpdates({ skipped, reload }: { skipped: UpdateStatus['skipped']; reload: () => void }) {
+  if (!skipped.length) return null
+  return (
+    <div className="rounded-xl bg-bg px-3 py-2 text-sm">
+      <p className="text-xs font-semibold text-muted">{t('Übersprungen')}</p>
+      <ul className="mt-1 flex flex-col">
+        {skipped.map(s => (
+          <li key={s.version} className="flex min-h-10 items-center justify-between gap-3">
+            <span><a href={s.url} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">{s.version}</a>
+              <span className="text-xs text-faint"> · {fmtDateTime(s.at)}</span></span>
+            <button type="button" onClick={async () => { await skipUpdate(s.version, false); reload() }} className="text-sm font-medium text-accent hover:underline">{t('Wieder anzeigen')}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 const TILE_TASKS = new Set(GROUPS.flatMap(g => g.tiles.map(x => x.task)))
 const PAUSABLE = new Set<SwitchKey>(['auto_search', 'auto_import', 'auto_cleanup', 'auto_convert', 'auto_chapters', 'auto_embed', 'auto_integrity', 'auto_upgrade', 'auto_asin', 'auto_ebook', 'auto_ebook_upcoming', 'auto_ebook_listening', 'auto_author_series'])
 
@@ -134,7 +161,7 @@ function PausedNote() {
   )
 }
 
-function Tile({ def, task, a, set, run }: { def: TileDef; task?: Task; a: Auto; set: (b: Partial<Record<SwitchKey, boolean>>) => void; run: (k: string) => void }) {
+function Tile({ def, task, a, set, run, reload }: { def: TileDef; task?: Task; a: Auto; set: (b: Partial<Record<SwitchKey, boolean>>) => void; run: (k: string) => void; reload: () => void }) {
   const [more, setMore] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const on = tileOn(def, a)
@@ -173,6 +200,7 @@ function Tile({ def, task, a, set, run }: { def: TileDef; task?: Task; a: Auto; 
           })}
         </div>
       )}
+      {def.extra?.(a, reload)}
       {task?.running && task.progress && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm" aria-live="polite">{task.progress}</p>}
       {!task?.running && failed && task?.last?.message && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm" style={{ color: 'var(--bad)' }}>{task.last.message}</p>}
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
@@ -225,7 +253,7 @@ export function AutomationPage() {
               <span className="text-sm text-faint">{g.hint}</span>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {tiles.map(d => <Tile key={d.task} def={d} task={byKey.get(d.task)} a={a} set={set} run={run} />)}
+              {tiles.map(d => <Tile key={d.task} def={d} task={byKey.get(d.task)} a={a} set={set} run={run} reload={auto.reload} />)}
             </div>
             {g.n === 1 && (
               <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -264,6 +292,7 @@ export function AutomationPage() {
 interface Overview {
   metrics: { downloads_active: number; review_open: number; missing_monitored: number; books_owned: number; next_release: { title: string; release_date: string; series: string | null } | null }
   paused: boolean; done_week: number
+  update: { available: boolean; current: string; latest: string | null; url: string | null }
   failed_tasks: { key: string; name: string; started: string; message: string | null }[]
   recent: { id: number; state: string; source: string; updated: string; error: string | null; title: string; sequence: string | null; series: string | null; series_id: number | null }[]
 }
@@ -273,13 +302,19 @@ const STATE: Record<string, [string, string]> = {
   queued: [t('Lädt'), 'var(--load)'], downloading: [t('Lädt'), 'var(--load)'], arrived: [t('In Prüfung'), 'var(--info)'], verified: [t('In Prüfung'), 'var(--info)'],
 }
 
-function Attention({ to, tone, icon, title, text }: { to: string; tone: 'warn' | 'bad'; icon: ReactNode; title: string; text: string }) {
-  return (
-    <Link to={to} className="flex gap-3 rounded-2xl border p-4 hover:bg-surface-2" style={{ borderColor: `color-mix(in srgb, var(--${tone}) 40%, transparent)`, background: `color-mix(in srgb, var(--${tone}) 8%, transparent)` }}>
-      <span className="mt-0.5 shrink-0" style={{ color: `var(--${tone})` }}>{icon}</span>
-      <span className="min-w-0"><span className="block font-semibold">{title}</span><span className="block text-sm text-muted">{text}</span></span>
-    </Link>
-  )
+/** Karte unter «Braucht dich»; eine Adresse mit https:// öffnet sich in einem neuen Tab. action: Knopf unter dem Text. */
+function Attention({ to, tone, icon, title, text, action }: { to: string; tone: 'warn' | 'bad' | 'accent'; icon: ReactNode; title: string; text: string; action?: ReactNode }) {
+  const style = { borderColor: `color-mix(in srgb, var(--${tone}) 40%, transparent)`, background: `color-mix(in srgb, var(--${tone}) 8%, transparent)` }
+  const body = <>
+    <span className="mt-0.5 shrink-0" style={{ color: `var(--${tone})` }}>{icon}</span>
+    <span className="min-w-0"><span className="block font-semibold">{title}</span><span className="block text-sm text-muted">{text}</span></span>
+  </>
+  const className = `flex gap-3 p-4 hover:bg-surface-2 ${action ? 'rounded-t-2xl' : 'rounded-2xl border'}`
+  const link = to.startsWith('https://')
+    ? <a href={to} target="_blank" rel="noreferrer" className={className} style={action ? undefined : style}>{body}</a>
+    : <Link to={to} className={className} style={action ? undefined : style}>{body}</Link>
+  if (!action) return link
+  return <div className="flex flex-col rounded-2xl border" style={style}>{link}<div className="flex justify-end gap-2 px-4 pb-3">{action}</div></div>
 }
 
 function Kpi({ label, value, sub, bar }: { label: string; value: string; sub: string; bar?: number }) {
@@ -298,6 +333,9 @@ export function AdminOverviewPage() {
   const ov = useData<Overview>('/admin/overview', 15000)
   const { tasks, auto, set } = useAdminData()
   const sources = useData<{ sources: { name: string; ok: boolean; hint: string }[] }>('/settings')
+  // Eigene Abfrage: die Ordnerprüfung liest den ganzen Bestand, der Server speichert die Zahlen eine Weile zwischen
+  const folders = useData<{ ready_count: number; kinds: { name: number; group: number } }>('/folders/check/summary').data
+  const [skipErr, setSkipErr] = useState<string | null>(null)
   if (ov.error && !ov.data) return <Page title={t('Übersicht')}><ErrorBox message={ov.error} onRetry={ov.reload} /></Page>
   if (!ov.data || !auto.data || !tasks.data) return <Page title={t('Übersicht')}><div className="skeleton h-64 rounded-2xl" /></Page>
   const o = ov.data, a = auto.data
@@ -314,12 +352,20 @@ export function AdminOverviewPage() {
       title={t('{{v0}} beschädigte Bücher', { v0: a.integrity.damaged.length })} text={a.integrity.damaged.slice(0, 3).map(d => d.title).join(' · ')} />,
     ...low.map(s => <Attention key={s.name} to="/verwaltung/automatik" tone="bad" icon={<HardDrive size={20} aria-hidden />}
       title={t('Wenig Speicher: {{v0}}', { v0: s.name })} text={t('{{v0}} frei, Grenze {{v1}}. Neue Downloads starten nicht.', { v0: gb(s.free_gb), v1: gb(a.min_free_gb) })} />),
+    !!folders?.ready_count && <Attention key="folders" to="/verwaltung/werkzeuge" tone="warn" icon={<FolderTree size={20} aria-hidden />}
+      title={t('{{v0}} Bücher liegen nicht nach dem Ordnerschema', { v0: folders.ready_count.toLocaleString(locale()) })}
+      text={t('{{v0}} mit anderem Buchordner, {{v1}} in einem anderen Serien- oder Autorenordner. Unter Werkzeuge ansehen und mit einem Klick alle verschieben.', { v0: folders.kinds.name.toLocaleString(locale()), v1: folders.kinds.group.toLocaleString(locale()) })} />,
+    o.update.available && <Attention key="update" to={o.update.url ?? '/verwaltung/automatik'} tone="accent" icon={<ArrowUpCircle size={20} aria-hidden />}
+      title={t('AudioBook Wizarrd {{v0}} ist erschienen', { v0: o.update.latest })}
+      text={t('Installiert ist {{v0}}. Zum Aktualisieren das Image neu ziehen und den Container neu starten.', { v0: o.update.current })}
+      action={<Button variant="ghost" onClick={async () => { setSkipErr(null); try { await skipUpdate(o.update.latest as string, true); ov.reload(); auto.reload() } catch (e) { setSkipErr((e as Error).message) } }}>{t('Überspringen')}</Button>} />,
   ].filter(Boolean)
   return (
     <Page title={t('Übersicht')} subtitle={t('Was ABW gerade tut und was dich braucht.')} actions={<PauseButton paused={a.paused} onChange={v => set({ paused: v })} />}>
       {a.paused && <PausedNote />}
       <FeatureHint />
       <Section title={t('Braucht dich')}>
+        {skipErr && <p role="alert" className="mb-3 text-sm" style={{ color: 'var(--bad)' }}>{skipErr}</p>}
         {attention.length ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{attention}</div>
           : <p className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-4 text-sm"><CheckCircle2 size={18} aria-hidden style={{ color: 'var(--ok)' }} />{t('Alles in Ordnung. Nichts wartet auf dich.')}</p>}
       </Section>
