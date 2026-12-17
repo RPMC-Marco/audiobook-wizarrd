@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownUp, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { api, langName, useData, useHead, type Flag, type Lang, type LibraryTags, type Series, type SingleGroup } from '../api'
 import { SeriesCard, SingleCard } from '../SeriesCard'
 import { Chip, Empty, ErrorBox, GRID, Page, SkeletonGrid, STATUS } from '../ui'
@@ -209,7 +209,7 @@ export default function SeriesPage() {
             </select>
             <button type="button" onClick={() => setRev(!rev)} aria-pressed={rev} aria-label={t('Reihenfolge umkehren')} title={t('Reihenfolge umkehren')}
               className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${rev ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted hover:text-text'}`}>
-              <ArrowDownUp size={16} aria-hidden />
+              {rev ? <ArrowUp size={16} aria-hidden /> : <ArrowDown size={16} aria-hidden />}
             </button>
           </div>
         </FilterGroup>
