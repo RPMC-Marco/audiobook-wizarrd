@@ -36,6 +36,8 @@ import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
 import { ALL_FEATURES, MeContext, setAudibleSites, useAdmin, useMe, type Feature, type Features, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
+import { WhatsNew } from './WhatsNew'
+import { showWhatsNew } from './whatsnew'
 import { setUiLang, t, UI_LANGS, uiLang } from './i18n'
 import { syncPushLang } from './pushLang'
 import { setDateTimeFormat } from './dates'
@@ -225,6 +227,7 @@ function Shell() {
         </div>
       </header>
       <DialogHost />
+      <WhatsNew />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <SideBar areas={areas} counts={counts} />
         {area && area.items.length > 1 && <AreaTabs area={area} counts={counts} />}
@@ -412,6 +415,9 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
             <span className="ml-auto truncate text-xs text-faint">{UI_LANGS.find(l => l.code === uiLang())?.name}</span>
           </button>
           {me.user && <button role="menuitem" type="button" className={row} onClick={logout}><LogOut size={17} aria-hidden />{t('Abmelden')}</button>}
+          <button role="menuitem" type="button" aria-haspopup="dialog" className={row} onClick={() => { setOpenAt(null); showWhatsNew() }}>
+            <Sparkles size={17} aria-hidden />{t('Was ist neu')}
+          </button>
           <p className="px-3 pb-1 pt-2 text-xs text-muted">AudioBook Wizarrd {__APP_VERSION__}</p>
           {appUpdate && <>
             <button role="menuitem" type="button" className={row} onClick={() => { setOpenAt(null); appCommand('updateNow') }}>

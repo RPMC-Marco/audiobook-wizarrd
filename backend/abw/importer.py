@@ -16,7 +16,7 @@ KEEP = verify.AUDIO | {".jpg", ".jpeg", ".png", ".cue", ".nfo", ".opf", ".pdf"}
 
 
 def clean(name: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[/\\\0<>|"?*]', " ", name)).strip(" .")
+    return folders.clean(name)
 
 
 def source_root(source: str) -> Path:
@@ -126,14 +126,16 @@ def source_dir(download: dict) -> Path:
     return source_root(download["source"]) / download["marker"]
 
 
-def target_rel(book: dict, fit_existing: bool = True) -> tuple[str, str]:
+def target_rel(book: dict, fit_existing: bool = True, author: str | None = None) -> tuple[str, str]:
     """Ordner und Buchordner, in dem ein Band landet (relativ zur Bibliothek), nach dem eingestellten Schema.
     Liegen von der Serie (bei Einzelbüchern: vom Autor) schon Bücher in einem gemeinsamen Ordner, kommt das neue dazu;
-    fit_existing=False liefert den Ort allein nach dem Schema (Prüfung der Ordnerstruktur)."""
+    fit_existing=False liefert den Ort allein nach dem Schema (Prüfung der Ordnerstruktur). author ersetzt den Wert für
+    {author} und {authors} (vorhandener Ordner mit allen Autoren eines Buchs)."""
     c = db.conn()
     from . import abs as abs_mod
-    author = abs_mod.primary_author(book.get("author"))
-    vals = {"author": author, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
+    authors = author or " & ".join(abs_mod.all_authors(book.get("author")))
+    author = author or abs_mod.primary_author(book.get("author"))
+    vals = {"author": author, "authors": authors, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
             "title": book.get("title") or "", "narrator": (book.get("narrator") or "").split(",")[0].strip(),
             "year": (book.get("release_date") or "")[:4], "asin": (book.get("asin") or "").strip()}
     if book.get("edition_id"):

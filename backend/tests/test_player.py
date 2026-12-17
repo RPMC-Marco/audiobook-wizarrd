@@ -222,3 +222,20 @@ def test_device_info_from_app_headers():
     # ohne App-Version (Browser, ältere App) bleibt die feste Kennzahl, fremde Zeichen fallen weg
     assert player_mod.device_info({}, "2") == {"clientName": "AudioBook Wizarrd Android", "clientVersion": "2"}
     assert "model" not in player_mod.device_info({"x-abw-app": "2.19", "x-abw-model": "<script>"}, "1")
+
+
+def test_listen_fuer_android_auto():
+    c, eid, eid2, ids, other = _setup()
+    c.execute("UPDATE book SET runtime_min=100, author='Ann Author, Bob Co'")
+    toread.add(1, "edition", eid)
+    toread.add(1, "edition", eid2)
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.25,0,'2026-11-20T00:00:00+00:00')", (ids[0],))
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.5,0,'2026-11-22T00:00:00+00:00')", (other,))
+    s = player.shelf(1)
+    # Weiterhören: zuletzt gehörtes zuerst, mit Restzeit; Als Nächstes ohne die schon angefangenen
+    assert [x["book_id"] for x in s["continue"]] == [other, ids[0]]
+    assert s["continue"][1]["min_left"] == 75 and s["continue"][1]["author"] == "Ann Author"
+    assert s["continue"][1]["cover"] == "/api/cover/item1"
+    assert other not in [x["book_id"] for x in s["next"]] and ids[0] not in [x["book_id"] for x in s["next"]]
+    r = TestClient(api.app).get("/api/player/shelf")
+    assert r.status_code == 200 and set(r.json()) == {"continue", "next"}

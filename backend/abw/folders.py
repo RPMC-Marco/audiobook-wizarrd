@@ -1,11 +1,14 @@
 """Ordnerstruktur beim Ablegen: einstellbares Schema mit Platzhaltern.
 
-Platzhalter: {author} {series} {seq} {title} {narrator} {year} {asin}. «/» trennt Ordner, der letzte Teil ist der Buchordner.
+Platzhalter: {author} {authors} {series} {seq} {title} {narrator} {year} {asin}. {author} ist der erste Autor, {authors}
+alle mit « & » verbunden. «/» trennt Ordner, der letzte Teil ist der Buchordner.
 Text in <…> fällt weg, wenn ein Platzhalter darin leer ist: «<Book {seq} - >{title}» wird ohne Bandnummer nur «{title}».
 {seq:00} füllt die Bandnummer mit Nullen auf, so viele Stellen wie Nullen: aus 1 wird 01, aus 2.5 wird 02.5."""
 import re
 
-KEYS = ("author", "series", "seq", "title", "narrator", "year", "asin")
+from . import config
+
+KEYS = ("author", "authors", "series", "seq", "title", "narrator", "year", "asin")
 SERIES_DEFAULT = "{series}/<Book {seq} - >{title}"
 SINGLE_DEFAULT = "Standalone - {author}/{title}"
 # Vorlagen für Einrichtung und Einstellungen: (Serie, Einzelbuch)
@@ -21,7 +24,11 @@ PAD = re.compile(r"\{seq:(0+)\}")
 OPT = re.compile(r"<([^<>]*)>")
 
 
-def clean(name: str) -> str:
+def clean(name: str, safe: bool | None = None) -> str:
+    """Ordner- oder Dateiname ohne unzulässige Zeichen. safe (Grundwert: Einstellung FOLDER_SAFE) ersetzt auch «:» durch
+    « - »: unter Windows, über SMB ohne Zeichen-Abbildung und auf exFAT ist er so unzulässig wie «?»."""
+    if config.FOLDER_SAFE if safe is None else safe:
+        name = re.sub(r"\s*:\s*", " - ", name)
     return re.sub(r"\s+", " ", re.sub(r'[/\\\0<>|"?*]', " ", name)).strip(" .")
 
 
@@ -70,7 +77,7 @@ def _segments(scheme: str) -> list[str]:
     return [*out, cur]
 
 
-def split(scheme: str, vals: dict) -> tuple[list[str], list[str]]:
+def split(scheme: str, vals: dict, safe: bool | None = None) -> tuple[list[str], list[str]]:
     """Ordnerteile zum Schema, getrennt in Gruppe (Serie, Autor) und Band. Leere Teile fallen weg."""
     v = {k: str(vals.get(k) or "").strip() for k in KEYS}
     fill = lambda text: PH.sub(lambda m: v.get(m.group(1), ""), PAD.sub(lambda m: _pad(v["seq"], len(m.group(1))), text))
@@ -78,15 +85,15 @@ def split(scheme: str, vals: dict) -> tuple[list[str], list[str]]:
     head, tail = [], []
     for seg in _segments(scheme):
         target = tail if tail or BOOK_KEYS & set(PH.findall(_plain(seg))) else head
-        target.extend(p for p in (clean(fill(x)) for x in opt(seg).split("/")) if p)
+        target.extend(p for p in (clean(fill(x), safe) for x in opt(seg).split("/")) if p)
     if not tail:
-        tail = [clean(v["title"]) or "Unbenannt"]
+        tail = [clean(v["title"], safe) or "Unbenannt"]
     return head, tail
 
 
-def render(scheme: str, vals: dict) -> tuple[str, str]:
+def render(scheme: str, vals: dict, safe: bool | None = None) -> tuple[str, str]:
     """Ordner und Buchordner zum Schema."""
-    head, tail = split(scheme, vals)
+    head, tail = split(scheme, vals, safe)
     parts = head + tail
     return "/".join(parts[:-1]), parts[-1]
 
@@ -114,16 +121,17 @@ def volume_prefix(scheme: str, seq: str | None) -> re.Pattern | None:
 
 
 SAMPLES = [
-    {"author": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007", "asin": "B0EXAMPLE1"},
-    {"author": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001", "asin": "B0EXAMPLE2"},
+    {"author": "Brandon Sanderson", "authors": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007", "asin": "B0EXAMPLE1"},
+    {"author": "Terry Pratchett", "authors": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001", "asin": "B0EXAMPLE2"},
 ]
-SINGLE_SAMPLE = {"author": "Andy Weir", "title": "Project Hail Mary", "narrator": "Ray Porter", "year": "2021", "asin": "B0EXAMPLE3"}
+SINGLE_SAMPLE = {"author": "Yuval Noah Harari", "authors": "Yuval Noah Harari", "title": "Sapiens: A Brief History of Humankind",
+                 "narrator": "Derek Perkins", "year": "2015", "asin": "B0EXAMPLE3"}
 
 
-def preview(series: str, single: str) -> dict:
+def preview(series: str, single: str, safe: bool | None = None) -> dict:
     err = problem(series) or problem(single, single=True)
     if err:
         return {"ok": False, "text": err, "examples": []}
-    ex = ["/".join(p for p in render(series, s) if p) for s in SAMPLES]
-    ex.append("/".join(p for p in render(single, SINGLE_SAMPLE) if p))
+    ex = ["/".join(p for p in render(series, s, safe) if p) for s in SAMPLES]
+    ex.append("/".join(p for p in render(single, SINGLE_SAMPLE, safe) if p))
     return {"ok": True, "text": "", "examples": ex}

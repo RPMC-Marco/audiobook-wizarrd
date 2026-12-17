@@ -26,8 +26,11 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.CommandButton;
+import androidx.media3.datasource.DataSourceBitmapLoader;
+import androidx.media3.session.CacheBitmapLoader;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
-import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.SessionCommand;
 import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionResult;
@@ -35,6 +38,7 @@ import androidx.media3.session.SessionResult;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.SettableFuture;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -49,6 +53,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,7 +62,7 @@ import java.util.concurrent.Executors;
 /** Wiedergabe, Hörfortschritt, Schlaf-Timer und nächstes Buch laufen hier weiter, auch wenn die WebView pausiert
  *  oder der Bildschirm gesperrt ist. Die Weboberfläche steuert über MainActivity. */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-public class PlaybackService extends MediaSessionService {
+public class PlaybackService extends MediaLibraryService {
     public static final String ACTION_PLAY_BOOK = "app.audiobookwizarrd.PLAY_BOOK";
     public static final String ACTION_STOP = "app.audiobookwizarrd.STOP";
     public static final String EXTRA_ORIGIN = "origin", EXTRA_COOKIE = "cookie", EXTRA_BOOK = "book", EXTRA_SPEED = "speed", EXTRA_AUTOPLAY = "autoplay";
@@ -64,6 +70,9 @@ public class PlaybackService extends MediaSessionService {
     private static final SessionCommand EXTEND = new SessionCommand("abw.sleep.extend", Bundle.EMPTY);
     private static final SessionCommand BACK = new SessionCommand("abw.skip.back", Bundle.EMPTY);
     private static final SessionCommand FORWARD = new SessionCommand("abw.skip.forward", Bundle.EMPTY);
+    // Nur in Android Auto: Kapitel zurück und Tempo umschalten
+    private static final SessionCommand CHAPTER = new SessionCommand("abw.chapter.back", Bundle.EMPTY);
+    private static final SessionCommand SPEED = new SessionCommand("abw.speed.next", Bundle.EMPTY);
     /** Gleicher Prozess wie MainActivity: die Oberfläche fragt Timer und Status direkt ab (nur Hauptthread). */
     static volatile PlaybackService instance;
 
@@ -71,7 +80,12 @@ public class PlaybackService extends MediaSessionService {
     private ChapterPlayer chapterPlayer;
     private int shownChapter = -1;
     private DefaultHttpDataSource.Factory dataSource;
-    private MediaSession session;
+    private MediaLibrarySession session;
+    /** Verbundene Android-Auto-Controller (Paketnamen); solange einer da ist, gibt es Kapitel- und Tempo-Knopf. */
+    private final HashSet<String> cars = new HashSet<>();
+    private final HashMap<String, Integer> carCount = new HashMap<>();
+    /** Audiobookshelf-Element des Covers des laufenden Buchs, für Widget und Auto. */
+    private String coverItem = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Long> offsets = new ArrayList<>();
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -134,6 +148,7 @@ public class PlaybackService extends MediaSessionService {
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean playing) {
                 collectTime();
+                updateWidget();
                 if (playing) {
                     lastPlayingAt = SystemClock.elapsedRealtime();
                     onResume();
@@ -143,7 +158,7 @@ public class PlaybackService extends MediaSessionService {
                 }
             }
             @Override public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_READY) loading = false;
+                if (state == Player.STATE_READY) { loading = false; updateWidget(); }
                 if (state == Player.STATE_ENDED && hasSession()) bookEnded();
             }
             @Override public void onPlayerError(@NonNull androidx.media3.common.PlaybackException e) {
@@ -166,9 +181,11 @@ public class PlaybackService extends MediaSessionService {
             }
         });
         chapterPlayer = new ChapterPlayer(player);
-        session = new MediaSession.Builder(this, chapterPlayer).setCallback(new MediaSession.Callback() {
+        session = new MediaLibrarySession.Builder(this, chapterPlayer, new MediaLibrarySession.Callback() {
             @NonNull @Override public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c) {
-                SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(EXTEND).add(BACK).add(FORWARD).build();
+                if (isCar(c)) { carConnected(c.getPackageName(), true); handler.post(PlaybackService.this::settingsChanged); }
+                SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                    .add(EXTEND).add(BACK).add(FORWARD).add(CHAPTER).add(SPEED).build();
                 MediaSession.ConnectionResult.AcceptedResultBuilder result = new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
                     .setAvailableSessionCommands(commands).setMediaButtonPreferences(buttons());
                 // Benachrichtigung und Sperrbildschirm: Sekunden springen statt Datei vor/zurück
@@ -182,23 +199,143 @@ public class PlaybackService extends MediaSessionService {
                 if (EXTEND.customAction.equals(command.customAction)) extendSleep(5);
                 else if (BACK.customAction.equals(command.customAction)) skip(-PlayerPrefs.settings(PlaybackService.this).skipBack);
                 else if (FORWARD.customAction.equals(command.customAction)) skip(PlayerPrefs.settings(PlaybackService.this).skipForward);
+                else if (CHAPTER.customAction.equals(command.customAction)) chapterBack();
+                else if (SPEED.customAction.equals(command.customAction)) nextSpeed();
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
-        }).build();
+            @Override public void onDisconnected(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo c) {
+                if (isCar(c)) { carConnected(c.getPackageName(), false); handler.post(PlaybackService.this::settingsChanged); }
+            }
+            @NonNull @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(@NonNull MediaLibrarySession s,
+                    @NonNull MediaSession.ControllerInfo c, @Nullable LibraryParams params) {
+                return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.root(), params));
+            }
+            @NonNull @Override public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(@NonNull MediaLibrarySession s,
+                    @NonNull MediaSession.ControllerInfo c, @NonNull String parentId, int page, int pageSize, @Nullable LibraryParams params) {
+                if (page > 0) return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.of(), params));
+                SettableFuture<LibraryResult<ImmutableList<MediaItem>>> result = SettableFuture.create();
+                String reader = c.getPackageName();
+                network.execute(() -> {
+                    ImmutableList<MediaItem> items = CarLibrary.children(PlaybackService.this, parentId);
+                    for (MediaItem item : items) CarLibrary.grant(PlaybackService.this, reader, item);
+                    result.set(LibraryResult.ofItemList(items, params));
+                });
+                return result;
+            }
+            @NonNull @Override public ListenableFuture<LibraryResult<MediaItem>> onGetItem(@NonNull MediaLibrarySession s,
+                    @NonNull MediaSession.ControllerInfo c, @NonNull String mediaId) {
+                MediaItem item = CarLibrary.known(mediaId);
+                return Futures.immediateFuture(item != null ? LibraryResult.ofItem(item, null) : LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE));
+            }
+            /** Android Auto spielt ein Buch aus der Liste: wie in der App starten und die Tracks an Media3 übergeben. */
+            @NonNull @Override public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(@NonNull MediaSession s,
+                    @NonNull MediaSession.ControllerInfo c, @NonNull List<MediaItem> items, int startIndex, long startPositionMs) {
+                int book = items.size() == 1 ? CarShelf.bookOf(items.get(0).mediaId) : 0;
+                CharSequence query = items.size() == 1 ? items.get(0).requestMetadata.searchQuery : null;
+                if (book > 0) return playFromCar(book);
+                if (query == null) return MediaLibrarySession.Callback.super.onSetMediaItems(s, c, items, startIndex, startPositionMs);
+                // Sprachsuche: passendes Buch suchen, ohne Treffer das zuletzt gehörte
+                SettableFuture<MediaSession.MediaItemsWithStartPosition> found = SettableFuture.create();
+                network.execute(() -> {
+                    int hit = CarLibrary.search(PlaybackService.this, query.toString());
+                    if (hit <= 0) hit = PlayerWidget.lastBook(PlaybackService.this);
+                    if (hit <= 0) { found.setException(new IllegalStateException("Kein Treffer")); return; }
+                    found.setFuture(playFromCar(hit));
+                });
+                return found;
+            }
+            /** Play ohne gewähltes Buch (etwa beim Verbinden mit dem Auto): das zuletzt gehörte. */
+            @NonNull @Override public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(@NonNull MediaSession s,
+                    @NonNull MediaSession.ControllerInfo c) {
+                int book = PlayerWidget.lastBook(PlaybackService.this);
+                if (book <= 0) book = OfflineStore.lastBook(PlaybackService.this);
+                if (book <= 0) return Futures.immediateFailedFuture(new UnsupportedOperationException("Kein Buch zum Weiterhören"));
+                return playFromCar(book);
+            }
+        }).setBitmapLoader(new CacheBitmapLoader(new DataSourceBitmapLoader(DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(),
+            new DefaultDataSource.Factory(this), null, 512))).build();
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         handler.postDelayed(ticker, 1000);
     }
-    @Override public MediaSession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) { return session; }
+    @Override public MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) { return session; }
+
+    // ---------- Android Auto ----------
+
+    private boolean isCar(MediaSession.ControllerInfo c) { return session != null && (session.isAutoCompanionController(c) || session.isAutomotiveController(c)); }
+    private void carConnected(String pkg, boolean on) {
+        synchronized (cars) {
+            int n = Math.max(0, carCount.getOrDefault(pkg, 0) + (on ? 1 : -1));
+            if (n == 0) { carCount.remove(pkg); cars.remove(pkg); } else { carCount.put(pkg, n); cars.add(pkg); }
+        }
+    }
+    private boolean carActive() { synchronized (cars) { return !cars.isEmpty(); } }
+    /** Buch für Android Auto starten; die Tracks gehen über die Rückgabe an Media3, das sie setzt und abspielt. */
+    private ListenableFuture<MediaSession.MediaItemsWithStartPosition> playFromCar(int book) {
+        String[] auth = CoverProvider.credentials(this);
+        if (auth == null) return Futures.immediateFailedFuture(new IllegalStateException(L.t("Am Handy in ABW anmelden", "Sign in to ABW on your phone", "Connectez-vous à ABW sur le téléphone")));
+        SettableFuture<MediaSession.MediaItemsWithStartPosition> target = SettableFuture.create();
+        handler.post(() -> { autoplay = true; startBook(auth[0], auth[1], book, PlayerPrefs.speed(this, book), target); });
+        return target;
+    }
+    /** Anfang des laufenden Kapitels, kurz danach das vorherige; ohne Kapitel die Datei. */
+    private void chapterBack() {
+        if (player.getMediaItemCount() == 0) return;
+        long[] starts = chapterStarts.length > 0 ? chapterStarts : offsetArray();
+        seekGlobal(CarShelf.chapterBack(starts, globalTimeMs()));
+    }
+    private void nextSpeed() {
+        if (player.getMediaItemCount() == 0) return;
+        float rate = CarShelf.nextSpeed(player.getPlaybackParameters().speed);
+        player.setPlaybackSpeed(rate);
+        if (bookId > 0) PlayerPrefs.saveSpeed(this, bookId, rate);
+        settingsChanged();
+    }
+    private static int speedIcon(float rate) {
+        if (rate < 1.1f) return CommandButton.ICON_PLAYBACK_SPEED_1_0;
+        if (rate < 1.3f) return CommandButton.ICON_PLAYBACK_SPEED_1_2;
+        if (rate < 1.6f) return CommandButton.ICON_PLAYBACK_SPEED_1_5;
+        if (rate < 1.9f) return CommandButton.ICON_PLAYBACK_SPEED_1_8;
+        return CommandButton.ICON_PLAYBACK_SPEED_2_0;
+    }
+
+    // ---------- Widget ----------
+
+    /** Stand für das Widget: Titel, Kapitel mit Restzeit, Fortschritt im Kapitel (0–1000), Cover. */
+    private void updateWidget() {
+        if (player.getMediaItemCount() == 0 || bookId <= 0) { PlayerWidget.live(this, false); return; }
+        MediaItem item = player.getCurrentMediaItem();
+        String title = item == null || item.mediaMetadata.title == null ? "" : item.mediaMetadata.title.toString();
+        long pos = globalTimeMs(), length = bookLengthMs();
+        float rate = Math.max(0.1f, player.getPlaybackParameters().speed);
+        long minutes = length > 0 ? Math.round(Math.max(0, length - pos) / rate / 60_000.0) : 0;
+        int chapter = currentChapter();
+        int progress;
+        if (chapter >= 0) {
+            long start = chapterStarts[chapter], end = PlaybackPosition.chapterEndMs(chapterStarts, chapterEnds, chapter, length);
+            progress = (int) Math.round(1000.0 * (pos - start) / Math.max(1, end - start));
+        } else progress = length > 0 ? (int) Math.round(1000.0 * pos / length) : 0;
+        PlayerWidget.show(this, bookId, title, CarShelf.widgetLine(player.isPlaying(), chapter, chapterStarts.length, minutes), progress, coverItem,
+            player.isPlaying() || player.getPlayWhenReady(), true);
+    }
+    /** Knopf im Widget (nur bei laufendem Dienst, Hauptthread). */
+    void widgetCommand(String command) {
+        if (player.getMediaItemCount() == 0) { updateWidget(); return; }
+        PlayerPrefs.Settings s = PlayerPrefs.settings(this);
+        if ("toggle".equals(command)) { if (player.isPlaying()) player.pause(); else player.play(); }
+        else if ("back".equals(command)) skip(-s.skipBack);
+        else if ("forward".equals(command)) skip(s.skipForward);
+        updateWidget();
+    }
 
     private int syncCountdown = 10;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             tickSleep();
             int chapter = currentChapter();
-            if (chapter != shownChapter) { shownChapter = chapter; chapterPlayer.refresh(); }
+            if (chapter != shownChapter) { shownChapter = chapter; chapterPlayer.refresh(); updateWidget(); }
             if (--syncCountdown <= 0) {
                 syncCountdown = 10;
-                if (hasSession() && player.isPlaying()) { collectTime(); sync(false); }
+                if (hasSession() && player.isPlaying()) { collectTime(); sync(false); updateWidget(); }
                 preferFiles();
             }
             handler.postDelayed(this, 1000);
@@ -274,6 +411,13 @@ public class PlaybackService extends MediaSessionService {
             .setDisplayName(L.t(s.skipBack + " Sekunden zurück", s.skipBack + " seconds back", s.skipBack + " secondes en arrière")).build());
         list.add(new CommandButton.Builder(PlayerPrefs.skipIcon(s.skipForward, true)).setSessionCommand(FORWARD).setSlots(CommandButton.SLOT_FORWARD)
             .setDisplayName(L.t(s.skipForward + " Sekunden vor", s.skipForward + " seconds forward", s.skipForward + " secondes en avant")).build());
+        if (carActive()) {
+            list.add(new CommandButton.Builder(CommandButton.ICON_PREVIOUS).setSessionCommand(CHAPTER).setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(L.t("Kapitel zurück", "Previous chapter", "Chapitre précédent")).build());
+            float rate = player == null ? 1f : player.getPlaybackParameters().speed;
+            list.add(new CommandButton.Builder(speedIcon(rate)).setSessionCommand(SPEED).setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(L.t("Tempo ", "Speed ", "Vitesse ") + String.format(java.util.Locale.ROOT, "%.1f", rate).replace(".", L.t(",", ".", ",")) + "×").build());
+        }
         if (!"off".equals(sleepMode)) list.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED).setDisplayName("+5 min")
             .setCustomIconResId(android.R.drawable.ic_input_add).setSessionCommand(EXTEND).setSlots(CommandButton.SLOT_OVERFLOW).build());
         return list.build();
@@ -498,7 +642,7 @@ public class PlaybackService extends MediaSessionService {
             }
             final int nextId = id;
             handler.post(() -> {
-                if (call == sequence && nextId > 0 && PlayerPrefs.settings(this).autoNext) { autoplay = true; startBook(base, cookie, nextId, PlayerPrefs.speed(this, nextId)); }
+                if (call == sequence && nextId > 0 && PlayerPrefs.settings(this).autoNext) { autoplay = true; startBook(base, cookie, nextId, PlayerPrefs.speed(this, nextId), null); }
                 OfflineStore.sync(this, base, cookie, true);
             });
         });
@@ -518,11 +662,12 @@ public class PlaybackService extends MediaSessionService {
         if (book <= 0 || cookie == null || origin == null || !origin.equals(getSharedPreferences("abw", MODE_PRIVATE).getString("server", ""))) return result;
         float speed = intent.getFloatExtra(EXTRA_SPEED, PlayerPrefs.speed(this, book));
         autoplay = intent.getBooleanExtra(EXTRA_AUTOPLAY, true);
-        startBook(origin, cookie, book, speed);
+        startBook(origin, cookie, book, speed, null);
         return result;
     }
 
-    private void startBook(String origin, String cookie, int book, float speed) {
+    /** target: Android Auto wartet auf die Tracks; dann setzt Media3 sie und spielt, statt dass der Dienst es tut. */
+    private void startBook(String origin, String cookie, int book, float speed, @Nullable SettableFuture<MediaSession.MediaItemsWithStartPosition> target) {
         final int call = ++sequence;
         if (hasSession()) sync(true);
         lastPlayingAt = 0;
@@ -543,13 +688,13 @@ public class PlaybackService extends MediaSessionService {
         }
         final float rate = speed >= 0.5f && speed <= 3f ? speed : 1f;
         JSONObject local = OfflineStore.ready(this, book);
-        if (local != null) { startLocal(origin, cookie, book, rate, local, call, -1); return; }
+        if (local != null) { startLocal(origin, cookie, book, rate, local, call, -1, target); return; }
         OfflineStore.sync(this, origin, cookie, false);
         network.execute(() -> {
             String createdSession = null;
             try {
                 progress.retryPending();
-                if (call != sequence) return;
+                if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
                 JSONObject body = new JSONObject(); body.put("book_id", book);
                 JSONObject info = request(origin, cookie, "/api/player/start", body);
                 String id = info.getString("id");
@@ -574,6 +719,8 @@ public class PlaybackService extends MediaSessionService {
                 // Only a relative, canonical cover route may reach the controller; never pass credentials.
                 String coverPath = info.optString("coverUrl", "");
                 if (!coverPath.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) coverPath = "";
+                final String cover = CarShelf.coverItem(coverPath);
+                android.net.Uri art = CoverProvider.uri(this, cover);
                 for (int i = 0; i < tracks.length(); i++) {
                     JSONObject track = tracks.getJSONObject(i);
                     String path = track.getString("url");
@@ -593,33 +740,40 @@ public class PlaybackService extends MediaSessionService {
                     timeline.putLong("trackDurationMs", durations.get(i));
                     if (!coverPath.isEmpty()) timeline.putString("coverUrl", coverPath);
                     items.add(new MediaItem.Builder().setUri(uri)
-                        .setMediaMetadata(new MediaMetadata.Builder().setTitle(title).setArtist(author).setExtras(timeline).build()).build());
+                        .setMediaMetadata(new MediaMetadata.Builder().setTitle(title).setArtist(author).setArtworkUri(art).setExtras(timeline).build()).build());
                 }
                 CountDownLatch delivered = new CountDownLatch(1);
                 final boolean[] accepted = {false};
                 handler.post(() -> {
                     try {
-                        if (call != sequence) return;
+                        if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
                         sessionId = id;
                         accepted[0] = true;
+                        coverItem = cover;
                         chapterStarts = cs;
                         chapterEnds = ce;
                         offsets.clear(); offsets.addAll(starts);
                         dataSource.setDefaultRequestProperties(Collections.singletonMap("Cookie", cookie));
-                        player.setMediaItems(items);
+                        if (target == null) player.setMediaItems(items);
                         player.setPlaybackSpeed(rate);
                         long initial = Math.max(0, Math.round(info.optDouble("currentTime", 0) * 1000));
                         long[] os = new long[starts.size()];
                         for (int i = 0; i < os.length; i++) os[i] = starts.get(i);
-                        player.prepare();
-                        player.seekTo(PlaybackPosition.trackFor(os, initial), PlaybackPosition.localMs(os, initial));
-                        if (autoplay) player.play();
+                        if (target != null) {
+                            target.set(new MediaSession.MediaItemsWithStartPosition(items, PlaybackPosition.trackFor(os, initial), PlaybackPosition.localMs(os, initial)));
+                        } else {
+                            player.prepare();
+                            player.seekTo(PlaybackPosition.trackFor(os, initial), PlaybackPosition.localMs(os, initial));
+                            if (autoplay) player.play();
+                        }
+                        prefetchCover(cover);
                     } finally { delivered.countDown(); }
                 });
                 delivered.await();
                 if (!accepted[0]) progress.send(id, true, 0, 0);
             } catch (Exception e) {
                 if (createdSession != null) progress.send(createdSession, true, 0, 0);
+                if (target != null) target.setException(e);
                 handler.post(() -> {
                     if (call != sequence) return;
                     loading = false;
@@ -633,7 +787,8 @@ public class PlaybackService extends MediaSessionService {
 
     /** Geladenes Buch aus den Dateien spielen. Position: bei Netz der Stand vom Server (kann von einem anderen Gerät
      *  sein), ausser es wartet noch offline Gehörtes dieses Buchs; ohne Netz der Stand im Gerät. */
-    private void startLocal(String origin, String cookie, int book, float rate, JSONObject local, int call, long at) {
+    private void startLocal(String origin, String cookie, int book, float rate, JSONObject local, int call, long at,
+                            @Nullable SettableFuture<MediaSession.MediaItemsWithStartPosition> target) {
         network.execute(() -> {
             long initial = at >= 0 ? at : Math.max(0, local.optLong("positionMs", 0));
             if (at < 0 && !OfflineStore.hasPending(this, book)) {
@@ -644,7 +799,7 @@ public class PlaybackService extends MediaSessionService {
             }
             final long start = initial;
             handler.post(() -> {
-                if (call != sequence) return;
+                if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
                 try {
                     JSONArray tracks = local.getJSONArray("tracks");
                     JSONArray chapters = local.optJSONArray("chapters");
@@ -656,6 +811,8 @@ public class PlaybackService extends MediaSessionService {
                     }
                     String cover = local.optString("cover", "");
                     if (!cover.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) cover = "";
+                    String item = CarShelf.coverItem(cover);
+                    android.net.Uri art = CoverProvider.uri(this, item);
                     ArrayList<MediaItem> items = new ArrayList<>();
                     ArrayList<Long> starts = new ArrayList<>();
                     for (int i = 0; i < tracks.length(); i++) {
@@ -673,7 +830,7 @@ public class PlaybackService extends MediaSessionService {
                         if (!cover.isEmpty()) timeline.putString("coverUrl", cover);
                         items.add(new MediaItem.Builder().setUri(android.net.Uri.fromFile(new File(t.getString("file"))))
                             .setMediaMetadata(new MediaMetadata.Builder().setTitle(local.optString("title", L.t("Hörbuch", "Audiobook", "Livre audio")))
-                                .setArtist(local.optString("author", "")).setExtras(timeline).build()).build());
+                                .setArtist(local.optString("author", "")).setArtworkUri(art).setExtras(timeline).build()).build());
                     }
                     chapterStarts = cs;
                     chapterEnds = ce;
@@ -686,14 +843,20 @@ public class PlaybackService extends MediaSessionService {
                     long total = bookLengthFrom(local, os, tracks);
                     long from = total > 0 && start >= total - 30_000 ? 0 : start;
                     localStartMs = from;
-                    player.setMediaItems(items);
+                    coverItem = item;
                     player.setPlaybackSpeed(rate);
-                    player.prepare();
-                    player.seekTo(PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from));
-                    if (autoplay) player.play();
+                    if (target != null) target.set(new MediaSession.MediaItemsWithStartPosition(items, PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from)));
+                    else {
+                        player.setMediaItems(items);
+                        player.prepare();
+                        player.seekTo(PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from));
+                        if (autoplay) player.play();
+                    }
+                    prefetchCover(item);
                     syncedAt = 0;
                     OfflineStore.sync(this, origin, cookie, false);
                 } catch (Exception e) {
+                    if (target != null) target.setException(e);
                     loading = false;
                     error = L.t("Offline-Buch: ", "Offline book: ", "Livre hors ligne : ") + e.getMessage();
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -725,7 +888,7 @@ public class PlaybackService extends MediaSessionService {
         autoplay = play;
         error = "";
         loading = true;
-        startLocal(origin, cookie, book, rate, local, ++sequence, at);
+        startLocal(origin, cookie, book, rate, local, ++sequence, at, null);
         return true;
     }
     private static long bookLengthFrom(JSONObject local, long[] os, JSONArray tracks) {
@@ -733,9 +896,18 @@ public class PlaybackService extends MediaSessionService {
         return Math.max(last, Math.round(local.optDouble("duration", 0) * 1000));
     }
 
+    /** Cover in den Cache holen (Widget liest nur von dort) und Android Auto die Adresse freigeben. */
+    private void prefetchCover(String item) {
+        if (item == null || item.isEmpty()) return;
+        android.net.Uri art = CoverProvider.uri(this, item);
+        synchronized (cars) { for (String pkg : cars) grantUriPermission(pkg, art, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        network.execute(() -> { if (CoverProvider.fetch(this, item) != null) handler.post(this::updateWidget); });
+    }
+
     @Override public void onDestroy() {
         ++sequence;
         instance = null;
+        PlayerWidget.live(this, false);
         handler.removeCallbacks(ticker);
         sensors.unregisterListener(shake);
         if (tone != null) tone.release();

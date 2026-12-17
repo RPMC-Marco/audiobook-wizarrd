@@ -18,6 +18,15 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   +5 min in the notification, automatic at night), seconds back/forward and the current chapter as progress bar in the notification, and the next
   book after the end. The web interface talks to it through a
   JavaScript bridge (`window.ABWAndroid`, versioned; older apps fall back to playback in the WebView).
+- **Android Auto** (`PlaybackService` as Media3 `MediaLibraryService`, `CarLibrary`, `CarShelf`): three tabs – Continue listening
+  (books in progress), Next (next volume of your series, from the server's `/api/player/shelf`) and Offline (books on the
+  phone). Playback screen: chapter back, seconds back/forward, play/pause and speed (1.0–2.0×). Voice search ("play … on
+  AudioBook Wizarrd") looks through the three tabs. Covers come through a non-exported `CoverProvider` that grants read access
+  to Android Auto only. Android Auto shows apps that are not from the Play Store only after enabling *Unknown sources*: open
+  Android Auto's settings, tap the version ten times, then developer settings → *Unknown sources*.
+- **Home screen widget** (`PlayerWidget`, 4 × 1): cover, title, chapter with time left and progress, seconds back, play/pause,
+  seconds forward. Narrower than about 3 cells it keeps only cover and play. While playback isn't running it shows the last book,
+  and play opens the app, which continues it.
 - **Offline** (`OfflineStore`, `OfflineRules`): network (Wi-Fi only or also mobile data) and storage limit (3–10 GB) are asked
   once. The app asks the server for a plan (current book, then the next 3 volumes of the series, at the end of a series the first
   volume of the next one) and downloads the files with Android's DownloadManager. A book becomes "current" after 10 minutes of

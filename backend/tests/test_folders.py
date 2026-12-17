@@ -99,3 +99,39 @@ def test_schema_speichern_und_vorschau(monkeypatch):
     finally:
         config.save(db.conn(), {"FOLDER_SERIES": None})
     assert config.FOLDER_SERIES == folders.SERIES_DEFAULT
+
+
+def test_windows_sichere_namen():
+    assert folders.clean("Eric Holler: Wo ist Lisa?", safe=True) == "Eric Holler - Wo ist Lisa"
+    assert folders.clean("RE:Birth", safe=True) == "RE - Birth"
+    assert folders.clean("Eric Holler: Wo ist Lisa?", safe=False) == "Eric Holler: Wo ist Lisa"
+    vals = {**MISTBORN, "title": "Mistborn: The Well of Ascension"}
+    assert folders.render(folders.SERIES_DEFAULT, vals, safe=True)[1] == "Book 2 - Mistborn - The Well of Ascension"
+    assert folders.preview(folders.SERIES_DEFAULT, folders.SINGLE_DEFAULT, safe=True)["examples"][-1].endswith("Sapiens - A Brief History of Humankind")
+    assert ":" in folders.preview(folders.SERIES_DEFAULT, folders.SINGLE_DEFAULT, safe=False)["examples"][-1]
+
+
+def test_platzhalter_alle_autoren(monkeypatch):
+    db.init()
+    monkeypatch.setattr(config, "FOLDER_SINGLE", "{authors}/{title}")
+    bk = {"edition_id": None, "lang": "en", "title": "Relic", "author": "Douglas Preston, Lincoln Child, Jane Doe - translator"}
+    assert importer.target_rel(bk, fit_existing=False) == ("Douglas Preston & Lincoln Child", "Relic")
+    assert folders.problem("{authors}/{title}", single=True) is None
+
+
+def test_bestehende_installation_behaelt_doppelpunkt(monkeypatch):
+    db.init()
+    c = db.conn()
+    c.execute("DELETE FROM setting WHERE key IN ('mig:folder_safe', 'cfg:FOLDER_SAFE')")
+    try:
+        if not c.execute("SELECT 1 FROM book WHERE rel_path IS NOT NULL").fetchone():
+            c.execute("INSERT INTO book(lang, title, owned, rel_path) VALUES('en', 'Alt', 1, 'Alt')")
+        monkeypatch.delenv("ABW_FOLDER_SAFE", raising=False)
+        db.migrate_folder_safe(c)
+        assert c.execute("SELECT value FROM setting WHERE key='cfg:FOLDER_SAFE'").fetchone()[0] == "0"
+        c.execute("DELETE FROM setting WHERE key='cfg:FOLDER_SAFE'")
+        db.migrate_folder_safe(c)  # läuft nur einmal
+        assert not c.execute("SELECT 1 FROM setting WHERE key='cfg:FOLDER_SAFE'").fetchone()
+    finally:
+        c.execute("DELETE FROM setting WHERE key='cfg:FOLDER_SAFE'")
+        config.reload(c)

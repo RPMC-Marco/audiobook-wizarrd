@@ -51,6 +51,8 @@ FIELDS: dict[str, Field] = {
     # Ordnerstruktur beim Ablegen (siehe folders.py)
     "FOLDER_SERIES": Field("ABW_FOLDER_SERIES", "scheme", "{series}/<Book {seq} - >{title}", "folders"),
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),
+    # «:» in Namen durch « - » ersetzen (Windows, SMB, exFAT); bestehende Installationen behalten «:», siehe db.migrate_folder_safe
+    "FOLDER_SAFE": Field("ABW_FOLDER_SAFE", "bool", "1", "folders"),
     "PROWLARR_URL": Field("PROWLARR_URL", "url", "", "prowlarr"),
     "PROWLARR_API_KEY": Field("PROWLARR_API_KEY", "secret", "", "prowlarr"),
     "USENET_INDEXER_IDS": Field("USENET_INDEXER_IDS", "ids", "", "prowlarr"),

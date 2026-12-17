@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, FolderInput, Loader2, Undo2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, FolderInput, Loader2, Undo2 } from 'lucide-react'
 import { api, fmtDateTime, fmtNum, useData } from './api'
 import { Button, Chip } from './ui'
 import { t } from './i18n'
@@ -13,10 +13,11 @@ interface Moved { id: number; book_id: number; title: string | null; lang: strin
 interface Job { running: boolean; done: number; total: number; current: string | null; failed: { book_id: number; title: string | null; error: string }[]; text: string | null }
 interface Overview {
   scheme_series: string; scheme_single: string; total: number; fits: number; ready_count: number; blocked_count: number
-  kinds: { name: number; group: number }; ready: Proposal[]; blocked: Proposal[]; moved: Moved[]; job: Job
+  kinds: { name: number; group: number }; ready: Proposal[]; blocked: Proposal[]; ignored: Proposal[]; ignored_count: number
+  moved: Moved[]; job: Job
 }
 
-type Show = 'name' | 'group' | 'blocked' | 'moved'
+type Show = 'name' | 'group' | 'blocked' | 'ignored' | 'moved'
 const BATCH = 25
 
 function Path({ from, to }: { from: string; to: string }) {
@@ -60,16 +61,16 @@ export function FolderCheckPanel() {
   if (!data) return <div className="skeleton h-32 rounded-xl" />
   const now = job ?? data.job
   const running = now.running
-  const run = async (key: number | 'all', path: string, body?: object) => {
+  const run = async (key: number | 'all', path: string, body?: object, method = 'POST') => {
     setBusy(key); setMsg(null)
     try {
-      const r = await api<{ text: string }>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined })
+      const r = await api<{ text: string }>(path, { method, body: body ? JSON.stringify(body) : undefined })
       setMsg(r.text)
       if (key === 'all') follow()
       else reload()
     } catch (e) { setMsg((e as Error).message) } finally { setBusy(null) }
   }
-  const items = show === 'blocked' ? data.blocked : data.ready.filter(p => p.kind === show)
+  const items = show === 'blocked' ? data.blocked : show === 'ignored' ? data.ignored : data.ready.filter(p => p.kind === show)
   const moveAll = () => {
     const ids = items.slice(0, BATCH).map(p => p.book_id)
     if (ids.length && confirm(t('{{v0}} Buchordner jetzt verschieben?', { v0: ids.length }))) run('all', '/folders/check/move', { book_ids: ids })
@@ -80,6 +81,7 @@ export function FolderCheckPanel() {
         <Chip active={show === 'name'} onClick={() => setShow('name')} count={data.kinds.name}>{t('Buchordner')}</Chip>
         <Chip active={show === 'group'} onClick={() => setShow('group')} count={data.kinds.group}>{t('Serie oder Autor')}</Chip>
         <Chip active={show === 'blocked'} onClick={() => setShow('blocked')} count={data.blocked_count}>{t('Mit Hindernis')}</Chip>
+        <Chip active={show === 'ignored'} onClick={() => setShow('ignored')} count={data.ignored_count}>{t('Ignoriert')}</Chip>
         <Chip active={show === 'moved'} onClick={() => setShow('moved')} count={data.moved.length}>{t('Verschoben')}</Chip>
         <span className="ml-auto text-sm text-muted">{t('Nach Schema: {{v0}} von {{v1}} Büchern', { v0: fmtNum(data.fits), v1: fmtNum(data.total) })}</span>
       </div>
@@ -87,8 +89,9 @@ export function FolderCheckPanel() {
         {show === 'name' && t('Nur der Ordner des Buchs heisst anders als nach dem Schema.')}
         {show === 'group' && t('Das Buch käme in einen anderen Ordner für Serie oder Autor. Das folgt den Angaben in ABW; bitte zuerst prüfen, ob die Serie stimmt.')}
         {show === 'blocked' && t('Diese Bücher lassen sich nicht mit einem Klick verschieben.')}
+        {show === 'ignored' && t('Diese Vorschläge hast du ausgeblendet. Ändert sich das Ziel, etwa durch ein anderes Schema, erscheinen sie wieder.')}
         {show === 'moved' && t('Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.')}
-        {show !== 'moved' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Schema unter Einstellungen › Ordner.')}
+        {show !== 'moved' && show !== 'ignored' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Schema unter Einstellungen › Ordner.')}
       </p>
       {running
         ? (
@@ -99,7 +102,7 @@ export function FolderCheckPanel() {
           </p>
         )
         : msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
-      {show !== 'moved' && show !== 'blocked' && items.length > 0 && (
+      {show !== 'moved' && show !== 'blocked' && show !== 'ignored' && items.length > 0 && (
         <div className="mt-3">
           <Button disabled={busy !== null || running} onClick={moveAll}>
             {busy === 'all' || running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}
@@ -139,11 +142,28 @@ export function FolderCheckPanel() {
                   <Path from={p.from} to={p.to} />
                   {p.problems.length > 0 && <p className="text-bad">{p.problems.join(' · ')}</p>}
                 </div>
-                {p.problems.length === 0 && (
-                  <Button variant="ghost" disabled={busy !== null || running} onClick={() => run(p.book_id, '/folders/check/move', { book_ids: [p.book_id] })}>
-                    {busy === p.book_id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}{t('Verschieben')}
-                  </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {show === 'ignored'
+                    ? (
+                      <Button variant="ghost" disabled={busy !== null || running} onClick={() => run(p.book_id, `/folders/check/ignore/${p.book_id}`, undefined, 'DELETE')}>
+                        {busy === p.book_id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Eye size={14} aria-hidden />}{t('Wieder anzeigen')}
+                      </Button>
+                    )
+                    : (
+                      <>
+                        {p.problems.length === 0 && (
+                          <Button variant="ghost" disabled={busy !== null || running} onClick={() => run(p.book_id, '/folders/check/move', { book_ids: [p.book_id] })}>
+                            {busy === p.book_id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}{t('Verschieben')}
+                          </Button>
+                        )}
+                        {p.to && (
+                          <Button variant="ghost" disabled={busy !== null || running} onClick={() => run(p.book_id, `/folders/check/ignore/${p.book_id}`)} title={t('Diesen Vorschlag nicht mehr anzeigen')}>
+                            <EyeOff size={14} aria-hidden />{t('Ignorieren')}
+                          </Button>
+                        )}
+                      </>
+                    )}
+                </div>
               </li>
             ))}
           </ul>

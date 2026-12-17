@@ -57,6 +57,13 @@ def primary_author(name: str | None, resolve: bool = True) -> str:
     return author_aliases().get(db.norm(first), first) if resolve else first
 
 
+def all_authors(name: str | None) -> list[str]:
+    """Alle Autoren ohne Rollenangaben, zusammengeführte Schreibweisen als geführter Name; mindestens der erste."""
+    parts = [p.strip() for p in (name or "").split(",") if p.strip() and not ROLE.search(p)]
+    names = [author_aliases().get(db.norm(p), p) for p in parts]
+    return list(dict.fromkeys(names)) or [primary_author(name)]
+
+
 def sync(progress=lambda msg: None) -> str:
     c = db.conn()
     seen: set[str] = set()

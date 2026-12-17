@@ -19,26 +19,27 @@ const PRESETS: { key: string; label: string }[] = [
 export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }) {
   const [series, setSeries] = useState(cfg.fields.FOLDER_SERIES?.value ?? '')
   const [single, setSingle] = useState(cfg.fields.FOLDER_SINGLE?.value ?? '')
+  const [safe, setSafe] = useState(['1', 'true', 'ja', 'yes', 'on'].includes((cfg.fields.FOLDER_SAFE?.value ?? '1').toLowerCase()))
   const [prev, setPrev] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [saved, setSaved] = useState({ series, single })
-  const dirty = series !== saved.series || single !== saved.single
+  const [saved, setSaved] = useState({ series, single, safe })
+  const dirty = series !== saved.series || single !== saved.single || safe !== saved.safe
 
   useEffect(() => {
     const id = setTimeout(() => {
-      api<Preview>('/config/folders', { method: 'POST', body: JSON.stringify({ series, single }) }).then(setPrev).catch(() => {})
+      api<Preview>('/config/folders', { method: 'POST', body: JSON.stringify({ series, single, safe }) }).then(setPrev).catch(() => {})
     }, 250)
     return () => clearTimeout(id)
-  }, [series, single])
+  }, [series, single, safe])
 
   const active = prev && Object.entries(prev.presets).find(([, p]) => p.series === series && p.single === single)?.[0]
   const choose = (key: string) => { const p = prev?.presets[key]; if (p) { setSeries(p.series); setSingle(p.single) } }
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
-      const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: { FOLDER_SERIES: series, FOLDER_SINGLE: single } }) })
-      setMsg({ ok: true, text: t('Gespeichert') }); setSaved({ series, single }); onSaved(c)
+      const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: { FOLDER_SERIES: series, FOLDER_SINGLE: single, FOLDER_SAFE: safe ? '1' : '0' } }) })
+      setMsg({ ok: true, text: t('Gespeichert') }); setSaved({ series, single, safe }); onSaved(c)
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
   }
 
@@ -68,10 +69,18 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
         </div>
       </div>
       <p className="mt-2 text-xs text-muted">
-        {t('Platzhalter:')} <code>{'{author}'}</code> <code>{'{series}'}</code> <code>{'{seq}'}</code> <code>{'{title}'}</code> <code>{'{narrator}'}</code> <code>{'{year}'}</code> <code>{'{asin}'}</code>.{' '}
+        {t('Platzhalter:')} <code>{'{author}'}</code> <code>{'{authors}'}</code> <code>{'{series}'}</code> <code>{'{seq}'}</code> <code>{'{title}'}</code> <code>{'{narrator}'}</code> <code>{'{year}'}</code> <code>{'{asin}'}</code>.{' '}
         {t('«/» trennt Ordner. Text in < > fällt weg, wenn ein Wert darin fehlt, etwa die Bandnummer.')}{' '}
-        <code>{'{seq:00}'}</code> {t('schreibt die Bandnummer zweistellig: 01 statt 1.')}
+        <code>{'{seq:00}'}</code> {t('schreibt die Bandnummer zweistellig: 01 statt 1.')}{' '}
+        <code>{'{author}'}</code> {t('ist der erste Autor,')} <code>{'{authors}'}</code> {t('alle Autoren mit « & ».')}
       </p>
+      <label className="mt-3 flex min-h-10 items-start gap-2 text-sm">
+        <input type="checkbox" checked={safe} onChange={e => setSafe(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>
+          {t('Windows-sichere Namen: «:» wird zu « - »')}
+          <span className="block text-xs text-muted">{t('Nötig, wenn die Bibliothek über Windows, SMB oder ein exFAT-Laufwerk erreichbar ist. Bestehende Ordner benennt ABW nicht von selbst um; die Ordnerprüfung unter Werkzeuge schlägt es vor.')}</span>
+        </span>
+      </label>
       <div className="mt-4 rounded-lg bg-surface-2 p-3 text-sm" aria-live="polite">
         <p className="mb-1 flex items-center gap-1.5 font-semibold"><FolderTree size={15} aria-hidden />{t('Beispiele')}</p>
         {prev && !prev.ok ? <p className="text-bad">{prev.text}</p>

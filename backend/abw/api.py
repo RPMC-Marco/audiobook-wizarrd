@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -970,6 +970,23 @@ def user_abs_link(user_id: int, body: AbsLink):
 
 # ---------- Eigenes Konto: Goodreads, Markierungen, Benachrichtigungen ----------
 
+@app.get("/api/news")
+def news_state(request: Request):
+    """«Was ist neu»: welche Neuerungen der Benutzer noch nicht gesehen hat (Texte in der Oberfläche)."""
+    return news.state(me(request)["id"])
+
+
+class NewsSeen(BaseModel):
+    server: str | None = None
+    app: str | None = None
+
+
+@app.post("/api/news/seen")
+def news_seen(body: NewsSeen, request: Request):
+    news.seen(me(request)["id"], body.server, body.app)
+    return {"ok": True}
+
+
 @app.get("/api/me")
 def me_info(request: Request):
     u = me(request)
@@ -1352,12 +1369,13 @@ def config_put(body: ConfigSave):
 class FolderPreview(BaseModel):
     series: str
     single: str
+    safe: bool | None = None
 
 
 @app.post("/api/config/folders")
 def config_folders(body: FolderPreview):
     """Beispiele zum Ordnerschema, ohne zu speichern; dazu die Vorlagen."""
-    r = folders.preview(body.series, body.single)
+    r = folders.preview(body.series, body.single, body.safe)
     return {**r, "text": i18n.tr(r["text"]), "presets": {k: {"series": a, "single": b} for k, (a, b) in folders.PRESETS.items()}}
 
 
@@ -1833,6 +1851,19 @@ def folders_move(body: FolderMoves):
         raise HTTPException(404, str(exc))
     except (ValueError, OSError, httpx.HTTPError) as exc:
         raise HTTPException(409, str(exc))
+
+
+@app.post("/api/folders/check/ignore/{book_id}")
+def folders_ignore(book_id: int):
+    try:
+        return restructure.ignore(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.delete("/api/folders/check/ignore/{book_id}")
+def folders_unignore(book_id: int):
+    return restructure.unignore(book_id)
 
 
 @app.post("/api/folders/check/undo/{move_id}")
@@ -2380,6 +2411,12 @@ def player_ebook_text(book_id: int, request: Request):
 def player_sessions(book_id: int, request: Request):
     """Verlauf im Player und Frage am Morgen «Eingeschlafen?»: Hörsitzungen mit Anfang und Ende."""
     return {"sessions": _abs_call(player.sessions, me(request)["id"], book_id)}
+
+
+@app.get("/api/player/shelf")
+def player_shelf(request: Request):
+    """Listen für Android Auto in der App: Weiterhören und Als Nächstes."""
+    return player.shelf(me(request)["id"])
 
 
 @app.get("/api/player/book/{book_id}/queue")

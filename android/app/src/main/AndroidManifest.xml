@@ -10,15 +10,33 @@
         android:usesCleartextTraffic="true" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
         <service android:name=".PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- Android Auto blättert über den älteren MediaBrowserService -->
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- Cover für Android Auto und Benachrichtigung: nicht exportiert, Android Auto bekommt einzelne Adressen freigegeben -->
+        <provider android:name=".CoverProvider" android:authorities="${applicationId}.covers"
+            android:exported="false" android:grantUriPermissions="true" />
+        <receiver android:name=".PlayerWidget" android:exported="false" android:label="AudioBook Wizarrd">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_info" />
+        </receiver>
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <service android:name=".NotifyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Sprachsuche in Android Auto; gespielt wird über die Mediensitzung (PlaybackService) -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- «In der App anmelden» auf der Anleitungsseite: abw://login?server=…&code=… -->
             <intent-filter>

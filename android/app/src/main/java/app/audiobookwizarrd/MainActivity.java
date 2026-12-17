@@ -155,6 +155,24 @@ public class MainActivity extends Activity {
         String saved = savedServer();
         if (saved == null) promptForServer(); else loadServer(saved);
         askLogin(getIntent());
+        resumeFromWidget(getIntent());
+    }
+
+    /** Play im Widget, während der Wiedergabedienst nicht läuft: das zuletzt gehörte Buch wie aus der Oberfläche starten. */
+    private void resumeFromWidget(Intent intent) {
+        if (intent == null || !PlayerWidget.ACTION_RESUME.equals(intent.getAction())) return;
+        int bookId = intent.getIntExtra(PlayerWidget.EXTRA_BOOK, 0);
+        intent.setAction(null);  // nicht noch einmal nach dem Drehen
+        String server = savedServer();
+        if (bookId <= 0 || server == null) return;
+        String cookie = CookieManager.getInstance().getCookie(server + "/api/player/start");
+        startingOrigin = server;
+        startService(new Intent(this, PlaybackService.class)
+            .setAction(PlaybackService.ACTION_PLAY_BOOK)
+            .putExtra(PlaybackService.EXTRA_ORIGIN, server)
+            .putExtra(PlaybackService.EXTRA_COOKIE, cookie == null ? "" : cookie)
+            .putExtra(PlaybackService.EXTRA_BOOK, bookId));
+        connectController();
     }
 
     /** Link «In der App anmelden»: erst nachfragen (ein fremder Link könnte auf einen anderen Server zeigen), dann den
@@ -193,6 +211,7 @@ public class MainActivity extends Activity {
         String path = notificationPath(intent);
         if (path != null && origin != null && setup == null) web.loadUrl(origin + path);
         askLogin(intent);
+        resumeFromWidget(intent);
     }
 
     /** Benachrichtigungen ein: ab Android 13 zuerst die Erlaubnis holen. */

@@ -646,11 +646,15 @@ disk; nothing is deleted without you pressing a button. Without import, ABW is r
 <summary><b>Can I use my own folder structure, e.g. <code>Author/Series/Book 1 - Title</code>?</b></summary>
 
 Yes, in the wizard or under *Settings → Connections → Folder structure*. Pick a template or write your own scheme with
-`{author}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. Text in `< >` is dropped when a
+`{author}`, `{authors}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. `{author}` is the
+first author, `{authors}` all of them joined with ` & `. Text in `< >` is dropped when a
 value inside is missing, so `{author}/{series}/<Book {seq} - >{title}` files a book without a number simply as its title.
 Write `{seq:00}` to pad the number with zeros: `<{seq:00} - >{title}` gives `01 - Title`.
 A folder per volume works too: `{author}/{series}/<Book {seq}/>{title}`. If a series already has volumes in your library,
 new ones go next to them, whatever the scheme says. ABW never moves existing folders.
+*Windows-safe names* (on by default for new installs) turn `:` into ` - `, for libraries reached over Windows, SMB or exFAT.
+*Tools → Folder structure* lists books that don't match the scheme, moves them on request and lets you ignore single suggestions.
+A book already in a folder named after all of its authors (`Douglas Preston Lincoln Child/`) stays there.
 Coming from **Libation**? The template *Like Libation* files books as `Title [ASIN]`, the same as Libation's default, and
 manual import recognises the `[ASIN]` in folder names.
 </details>

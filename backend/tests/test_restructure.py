@@ -42,6 +42,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LIBS", {})
     monkeypatch.setattr(config, "FOLDER_SERIES", "{series}/<Book {seq} - >{title}")
     monkeypatch.setattr(config, "FOLDER_SINGLE", "Standalone - {author}/{title}")
+    monkeypatch.setattr(config, "FOLDER_SAFE", False)
     fake = FakeAbs()
     monkeypatch.setattr(abs_mod, "_client", lambda: fake)
 
@@ -160,3 +161,55 @@ def test_sammelumzug_laeuft_im_hintergrund(lib):
             restructure.move_many([a])
     finally:
         restructure._job["running"] = False
+
+
+def test_doppelpunkt_nur_mit_windows_sicheren_namen(lib, monkeypatch):
+    root, fake = lib
+    bid, _, _ = add_book(root, fake, "Eric Holler: Wo ist Lisa?", "Eric Holler/Book 1 - Eric Holler: Wo ist Lisa",
+                         series="Eric Holler", seq="1")
+    monkeypatch.setattr(config, "FOLDER_SAFE", False)
+    assert prop(bid) is None
+    monkeypatch.setattr(config, "FOLDER_SAFE", True)
+    p = prop(bid)
+    assert p["to"] == "Eric Holler/Book 1 - Eric Holler - Wo ist Lisa" and p["kind"] == "name"
+
+
+def test_fragezeichen_und_punkt_am_ende_nur_mit_windows_sicheren_namen(lib, monkeypatch):
+    root, fake = lib
+    q, _, _ = add_book(root, fake, "Die drei ??? und der Super-Papagei", "Die drei ???/Book 1 - Die drei ??? und der Super-Papagei",
+                       series="Die drei ???", seq="1")
+    dot, _, _ = add_book(root, fake, "Tot.", "Der dunkle Turm/Book 3 - Tot.", series="Der dunkle Turm", seq="3")
+    monkeypatch.setattr(config, "FOLDER_SAFE", False)
+    assert prop(q) is None and prop(dot) is None
+    monkeypatch.setattr(config, "FOLDER_SAFE", True)
+    p = prop(q)
+    assert p["to"] == "Die drei/Book 1 - Die drei und der Super-Papagei" and p["kind"] == "group"
+    p = prop(dot)
+    assert p["to"] == "Der dunkle Turm/Book 3 - Tot" and p["kind"] == "name"
+
+
+def test_ordner_mit_allen_autoren_bleibt(lib, monkeypatch):
+    root, fake = lib
+    monkeypatch.setattr(config, "FOLDER_SINGLE", "{author}/{title}")
+    both, _, _ = add_book(root, fake, "Relic", "Douglas Preston Lincoln Child/Relic", author="Douglas Preston, Lincoln Child")
+    renamed, _, _ = add_book(root, fake, "Reliquary", "Douglas Preston Lincoln Child/Reliquary (alt)", author="Douglas Preston, Lincoln Child")
+    one, _, _ = add_book(root, fake, "Solo", "Douglas Preston Lincoln Child/Solo", author="Douglas Preston")
+    assert prop(both) is None
+    assert prop(renamed)["to"] == "Douglas Preston Lincoln Child/Reliquary"
+    assert prop(one)["to"] == "Douglas Preston/Solo"
+
+
+def test_vorschlag_ignorieren(lib):
+    root, fake = lib
+    bid, _, _ = add_book(root, fake, "Wyrd Sisters", "Pratchett misc/Wyrd Sisters", series="Discworld Witches", seq="2")
+    restructure.ignore(bid)
+    o = restructure.overview(limit=100000)
+    assert bid not in [p["book_id"] for p in o["ready"] + o["blocked"]]
+    assert [p["book_id"] for p in o["ignored"]] == [bid] and o["ignored_count"] == 1
+    db.conn().execute("UPDATE folder_ignore SET to_rel='anderes Ziel' WHERE book_id=?", (bid,))
+    assert prop(bid) is not None  # anderes Ziel: der Vorschlag erscheint wieder
+    restructure.ignore(bid)
+    restructure.unignore(bid)
+    assert prop(bid) is not None
+    with pytest.raises(LookupError):
+        restructure.ignore(999999)

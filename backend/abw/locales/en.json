@@ -1060,5 +1060,8 @@
  "Diese Bibliothek gibt es nicht oder du siehst sie nicht": "This library doesn't exist or you can't see it",
  "Von dieser Serie liegen schon Bände im Bestand; sie bleibt in ihrer Bibliothek": "You already own books from this series; it stays in its library",
  "«{0}» liegt vorläufig in «{1}». Es passen mehrere Bibliotheken. Hinzugefügt von {2}.": "“{0}” is in “{1}” for now. Several libraries fit. Added by {2}.",
- "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt. Hinzugefügt von {2}.": "“{0}” is in “{1}” for now. No library rule fits. Added by {2}."
+ "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt. Hinzugefügt von {2}.": "“{0}” is in “{1}” for now. No library rule fits. Added by {2}.",
+ "Vorschlag ausgeblendet": "Suggestion hidden",
+ "Vorschlag wieder sichtbar": "Suggestion visible again",
+ "Kein Vorschlag für dieses Buch": "No suggestion for this book"
 }

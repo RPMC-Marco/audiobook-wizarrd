@@ -98,6 +98,20 @@ final class OfflineStore {
         }
     }
 
+    /** Fertig geladene Bücher, zuletzt gehörtes zuerst (für Android Auto). */
+    static List<JSONObject> readyBooks(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        synchronized (lock) {
+            JSONObject all = books(c);
+            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+                JSONObject e = all.optJSONObject(it.next());
+                if (e != null && ready(c, e.optInt("id")) != null) out.add(e);
+            }
+        }
+        out.sort((a, b) -> Long.compare(b.optLong("lastPlayedAt", b.optLong("downloadedAt", 0)), a.optLong("lastPlayedAt", a.optLong("downloadedAt", 0))));
+        return out;
+    }
+
     /** Merkt sich Position und Zeitpunkt; zählt für «zuletzt gehört» in den Löschregeln. */
     static void played(Context c, int id, long positionMs) {
         synchronized (lock) {

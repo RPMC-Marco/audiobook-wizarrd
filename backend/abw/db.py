@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import threading
@@ -207,6 +208,9 @@ CREATE TABLE IF NOT EXISTS folder_move (  -- Ordnerstruktur: verschobene Buchord
     id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, old_rel TEXT NOT NULL, new_rel TEXT NOT NULL, moved_at TEXT NOT NULL,
     abs_ok INTEGER NOT NULL DEFAULT 0, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS folder_ignore (  -- Ordnerstruktur: ausgeblendeter Vorschlag; gilt, solange das Ziel gleich bleibt
+    book_id INTEGER PRIMARY KEY, to_rel TEXT NOT NULL, at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -321,6 +325,20 @@ def init() -> None:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     migrate_users(c)
     migrate_series_keys(c)
+    migrate_folder_safe(c)
+    from . import news
+    news.migrate(c)
+
+
+def migrate_folder_safe(c) -> None:
+    """Seit 0.15.36 ersetzt ABW «:» in Ordnernamen (Einstellung FOLDER_SAFE, Grundwert an). Installationen von vorher
+    behalten «:», sonst schlüge die Ordnerprüfung auf einen Schlag viele Umbenennungen vor. Läuft einmal."""
+    if c.execute("SELECT 1 FROM setting WHERE key='mig:folder_safe'").fetchone():
+        return
+    old = c.execute("SELECT 1 FROM book WHERE rel_path IS NOT NULL LIMIT 1").fetchone()
+    if old and not os.environ.get("ABW_FOLDER_SAFE"):
+        c.execute("INSERT OR IGNORE INTO setting(key, value) VALUES('cfg:FOLDER_SAFE', '0')")
+    c.execute("INSERT INTO setting(key, value) VALUES('mig:folder_safe', '1')")
 
 
 def migrate_users(c) -> None:

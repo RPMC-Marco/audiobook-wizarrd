@@ -206,6 +206,37 @@ def queue(user_id: int, book_id: int, limit: int = 20) -> list[dict]:
     return out[:limit]
 
 
+def shelf(user_id: int, limit: int = 20) -> dict:
+    """Listen für Android Auto: «Weiterhören» (angefangene Bücher im Bestand, zuletzt gehörtes zuerst) und «Als Nächstes»
+    (nächster Band je Serie aus «To Read»). Nur Bücher aus Bibliotheken, die der Benutzer sieht."""
+    from . import api, toread
+    c = db.conn()
+    hidden = api.hidden_for(user_id)[1]
+
+    def row(b, progress: float | None) -> dict:
+        left = round((b["runtime_min"] or 0) * (1 - (progress or 0)))
+        return {"book_id": b["id"], "title": b["title"], "author": abs_mod.primary_author(b["author"]) if b["author"] else "",
+                "series": b["series"], "sequence": b["sequence"], "cover": f"/api/cover/{b['abs_item_id']}",
+                "progress": progress or 0, "min_left": left}
+    started = [row(r, r["heard"]) for r in c.execute(
+        "SELECT b.*, e.name series, up.progress heard FROM user_progress up JOIN book b ON b.id=up.book_id LEFT JOIN edition e ON e.id=b.edition_id"
+        " WHERE up.user_id=? AND up.finished=0 AND up.progress>0 AND b.owned=1 AND b.abs_item_id IS NOT NULL"
+        " ORDER BY up.updated DESC LIMIT ?", (user_id, limit * 2)) if r["id"] not in hidden][:limit]
+    seen = {x["book_id"] for x in started}
+    nxt = []
+    for x in toread.overview(user_id)["next"]:
+        nb = x["book"]
+        if nb["state"] != "owned" or not nb["abs_item_id"] or nb["id"] in seen or nb["id"] in hidden:
+            continue
+        b = c.execute("SELECT b.*, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id WHERE b.id=?", (nb["id"],)).fetchone()
+        if b:
+            nxt.append(row(b, nb.get("progress")))
+            seen.add(b["id"])
+        if len(nxt) >= limit:
+            break
+    return {"continue": started, "next": nxt}
+
+
 def next_after(user_id: int, book_id: int) -> dict | None:
     """Nächstes Buch nach dem Buchende: der erste Eintrag von queue()."""
     q = queue(user_id, book_id, 1)
