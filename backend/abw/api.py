@@ -362,14 +362,14 @@ class Place(BaseModel):
 
 @app.get("/api/series/{sid}/library")
 def series_library(sid: int, request: Request):
-    """Bibliothek je Sprachfassung und was der Benutzer wählen darf (nur solange kein Band im Bestand liegt)."""
+    """Bibliothek je Sprachfassung und was ein Administrator wählen darf (nur solange kein Band im Bestand liegt)."""
     u = me(request)
     c = db.conn()
     out = []
     for e in c.execute("SELECT lang, MAX(library) library, MAX(EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)) owned"
                        " FROM edition WHERE series_id=? GROUP BY lang", (sid,)):
         lib = e["library"] or config.main_lib(e["lang"])
-        opts = placement.options(u, e["lang"]) if not e["owned"] else []
+        opts = placement.options(u, e["lang"]) if not e["owned"] and u.get("role") == "admin" else []
         out.append({"lang": e["lang"], "library": lib, "name": placement.lib_name(lib) if lib else None, "locked": bool(e["owned"]),
                     "multi": len(placement.ranked(e["lang"])) > 1, "options": opts if len(opts) > 1 else []})
     return out
@@ -579,7 +579,7 @@ def external(request: Request) -> bool:
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(series/\d+/(autosearch|library)|books/\d+/(autosearch|library)|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 

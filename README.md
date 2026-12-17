@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.15.33-d23a63)
+![Version](https://img.shields.io/badge/version-0.15.34-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -180,9 +180,9 @@ Audiobookshelf account, so other clients keep working side by side.
   with its own folder. ABW reads all of them, files missing volumes into the library that already holds the series, and users
   linked to an Audiobookshelf account only see the libraries they can see there
 - **Library rules:** give each library conditions (genre, tag, author, narrator or text, with *any of*, *all of* or *none of*)
-  and a new series goes into the library it fits. If several or none fit, ABW asks when you add it, offering only the
-  libraries you can see; for series added automatically the library order decides and you get a notification.
-  A preview shows how many series in your library a rule would match
+  and a new series goes into the library it fits. If several fit, the library order decides; if none fits, it goes into
+  the main library. Either way admins get a notification and can change the library on the series page until a volume
+  is downloaded. A preview shows how many series in your library a rule would match
 
 ### 🧭 Discover – find your next series
 - **For you:** suggestions built from what you finished and how you rated it – more volumes heard and more stars count more,

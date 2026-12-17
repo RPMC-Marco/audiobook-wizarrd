@@ -2005,7 +2005,7 @@
  "Nach oben": "Move up",
  "Nach unten": "Move down",
  "Nur eine Bibliothek in dieser Sprache, Regeln braucht es dafür nicht.": "Only one library in this language, no rules needed.",
- "Passt genau eine Bibliothek, kommt die Serie dorthin. Passen mehrere oder keine, wird beim Hinzufügen gefragt, mit den Bibliotheken, die der Benutzer sieht. Bei automatisch Hinzugefügtem gilt die Rangfolge (bei keinem Treffer die Hauptbibliothek), dazu kommt eine Meldung. Serien mit Bänden im Bestand bleiben, wo sie sind.": "If exactly one library fits, the series goes there. If several or none fit, ABW asks when adding, offering the libraries the user can see. For series added automatically, the order decides (the main library if none fits), and a notification follows. Series with volumes you already own stay where they are.",
+ "Passt genau eine Bibliothek, kommt die Serie dorthin. Passen mehrere, gilt die Rangfolge; passt keine, die Hauptbibliothek der Sprache. In beiden Fällen bekommen die Administratoren die Meldung «Bibliothek prüfen» und können die Bibliothek auf der Serienseite ändern, solange noch kein Band geladen ist. Fügt ein Administrator selbst hinzu, wird er gleich gefragt. Serien mit Bänden im Bestand bleiben, wo sie sind.": "If exactly one library fits, the series goes there. If several fit, the order decides; if none fits, the main library of the language. Either way, admins get a “Check library” notification and can change the library on the series page until a volume is downloaded. When an admin adds a series, they're asked right away. Series with volumes you already own stay where they are.",
  "Sprecher": "Narrator",
  "Text in Titel oder Beschreibung": "Text in title or description",
  "Wert eingeben": "Enter a value",

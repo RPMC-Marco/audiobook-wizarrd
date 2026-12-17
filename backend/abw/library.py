@@ -125,8 +125,9 @@ def process(asin: str, ask: bool = False) -> dict:
 def place(c, user_id: int, lang: str, series_id: int | None, book_id: int | None, ask: bool = False) -> dict | None:
     """Bibliothek für Hinzugefügtes nach den Ablageregeln (`placement`); ohne Regeln bekommt, wer die Hauptbibliothek
     nicht sieht, seine eigene Bibliothek, sonst wäre die Serie für ihn gleich wieder unsichtbar. Gilt nur, solange noch
-    kein Buch davon im Bestand liegt und die Bibliothek nicht schon gewählt ist. Ist die Wahl nicht eindeutig, liefert
-    die Funktion mit `ask` die Auswahl für den Aufrufer, sonst schickt sie eine Meldung «Bibliothek prüfen»."""
+    kein Buch davon im Bestand liegt und die Bibliothek nicht schon gewählt ist. Ist die Wahl nicht eindeutig, entscheidet
+    ein Administrator: fügt er selbst hinzu, liefert die Funktion mit `ask` die Auswahl für ihn, sonst bekommen alle
+    Administratoren die Meldung «Bibliothek prüfen»."""
     from . import placement
     if series_id:
         open_ = c.execute("SELECT 1 FROM edition e WHERE e.series_id=? AND e.lang=? AND e.library IS NULL AND NOT EXISTS"
@@ -147,9 +148,10 @@ def place(c, user_id: int, lang: str, series_id: int | None, book_id: int | None
         return None
     choose = {"lang": lang, "series_id": series_id, "book_id": book_id, "current": d["library"], "matched": d["matched"],
               "options": [{"id": x, "name": placement.lib_name(x)} for x in d["options"]]}
-    if not ask:
-        placement.notify(user_id, choose)
-    return choose
+    if ask and u and u["role"] == "admin":
+        return choose
+    placement.notify(user_id, choose)
+    return None
 
 
 def kick(series_id: int | None, book_id: int | None) -> None:

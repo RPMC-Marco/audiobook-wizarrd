@@ -1059,6 +1059,6 @@
  "Das Buch liegt schon im Bestand; es bleibt in seiner Bibliothek": "Ce livre est déjà dans la collection ; il reste dans sa bibliothèque",
  "Diese Bibliothek gibt es nicht oder du siehst sie nicht": "Cette bibliothèque n’existe pas ou vous n’y avez pas accès",
  "Von dieser Serie liegen schon Bände im Bestand; sie bleibt in ihrer Bibliothek": "Des tomes de cette série sont déjà dans la collection ; elle reste dans sa bibliothèque",
- "«{0}» liegt vorläufig in «{1}». Es passen mehrere Bibliotheken.": "« {0} » est provisoirement dans « {1} ». Plusieurs bibliothèques conviennent.",
- "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt.": "« {0} » est provisoirement dans « {1} ». Aucune règle de classement ne convient."
+ "«{0}» liegt vorläufig in «{1}». Es passen mehrere Bibliotheken. Hinzugefügt von {2}.": "« {0} » est provisoirement dans « {1} ». Plusieurs bibliothèques conviennent. Ajouté par {2}.",
+ "«{0}» liegt vorläufig in «{1}». Keine Ablageregel passt. Hinzugefügt von {2}.": "« {0} » est provisoirement dans « {1} ». Aucune règle de classement ne convient. Ajouté par {2}."
 }

@@ -46,7 +46,7 @@ function RulesForm({ view }: { view: View }) {
   return (
     <div className="rounded-xl border border-line bg-surface p-4">
       <p className="mb-2 text-sm text-muted">{t('Bestimmt, in welche Bibliothek eine neu hinzugefügte Serie kommt. Eine Bibliothek passt, wenn alle ihre Bedingungen zutreffen; ohne Bedingungen passt sie nie von selbst. Geprüft werden die ersten drei Bände.')}</p>
-      <p className="mb-4 text-sm text-muted">{t('Passt genau eine Bibliothek, kommt die Serie dorthin. Passen mehrere oder keine, wird beim Hinzufügen gefragt, mit den Bibliotheken, die der Benutzer sieht. Bei automatisch Hinzugefügtem gilt die Rangfolge (bei keinem Treffer die Hauptbibliothek), dazu kommt eine Meldung. Serien mit Bänden im Bestand bleiben, wo sie sind.')}</p>
+      <p className="mb-4 text-sm text-muted">{t('Passt genau eine Bibliothek, kommt die Serie dorthin. Passen mehrere, gilt die Rangfolge; passt keine, die Hauptbibliothek der Sprache. In beiden Fällen bekommen die Administratoren die Meldung «Bibliothek prüfen» und können die Bibliothek auf der Serienseite ändern, solange noch kein Band geladen ist. Fügt ein Administrator selbst hinzu, wird er gleich gefragt. Serien mit Bänden im Bestand bleiben, wo sie sind.')}</p>
       {langs.map(lang => {
         const mine = libs.filter(l => l.lang === lang)
         return (

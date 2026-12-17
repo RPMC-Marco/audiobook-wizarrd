@@ -6,10 +6,10 @@ Bibliotheken dürfen sich überschneiden. Die Sprache ergibt sich aus der Biblio
 
 Entscheid beim Hinzufügen, nur unter den Bibliotheken, die der Benutzer sieht:
 - genau eine passt: dorthin,
-- mehrere passen: Auswahl unter den passenden, vorläufig die erste in der Rangfolge,
-- keine passt: Auswahl unter allen Bibliotheken der Sprache, vorläufig die Hauptbibliothek.
-Wer selbst hinzufügt, bekommt die Auswahl gleich angezeigt. Bei automatisch Hinzugefügtem (Autorenserien, Goodreads,
-nachgeholte Einträge) gilt die vorläufige Wahl, und eine Meldung «Bibliothek prüfen» geht an den, der es hinzugefügt hat.
+- mehrere passen: die erste in der Rangfolge,
+- keine passt: die Hauptbibliothek der Sprache (sieht der Benutzer sie nicht, seine erste eigene).
+In beiden Fällen entscheidet ein Administrator: Fügt er selbst hinzu, bekommt er die Auswahl gleich angezeigt, sonst
+geht an alle Administratoren die Meldung «Bibliothek prüfen». Ändern können die Bibliothek nur Administratoren.
 Liegt schon ein Band der Serie im Bestand, gilt die Bibliothek der Serie, die Regeln greifen nicht.
 Ohne Regeln für eine Sprache bleibt alles wie bisher (Hauptbibliothek, sonst die erste eigene Bibliothek).
 """
@@ -213,14 +213,18 @@ def _title(choose: dict) -> tuple[str, str]:
 
 
 def notify(user_id: int, choose: dict) -> None:
-    """Meldung «Bibliothek prüfen» an den, der hinzugefügt hat (bei automatisch Hinzugefügtem)."""
+    """Meldung «Bibliothek prüfen» an alle Administratoren (ohne Benutzerkonten an den ersten Benutzer)."""
     from . import notifications
+    c = db.conn()
     name, link = _title(choose)
     where = lib_name(choose["current"]) if choose.get("current") else "?"
-    body = (f"«{name}» liegt vorläufig in «{where}». Es passen mehrere Bibliotheken." if choose["matched"]
-            else f"«{name}» liegt vorläufig in «{where}». Keine Ablageregel passt.")
+    who = c.execute("SELECT name FROM user WHERE id=?", (user_id,)).fetchone()
+    who = who["name"] if who else "?"
+    body = (f"«{name}» liegt vorläufig in «{where}». Es passen mehrere Bibliotheken. Hinzugefügt von {who}." if choose["matched"]
+            else f"«{name}» liegt vorläufig in «{where}». Keine Ablageregel passt. Hinzugefügt von {who}.")
     ref = f"s{choose['series_id']}" if choose.get("series_id") else f"b{choose.get('book_id')}"
-    notifications.emit("placement", "Bibliothek prüfen", body, link, f"placement:{ref}:{choose['lang']}", users=(user_id,))
+    admins = tuple(r["id"] for r in c.execute("SELECT id FROM user WHERE role='admin'")) or (1,)
+    notifications.emit("placement", "Bibliothek prüfen", body, link, f"placement:{ref}:{choose['lang']}", users=admins)
 
 
 def options(user: dict | None, lang: str) -> list[dict]:

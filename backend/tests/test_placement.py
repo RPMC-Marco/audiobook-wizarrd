@@ -76,16 +76,21 @@ def test_entscheid_und_ablage(libs):
     sid = series(c, "Narnia", "KIDS000001")
     choose = library.place(c, chef, "en", sid, None, ask=True)
     assert lib_of(c, sid) == "lib-ya" and [o["id"] for o in choose["options"]] == ["lib-ya", "lib-kids"]
-    assert not c.execute("SELECT 1 FROM notification").fetchone()  # wer selbst hinzufügt, bekommt die Auswahl, keine Meldung
+    assert not c.execute("SELECT 1 FROM notification").fetchone()  # ein Administrator bekommt die Auswahl, keine Meldung
+    # ein Benutzer wird nicht gefragt: Rangfolge, Meldung an die Administratoren
+    uid = auth.create("kind", "noch ein passwort", "user")
+    sid_u = series(c, "Narnia 3", "KIDS000001")
+    assert library.place(c, uid, "en", sid_u, None, ask=True) is None and lib_of(c, sid_u) == "lib-ya"
+    n = c.execute("SELECT user_id, body FROM notification WHERE kind='placement'").fetchall()
+    assert [x["user_id"] for x in n] == [chef] and "Es passen mehrere Bibliotheken. Hinzugefügt von kind." in n[0]["body"]
     # genau eine passt: ohne Rückfrage
     placement.save({"order": [], "rules": {"lib-kids": [kid]}})
     sid2 = series(c, "Narnia 2", "KIDS000001")
     assert library.place(c, chef, "en", sid2, None, ask=True) is None and lib_of(c, sid2) == "lib-kids"
     # keine passt, automatisch hinzugefügt: Hauptbibliothek und Meldung mit allen Bibliotheken
     sid3 = series(c, "Cradle", "ADULT00001")
-    choose = library.place(c, chef, "en", sid3, None)
-    assert lib_of(c, sid3) == "lib-main" and [o["id"] for o in choose["options"]] == ["lib-main", "lib-kids", "lib-ya"]
-    n = c.execute("SELECT kind, title, body, link FROM notification WHERE user_id=?", (chef,)).fetchone()
+    assert library.place(c, chef, "en", sid3, None) is None and lib_of(c, sid3) == "lib-main"
+    n = c.execute("SELECT kind, title, body, link FROM notification WHERE user_id=? AND link=?", (chef, f"/serie/{sid3}")).fetchone()
     assert n["kind"] == "placement" and "Keine Ablageregel passt" in n["body"] and n["link"] == f"/serie/{sid3}"
     # schon gewählt oder im Bestand: Regeln greifen nicht mehr
     assert library.place(c, chef, "en", sid3, None) is None
@@ -98,7 +103,7 @@ def test_ohne_regeln_wie_bisher(libs):
     assert library.place(c, chef, "en", sid, None, ask=True) is None and lib_of(c, sid) is None
 
 
-def test_benutzer_waehlt_nur_eigene_bibliotheken(libs):
+def test_nur_administratoren_aendern_die_bibliothek(libs):
     c = libs
     with TestClient(api.app) as admin, TestClient(api.app) as user:
         admin.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
@@ -113,13 +118,15 @@ def test_benutzer_waehlt_nur_eigene_bibliotheken(libs):
         sid = series(c, "Cradle", "ADULT00001")
         c.execute("UPDATE edition SET library='lib-kids' WHERE series_id=?", (sid,))
         got = user.get(f"/api/series/{sid}/library").json()
-        assert got[0]["library"] == "lib-kids" and [o["id"] for o in got[0]["options"]] == ["lib-kids", "lib-ya"]
-        assert user.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-main"}).status_code == 400
-        assert user.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-ya"}).status_code == 200
+        assert got[0]["library"] == "lib-kids" and got[0]["options"] == []  # Benutzer sehen die Bibliothek, ändern sie nicht
+        assert user.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-ya"}).status_code == 403
+        assert [o["id"] for o in admin.get(f"/api/series/{sid}/library").json()[0]["options"]] == ["lib-main", "lib-kids", "lib-ya"]
+        assert admin.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-nix"}).status_code == 400
+        assert admin.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-ya"}).status_code == 200
         assert lib_of(c, sid) == "lib-ya"
         c.execute("UPDATE book SET owned=1 WHERE edition_id IN (SELECT id FROM edition WHERE series_id=?)", (sid,))
-        assert user.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-kids"}).status_code == 409
-        assert user.get(f"/api/series/{sid}/library").json()[0]["locked"] is True
+        assert admin.post(f"/api/series/{sid}/library", json={"lang": "en", "library": "lib-kids"}).status_code == 409
+        assert admin.get(f"/api/series/{sid}/library").json()[0]["locked"] is True
 
 
 def test_vorschau_aus_dem_bestand(libs, monkeypatch):
