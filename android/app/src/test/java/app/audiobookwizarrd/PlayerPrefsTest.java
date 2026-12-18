@@ -41,4 +41,11 @@ public class PlayerPrefsTest {
         s.repeat = false;
         assertFalse(PlayerPrefs.repeatSleep(s, 1_000, 1_000 + MIN));
     }
+
+    @Test public void skipIconsWithSecondsOnlyWhereAndroidHasThem() {
+        assertEquals(androidx.media3.session.CommandButton.ICON_SKIP_BACK_10, PlayerPrefs.skipIcon(10, false));
+        assertEquals(androidx.media3.session.CommandButton.ICON_SKIP_FORWARD_30, PlayerPrefs.skipIcon(30, true));
+        assertEquals(androidx.media3.session.CommandButton.ICON_SKIP_BACK, PlayerPrefs.skipIcon(20, false));
+        assertEquals(androidx.media3.session.CommandButton.ICON_SKIP_FORWARD, PlayerPrefs.skipIcon(45, true));
+    }
 }

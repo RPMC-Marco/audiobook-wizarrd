@@ -10,7 +10,8 @@ from . import config, db, libraries, library
 
 
 def _client() -> httpx.Client:
-    return httpx.Client(base_url=config.ABS_URL, timeout=60,
+    # retries: nur Verbindungsfehler (Anfrage nie angekommen), etwa wenn Audiobookshelf gerade neu startet
+    return httpx.Client(base_url=config.ABS_URL, timeout=60, transport=httpx.HTTPTransport(retries=2),
                         headers={"Authorization": f"Bearer {config.abs_token()}"})
 
 
@@ -55,6 +56,13 @@ def primary_author(name: str | None, resolve: bool = True) -> str:
     real = [p for p in parts if not ROLE.search(p)]
     first = (real[0] if real else ROLE.sub("", parts[0]) if parts else "") or "Unbekannt"
     return author_aliases().get(db.norm(first), first) if resolve else first
+
+
+def all_authors(name: str | None) -> list[str]:
+    """Alle Autoren ohne Rollenangaben, zusammengeführte Schreibweisen als geführter Name; mindestens der erste."""
+    parts = [p.strip() for p in (name or "").split(",") if p.strip() and not ROLE.search(p)]
+    names = [author_aliases().get(db.norm(p), p) for p in parts]
+    return list(dict.fromkeys(names)) or [primary_author(name)]
 
 
 def sync(progress=lambda msg: None) -> str:
@@ -176,7 +184,7 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None, library: str | None 
         runtime_min=round((media.get("duration") or 0) / 60) or None,
         abs_item_id=it["id"], library=library, owned=1, size=media.get("size") or it.get("size"),
         num_files=media.get("numAudioFiles"), num_chapters=media.get("numChapters"), added_at=_iso(it.get("addedAt")),
-        rel_path=it.get("relPath"), progress=(prog or {}).get("progress"), finished=1 if (prog or {}).get("isFinished") else 0,
+        rel_path=it.get("relPath"), pub_year=str(md.get("publishedYear") or "").strip()[:4] or None, progress=(prog or {}).get("progress"), finished=1 if (prog or {}).get("isFinished") else 0,
     )
     row = c.execute("SELECT id, edition_id FROM book WHERE abs_item_id=?", (it["id"],)).fetchone()
     arrived = not row  # neu im Bestand (für die Benachrichtigung)
@@ -405,6 +413,15 @@ def cover(item_id: str) -> tuple[bytes, str]:
 
 
 # ---------- Nutzer aus Audiobookshelf: Anmeldung, Hörfortschritt, Markierungen ----------
+
+def set_password(abs_user_id: str, password: str) -> None:
+    """Neues Passwort für ein Konto in Audiobookshelf (mit dem Schlüssel von ABW). ConnectionError, wenn es nicht antwortet."""
+    try:
+        with _client() as http:
+            http.patch(f"/api/users/{abs_user_id}", json={"password": password}).raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ConnectionError("Audiobookshelf hat das neue Passwort nicht übernommen") from exc
+
 
 def login_ok(username: str, password: str, abs_user_id: str, keep=None) -> bool:
     """Prüft Benutzername und Passwort bei Audiobookshelf. ABW speichert das Passwort nicht.

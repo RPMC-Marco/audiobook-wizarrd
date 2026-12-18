@@ -11,12 +11,23 @@ Eine Quelle ist ein Objekt mit diesen Angaben:
   configured()         ist die Quelle eingerichtet?
   active_for(book)     für diesen Band durchsuchen? (optional, sonst configured())
   search(queries)      -> (Treffer, Fehlermeldungen); Treffer wie bei Usenet mit guid, title, size, source=key
+  queries(book)        optional: eigene Suchbegriffe für search(), sonst die für langsame Seiten (usenet.slow_queries)
   refresh(guid)        Download-Angaben eines gespeicherten Treffers frisch holen
   submit(guid, marker) Download starten, Ordnername = marker; gibt die Kennung beim Download-Client zurück
   status(rows)         {download.id: {"state": queued|downloading|arrived|failed, "progress", "error"}}
   can_start()          kann gerade ein Download gestartet werden?
   diagnose()           optional: Liste von (Name, eingerichtet, Beschreibung) für die Einstellungen
 Erweiterte Quellen werden nur gefragt, solange die Quellen vor ihnen nichts Sicheres gefunden haben.
+
+E-Book-Quellen meldet eine Erweiterung mit plugins.add_ebook_source(...) an. Sie laden direkt, ohne Download-Client:
+  key, name            Kennung (in der Datenbank gespeichert) und Anzeigename
+  configured()         ist die Quelle eingerichtet?
+  search(book, queries) -> (Treffer, Fehlermeldungen); Treffer mit guid, title, size, indexer, grabs
+  known(guid)          ist der Treffer (noch) ladbar?
+  fetch(guid, marker)  lädt den Treffer in den Ordner folder(marker); ABW prüft die EPUBs darin, legt das passende ab
+                       und löscht den Ordner danach. Schlägt der Download fehl, eine Ausnahme mit lesbarer Meldung
+  folder(marker)       Ordner eines Downloads (Path)
+Gefragt werden sie nach Usenet und vor den Torrent-Quellen, solange nichts Ladbares gefunden ist.
 """
 import importlib
 import logging
@@ -26,6 +37,7 @@ from pathlib import Path
 
 log = logging.getLogger("abw.plugins")
 _sources: dict[str, object] = {}
+_ebook_sources: dict[str, object] = {}
 _loaded = False
 errors: list[str] = []
 
@@ -34,6 +46,12 @@ def add_source(source) -> None:
     if source.key in ("usenet", "audiobookbay"):
         raise ValueError(f"Kennung {source.key} ist fest eingebaut")
     _sources[source.key] = source
+
+
+def add_ebook_source(source) -> None:
+    if source.key in ("usenet", "torrent"):
+        raise ValueError(f"Kennung {source.key} ist fest eingebaut")
+    _ebook_sources[source.key] = source
 
 
 def load(folder: str | None = None) -> None:
@@ -64,6 +82,16 @@ def sources() -> list:
     return sorted(_sources.values(), key=lambda s: getattr(s, "order", 5))
 
 
+def ebook_sources() -> list:
+    load()
+    return list(_ebook_sources.values())
+
+
+def ebook(key: str | None):
+    load()
+    return _ebook_sources.get(key or "")
+
+
 def get(key: str | None):
     load()
     return _sources.get(key or "")
@@ -74,9 +102,15 @@ def active_for(src, book: dict) -> bool:
     return f(book) if f else src.configured()
 
 
+def queries_for(src, book: dict, default: list[str]) -> list[str]:
+    f = getattr(src, "queries", None)
+    return f(book) if f else default
+
+
 def reset() -> None:
     """Nur für Tests."""
     global _loaded
     _sources.clear()
+    _ebook_sources.clear()
     errors.clear()
     _loaded = False

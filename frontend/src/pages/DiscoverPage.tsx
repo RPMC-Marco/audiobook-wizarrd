@@ -222,7 +222,7 @@ function FromAuthors({ lang }: { lang: Lang }) {
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
   if (loading && !data) return <SkeletonGrid />
   const list = (data ?? []).filter(s => lang === 'all' || s.lang === lang)
-  if (!data?.length) return <Empty title={t('Noch keine Vorschläge')} text={t('Die Vorschläge entstehen aus dem Autorenkatalog. Die Prüfung läuft unter Aufgaben, «Autorenkatalog prüfen», und braucht beim ersten Mal etwa eine halbe Stunde.')} />
+  if (!data?.length) return <Empty title={t('Noch keine Vorschläge')} text={t('Die Vorschläge entstehen aus dem Autorenkatalog. Die Prüfung läuft unter Verwaltung › Bibliothek erweitern, «Autorenkatalog prüfen», und braucht beim ersten Mal etwa eine halbe Stunde.')} />
   return (
     <>
       {list.length === 0 && <Empty title={lang === 'all' ? t('Noch keine Vorschläge') : t('Keine Vorschläge auf {{v0}}', { v0: langWord(lang) })} text={t('Wähle unter «Filter» eine andere Sprache.')} />}

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { BellOff, BellRing, CheckCheck, Mic, Search, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { api, useData } from '../api'
 import { AuthorLink, Button, Chip, Cover, Empty, ErrorBox, Page } from '../ui'
 import { NoteRow, type Notes } from '../Notifications'
-import { Switch } from '../Automation'
 import { t } from '../i18n'
+import { Card, Row, SwitchRow, saved } from '../settings/blocks'
 
 interface Follows { series: number[]; authors: string[]; narrators?: string[] }
 interface Overview {
@@ -168,35 +168,30 @@ export function NotificationPrefs() {
   const p = state ?? data
   const save = async (body: { kinds?: Record<string, boolean>; digest?: boolean }) => {
     setErr(null)
-    try { setState(await api<Prefs>('/notifications/prefs', { method: 'POST', body: JSON.stringify(body) })) } catch (e) { setErr((e as Error).message) }
+    try { setState(await api<Prefs>('/notifications/prefs', { method: 'POST', body: JSON.stringify(body) })); saved() } catch (e) { setErr((e as Error).message) }
   }
   if (error && !p) return <ErrorBox message={error} onRetry={reload} />
   if (!p) return <div className="skeleton h-64 rounded-2xl" />
   return (
-    <div className="max-w-2xl space-y-8">
+    <>
       {err && <ErrorBox message={err} plain />}
-      <section>
-        <h2 className="mb-1 text-sm font-semibold text-muted">{t('Was du bekommst')}</h2>
-        <p className="mb-3 text-sm text-faint">{t('Gilt für die Glocke und für Push. Ausgeschaltete Arten kommen gar nicht mehr.')}</p>
-        <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
-          {p.kinds.map(k => <Switch key={k.kind} on={k.on} onChange={v => save({ kinds: { [k.kind]: v } })} label={k.label} hint={KIND_HINT[k.kind] ?? ''} />)}
-        </div>
-      </section>
-      <section>
-        <h2 className="mb-3 text-sm font-semibold text-muted">{t('Push aufs Handy')}</h2>
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <Switch on={p.digest} onChange={v => save({ digest: v })} label={t('Wochen-Zusammenfassung statt einzeln')}
-            hint={t('Push kommt einmal pro Woche als eine Meldung mit allem Neuen. In der Glocke steht weiter alles sofort.')} />
-        </div>
-      </section>
-      <p className="text-sm text-faint">{t('Einzelne Serien schaltest du unter «Markiert» stumm: Sie bleiben markiert und im Kalender, melden aber nichts.')}</p>
-    </div>
+      <Card title={t('Was du bekommst')} hint={t('Gilt für die Glocke und für Push. Ausgeschaltete Arten kommen gar nicht mehr.')}>
+        {p.kinds.map(k => <SwitchRow key={k.kind} on={k.on} onChange={v => save({ kinds: { [k.kind]: v } })} label={k.label} hint={KIND_HINT[k.kind] ?? ''} />)}
+      </Card>
+      <Card title={t('Push aufs Handy')}>
+        <SwitchRow on={p.digest} onChange={v => save({ digest: v })} label={t('Wochen-Zusammenfassung statt einzeln')}
+          hint={t('Push kommt einmal pro Woche als eine Meldung mit allem Neuen. In der Glocke steht weiter alles sofort.')} />
+        <Row title={t('Stumme Serien')} hint={t('Einzelne Serien schaltest du unter «Markiert» stumm: Sie bleiben markiert und im Kalender, melden aber nichts.')} to="/benachrichtigungen?view=marked" />
+      </Card>
+    </>
   )
 }
 
 export default function NotificationsPage() {
   const navigate = useNavigate()
-  const [view, setView] = useState<'all' | 'unread' | 'marked'>('all')
+  // ?view=marked: aus den Einstellungen direkt zu den markierten (und stummen) Serien
+  const [params] = useSearchParams()
+  const [view, setView] = useState<'all' | 'unread' | 'marked'>(params.get('view') === 'marked' ? 'marked' : 'all')
   const unreadOnly = view === 'unread'
   const [limit, setLimit] = useState(50)
   const { data, error, reload } = useData<Notes>(`/notifications?limit=${limit}&unread=${unreadOnly ? 1 : 0}`, 30000)

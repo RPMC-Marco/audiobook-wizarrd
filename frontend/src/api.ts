@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { locale, t, uiLang } from './i18n'
 import { dateOrder, fmtTime, numDate } from './dates'
+import { noteServerVersion } from './freshness'
 
 /** Inhaltssprache (je eine Bibliothek und ein Audible-Store): Kürzel wie «en» */
 export type Lang = string
@@ -51,7 +52,7 @@ export interface Edition {
 }
 export interface Series {
   id: number; name: string; author: string; author_key: string; cover: string | null; flags: Flag[]; primary: Flag; added_at: string
-  next_release: string | null; missing: number; hours: number; hours_editions?: number; listened: number; owned: number; auto: boolean; ended?: boolean; editions: Edition[]
+  next_release: string | null; missing: number; hours: number; hours_editions?: number; listened: number; owned: number; started?: number; auto: boolean; ended?: boolean; editions: Edition[]
   rating: { avg: number; count: number; mine: number | null } | null
   /** Sortierschlüssel wie im Backend (ohne Artikel), damit Einzelbuch-Karten richtig einsortiert werden */
   sort?: string
@@ -59,7 +60,7 @@ export interface Series {
 /** Karte «Autor – Einzelbücher» in der Serienansicht: alle Einzelbücher ohne Serie eines Autors. */
 export interface SingleGroup {
   key: string; name: string; sort: string; author: string; author_key: string; cover: string | null; flags: Flag[]; primary: Flag
-  added_at: string; next_release: string | null; missing: number; hours: number; listened: number; owned: number; total: number
+  added_at: string; next_release: string | null; missing: number; hours: number; listened: number; owned: number; started?: number; total: number
   langs: { lang: Lang; owned: number; total: number; upcoming: number }[]
   titles: string[]
   rating: { avg: number; count: number; mine: number | null } | null
@@ -81,11 +82,12 @@ export const langHeaders = (): Record<string, string> => ({ 'X-ABW-Lang': uiLang
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...langHeaders() }, ...init })
+  noteServerVersion(r.headers.get('X-ABW-Version'))
   if (r.status === 401 && !path.startsWith('/auth/')) { clearCache(); window.dispatchEvent(new Event('abw-unauthorized')) }
   if (!r.ok) {
     let detail = ''
     try { detail = (await r.json()).detail } catch { /* keine Fehlermeldung vom Server */ }
-    throw new Error(detail || t('Der Server antwortet mit Fehler {{v0}}.', { v0: r.status }))
+    throw Object.assign(new Error(detail || t('Der Server antwortet mit Fehler {{v0}}.', { v0: r.status })), { code: r.headers.get('X-ABW-Code') })
   }
   return r.json()
 }

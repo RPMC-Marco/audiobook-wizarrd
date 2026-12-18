@@ -26,7 +26,7 @@ interface Listening {
   authors: { name: string; seconds: number }[]; devices: { name: string; seconds: number }[]
   finished: (Meta & { finished_at: string; name: string })[]
   stale: (Meta & { progress: number; last: string })[]
-  history: (Meta & { id: string; name: string; started: string; updated: string; seconds: number; raw_seconds: number | null; pos_start: number | null; pos_end: number | null; duration: number | null; device: string })[]
+  history: (Meta & { id: string; name: string; started: string; updated: string; seconds: number; raw_seconds: number | null; pos_start: number | null; pos_end: number | null; duration: number | null; device: string; app_version?: string | null })[]
   history_total: number
 }
 
@@ -162,7 +162,7 @@ export default function ListeningPage() {
       actions={<Link to="/rueckblick" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent-strong px-4 text-sm font-semibold text-on-accent"><Sparkles size={15} aria-hidden />{t('Jahresrückblick')}</Link>}>
       {controls}
       {!d.users.length && <div className="mt-6"><Empty title={t('Noch keine Hörsitzungen')} text={admin
-        ? t('Die Aufgabe «Hörverlauf abgleichen» liest sie alle 15 Minuten aus Audiobookshelf. Unter Aufgaben lässt sie sich sofort starten.')
+        ? t('Die Aufgabe «Hörverlauf abgleichen» liest sie alle 15 Minuten aus Audiobookshelf. Unter Verwaltung › System › Aufgaben und Läufe lässt sie sich sofort starten.')
         : t('Hier erscheint, was du in Audiobookshelf hörst. Dafür muss dein Konto mit Audiobookshelf verknüpft sein; das richtet ein Administrator ein.')} /></div>}
 
       <Section title={!admin ? t('Dein Rückblick') : one ? t('Rückblick {{v0}}', { v0: one.name }) : t('Rückblick alle Konten')} hint={rangeLabel(d.range)}>
@@ -260,7 +260,7 @@ export default function ListeningPage() {
                   <td className="tabular whitespace-nowrap px-4 py-2.5 text-right" title={h.raw_seconds && h.raw_seconds > h.seconds + 60 ? t('Audiobookshelf meldet {{v0}}', { v0: fmtDur(h.raw_seconds) }) : undefined}>
                     {fmtDur(h.seconds)}{h.raw_seconds && h.raw_seconds > h.seconds + 60 ? ' *' : ''}</td>
                   <td className="tabular whitespace-nowrap px-4 py-2.5 text-right text-muted">{h.duration && h.pos_end != null ? t('{{v0}} → {{v1}}', { v0: pct((h.pos_start ?? 0) / h.duration), v1: pct(h.pos_end / h.duration) }) : '–'}</td>
-                  <td className="max-w-[14rem] truncate px-4 py-2.5 text-muted" title={h.device}>{h.device || '–'}</td>
+                  <td className="max-w-[14rem] truncate px-4 py-2.5 text-muted" title={h.device}>{h.app_version && <span className="mr-1.5 rounded bg-surface-2 px-1.5 text-xs">v{h.app_version}</span>}{h.device || '–'}</td>
                 </tr>))}
               </tbody>
             </table>

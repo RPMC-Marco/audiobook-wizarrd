@@ -16,12 +16,14 @@ KEEP = verify.AUDIO | {".jpg", ".jpeg", ".png", ".cue", ".nfo", ".opf", ".pdf"}
 
 
 def clean(name: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[/\\\0<>|"?*]', " ", name)).strip(" .")
+    return folders.clean(name)
 
 
 def source_root(source: str) -> Path:
     if src := plugins.get(source):
         return src.root
+    if source == "manual":
+        return config.MANUAL_STAGING_ROOT
     return config.TORRENT_COMPLETE_ROOT if source == "audiobookbay" else config.USENET_COMPLETE_ROOT
 
 
@@ -47,7 +49,15 @@ _link_warned = False  # Hinweis im Log nur einmal
 
 def place(src: Path, dst: Path) -> None:
     """Datei in den neuen Ordner legen: als Hardlink, wenn eingeschaltet und möglich (gleiche Platte), sonst als Kopie.
-    Die Quelle bleibt unverändert, ein Torrent kann also weiter verteilen."""
+    Die Quelle bleibt unverändert, ein Torrent kann also weiter verteilen. MP3s, deren Kopf eine falsche Länge nennt,
+    werden stattdessen verlustfrei neu verpackt, damit Audiobookshelf die richtige Länge sieht."""
+    if src.suffix.lower() == ".mp3":
+        try:
+            fix = verify.probe(src).get("header_lies")
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            fix = False
+        if fix and verify.remux(src, dst):
+            return
     if config.IMPORT_HARDLINK:
         try:
             os.link(src, dst)
@@ -116,16 +126,19 @@ def source_dir(download: dict) -> Path:
     return source_root(download["source"]) / download["marker"]
 
 
-def target_rel(book: dict, fit_existing: bool = True) -> tuple[str, str]:
+def target_rel(book: dict, fit_existing: bool = True, author: str | None = None) -> tuple[str, str]:
     """Ordner und Buchordner, in dem ein Band landet (relativ zur Bibliothek), nach dem eingestellten Schema.
     Liegen von der Serie (bei Einzelbüchern: vom Autor) schon Bücher in einem gemeinsamen Ordner, kommt das neue dazu;
-    fit_existing=False liefert den Ort allein nach dem Schema (Prüfung der Ordnerstruktur)."""
+    fit_existing=False liefert den Ort allein nach dem Schema (Prüfung der Ordnerstruktur). author ersetzt den Wert für
+    {author} und {authors} (vorhandener Ordner mit allen Autoren eines Buchs)."""
     c = db.conn()
     from . import abs as abs_mod
-    author = abs_mod.primary_author(book.get("author"))
-    vals = {"author": author, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
+    authors = author or " & ".join(abs_mod.all_authors(book.get("author")))
+    author = author or abs_mod.primary_author(book.get("author"))
+    vals = {"author": author, "authors": authors, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
             "title": book.get("title") or "", "narrator": (book.get("narrator") or "").split(",")[0].strip(),
             "year": (book.get("release_date") or "")[:4], "asin": (book.get("asin") or "").strip()}
+    vals["pubyear"] = (book.get("pub_year") or "")[:4] or vals["year"]
     if book.get("edition_id"):
         vals["series"] = vals["series"] or book["title"]
         head, tail = folders.split(config.FOLDER_SERIES, vals)

@@ -5,6 +5,7 @@ import os
 os.environ["ABW_NO_TASKS"] = "1"
 
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,7 +115,8 @@ def test_abgleich(synced):
     assert FakeAbs.pages == [0]
 
 
-def test_woche(synced):
+def test_woche(synced, monkeypatch):
+    monkeypatch.setattr(listening, "TZ", ZoneInfo("Europe/Zurich"))
     o = listening.overview("week", 0, "", date(2026, 11, 13))
     s = o["summary"]
     assert o["range"]["label"] == "KW 46 · 9.11.–15.11.2026" and o["range"]["days"] == 5
@@ -171,3 +173,19 @@ def test_benutzer_sehen_nur_eigenes_konto(synced, monkeypatch):
         assert o["user"] == "u-jo" and [u["name"] for u in o["users"]] == ["Jan"]
         assert o["summary"]["seconds"] == 900 and o["summary"]["listeners"] == 1 and {h["name"] for h in o["history"]} == {"Jan"}
         assert [b["listeners"] for b in o["books"]] == [["Jan"]]
+
+
+def test_app_version_only_for_abw_app_with_real_version():
+    assert listening.app_version({"clientName": "AudioBook Wizarrd Android", "clientVersion": "2.19"}) == "2.19"
+    assert listening.app_version({"clientName": "AudioBook Wizarrd Android", "clientVersion": "2"}) is None  # alte App
+    assert listening.app_version({"clientName": "Absorb", "clientVersion": "1.4.2"}) is None
+
+
+def test_zeitzone_aus_tz(monkeypatch):
+    """Heatmap und Tagesgrenzen in der Zeitzone des Servers (TZ), nicht fest in Schweizer Zeit."""
+    monkeypatch.setenv("TZ", "America/New_York")
+    assert listening._zone().key == "America/New_York"
+    monkeypatch.setenv("TZ", "Kein/Ort")
+    assert listening._zone().key == "UTC"
+    monkeypatch.delenv("TZ")
+    assert listening._zone().key == "UTC"

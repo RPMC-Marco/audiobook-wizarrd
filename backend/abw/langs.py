@@ -29,6 +29,9 @@ class Lang:
     library: str = ""
     # Zusätze in Serien- und Buchtiteln bei Audible, die nur die Sprache nennen («(German Edition)»), nach db.norm()-Vorstufe
     edition: tuple = ()
+    # Wortfolgen in der Ansage zu Beginn (nach scoring.plain()), die nur in dieser Sprache vorkommen: sichern die Erkennung,
+    # wenn die Spracherkennung wegen englischer Titelwörter unsicher ist («The Strength of the Few … gelesen von»)
+    spoken: tuple = ()
 
     @property
     def adj(self) -> str:
@@ -43,21 +46,24 @@ def _w(text: str) -> frozenset:
 # Reihenfolge: Englisch zuerst (Original der meisten Übersetzungen), danach in der Reihenfolge der Einführung
 LANGS: tuple[Lang, ...] = (
     Lang("en", "english", "Englisch", "English", "us", "us",
-         library=r"english|englisch|\ben\b", edition=(r"(?:english|englische?) (?:edition|ausgabe)",)),
+         library=r"english|englisch|\ben\b", edition=(r"(?:english|englische?) (?:edition|ausgabe)",),
+         spoken=("read by", "narrated by", "translated by", "performed by", "translated from")),
     # «ungekrzt»: Umlaut beim Hochladen verloren. «Sammelpack», «Folge»: nur in deutschen Releases üblich
     Lang("de", "german", "Deutsch", "German", "de", "de",
          words=_w("german deutsch ger hoerbuch horbuch ungekurzt gekurzt ungekuerzt gekuerzt ungekrzt gekrzt sammelpack sammelband "
-                  "sammelbox gesamtausgabe komplettausgabe komplettpaket gesamtpaket folge folgen"),
+                  "sammelbox gesamtausgabe komplettausgabe komplettpaket gesamtpaket folge folgen reihe"),
          names=_w("german deutsch ger"), tag="DE",
          # «Beren und Lúthien» ist die deutsche Ausgabe von «Beren and Lúthien». Ohne «die», «den», «des», «von»: kommen in
          # englischen Titeln und Namen vor
          small=_w("und das dem der eine vom zum zur"),
-         library=r"deutsch|german|\bde\b", edition=(r"(?:german|deutsche?) (?:edition|ausgabe)",)),
+         library=r"deutsch|german|\bde\b", edition=(r"(?:german|deutsche?) (?:edition|ausgabe)",),
+         spoken=("gelesen von", "ubersetzt von", "aus dem englischen", "es liest", "ungekurzte lesung")),
     # «FRENCH», «VF» (version française), «Livre audio», Szene-Kürzel «-FR-»
     Lang("fr", "french", "Französisch", "French", "fr", "fr",
          words=_w("french francais vf vff audiolivre livreaudio"), names=_w("french francais"),
          phrases=("livre audio",), tag="FR",
-         library=r"fran[cç]ais|french|franz[oö]sisch|\bfr\b", edition=(r"(?:french) (?:edition|ausgabe)", r"(?:edition) francaise")),
+         library=r"fran[cç]ais|french|franz[oö]sisch|\bfr\b", edition=(r"(?:french) (?:edition|ausgabe)", r"(?:edition) francaise"),
+         spoken=("lu par", "traduit de", "traduit par")),
     # Niederländische Hörbücher führt Audible in den Katalogen von audible.de und audible.com (kein eigener Store), meist
     # mit «(Dutch Edition)» im Titel. Releases: «Dutch», «Nederlands», «Luisterboek», «Onverkort», Szene-Kürzel «-NL-»
     Lang("nl", "dutch", "Niederländisch", "Dutch", "de", "de",

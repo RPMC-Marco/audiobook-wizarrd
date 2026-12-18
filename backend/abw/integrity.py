@@ -132,7 +132,7 @@ def check_book(book_id: int) -> dict:
         # sofort suchen, nicht erst nach der Wartezeit eines früheren Suchlaufs
         c.execute("UPDATE book_search SET next_search=NULL WHERE book_id=?", (book_id,))
         from . import notify
-        notify.send("Beschädigt im Bestand", f"{b['title']}: {res['detail']}"[:200], "/aufgaben", "warning")
+        notify.send("Beschädigt im Bestand", f"{b['title']}: {res['detail']}"[:200], "/verwaltung/bestand#schaeden", "warning")
     return res
 
 

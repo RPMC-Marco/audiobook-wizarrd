@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, FolderInput, Info, Link2, Loa
 import { api, fmtDateTime, useData, type Book } from '../api'
 import { SearchDialog } from '../SearchDialog'
 import { ManualImport } from '../ManualImport'
+import { BackToAdmin } from '../settings/blocks'
 import { ask, Badge, Button, Cover, Empty, ErrorBox, LangTag, Page, Tabs, UserTag } from '../ui'
 import { locale, t } from '../i18n'
 
@@ -27,7 +28,7 @@ interface Side { edition_id: number; series_id: number; name: string; lang: stri
 /** de: die übersetzte Fassung (Sprache in de.lang, etwa Deutsch oder Französisch), en: das englische Original; die Schlüssel heissen wie in der API */
 interface Pair { score: number; why: string[]; de: Side; en: Side; rank: number }
 
-const TABS = { decide: t('Entscheiden'), unsure: t('Treffer wählen'), pairs: t('Sprachfassungen'), bundles: t('Sammelbände'), active: t('Unterwegs'), history: t('Verlauf'), manual: t('Handimport') } as const
+const TABS = { decide: t('Entscheiden'), unsure: t('Treffer wählen'), pairs: t('Sprachfassungen'), bundles: t('Sammelbände'), active: t('Unterwegs'), history: t('Downloads'), manual: t('Handimport') } as const
 type Tab = keyof typeof TABS
 
 const STATE: Record<string, { status: 'downloading' | 'review' | 'failed' | 'owned'; label: string }> = {
@@ -56,18 +57,20 @@ const KIND = {
 }
 const CHECK_COLOR = { ok: 'var(--ok)', warn: 'var(--warn)', fail: 'var(--bad)' }
 
-function Head({ d }: { d: Dl }) {
+/** Kopf einer Karte; ein Statusabzeichen steht in der ersten Zeile, damit der Titel die volle Breite behält. */
+function Head({ d, badge }: { d: Dl; badge?: React.ReactNode }) {
   return (
     <div className="min-w-0 flex-1">
+      {badge && <div className="mb-1.5 flex flex-wrap items-center gap-2"><LangTag lang={d.lang} />{badge}</div>}
       <p className="flex flex-wrap items-center gap-2 text-sm">
-        <LangTag lang={d.lang} />
+        {!badge && <LangTag lang={d.lang} />}
         <UserTag users={d.users} />
         {d.series_id
           ? <Link to={`/serie/${d.series_id}`} className="min-w-0 truncate text-muted hover:text-accent">{d.series}{d.sequence ? t(', Band {{v0}}', { v0: d.sequence }) : ''}</Link>
           : <span className="text-muted">{t('Einzelbuch')}</span>}
       </p>
       <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{d.book_title}</h3>
-      <p className="mt-1 break-words text-xs text-muted">{d.release_title}</p>
+      <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{d.release_title}</p>
       <p className="tabular mt-1 text-xs text-faint">{d.indexer} · {d.score ?? '–'} {t('Punkte ·')}{' '}{d.picked_by ? t('von KI ({{v0}})', { v0: d.picked_by }) : d.auto ? t('automatisch') : t('von Hand')} {t('gestartet')}{' '}{fmtDateTime(d.created)}</p>
     </div>
   )
@@ -164,30 +167,30 @@ function Row({ d, onChange }: { d: Dl; onChange?: () => void }) {
     setBusy(true); setErr(null)
     try { await api(`/downloads/${d.id}/recheck`, { method: 'POST' }); onChange?.() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
+  const label = d.state === 'downloading' ? t('Lädt {{v0}} %', { v0: pct }) : d.state === 'rejected' && d.finding && FINDING[d.finding] ? FINDING[d.finding] : st.label
   return (
-    <li className={`flex gap-3 rounded-xl border bg-surface p-3 ${d.users?.length ? 'border-user' : 'border-line'}`}>
-      <Cover src={d.cover} alt={d.book_title} className="h-16 w-16 shrink-0 rounded-lg" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <Head d={d} />
-          <Badge status={st.status} label={d.state === 'downloading' ? t('Lädt {{v0}} %', { v0: pct }) : d.state === 'rejected' && d.finding && FINDING[d.finding] ? FINDING[d.finding] : st.label} />
-        </div>
-        {d.state === 'downloading' && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: 'var(--load)' }} /></div>}
-        {(d.state === 'failed' || d.state === 'rejected') && d.error && <p className="mt-1 break-words text-xs" style={{ color: 'var(--bad)' }}>{d.error}</p>}
-        {d.state === 'split' && d.checks[0] && <p className="mt-1 break-words text-xs text-muted">{d.checks[0].text}</p>}
-        {d.state === 'split' && d.children && d.children.length > 0 && (
-          <div className="mt-1 text-xs"><p className="font-medium">{splitSummary(d.children)}</p>
-            <ul className="mt-1 space-y-0.5">{d.children.map(k => <li key={k.id} className="flex gap-2"><span className="tabular text-faint">{t('Band')}{' '}{k.sequence}</span>
-              <span className="min-w-0 flex-1 truncate">{k.title}</span>
-              <span className={CHILD_BAD.has(k.state) ? '' : 'text-muted'} style={CHILD_BAD.has(k.state) ? { color: 'var(--bad)' } : undefined} title={k.error ?? undefined}>{(STATE[k.state] ?? STATE.queued).label}</span></li>)}</ul></div>
-        )}
-        {d.imported_to && <p className="mt-1 break-words text-xs text-muted">{t('Abgelegt in')}{' '}{d.imported_to.replace(/^\/library-(en|de)\//, '')}</p>}
-        {d.state === 'rejected' && onChange && (
-          <div className="mt-2"><Button disabled={busy} onClick={recheck} title={t('Noch einmal durch die Ankunftsprüfung, z. B. wenn es ein Sammelband war')}>
-            {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />}{t('Neu prüfen')}</Button></div>
-        )}
-        {err && <p className="mt-1 text-xs" style={{ color: 'var(--bad)' }}>{err}</p>}
+    <li className={`rounded-xl border bg-surface p-3 ${d.users?.length ? 'border-user' : 'border-line'}`}>
+      <div className="flex gap-3">
+        <Cover src={d.cover} alt={d.book_title} className="h-16 w-16 shrink-0 rounded-lg" />
+        <Head d={d} badge={<Badge status={st.status} label={label} />} />
       </div>
+      {d.state === 'downloading' && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: 'var(--load)' }} /></div>}
+      {(d.state === 'failed' || d.state === 'rejected') && d.error && (
+        <p className="mt-2 break-words rounded-lg px-3 py-2 text-xs leading-relaxed" style={{ color: 'var(--bad)', background: 'color-mix(in srgb, var(--bad) 8%, transparent)' }}>{d.error}</p>
+      )}
+      {d.state === 'split' && d.checks[0] && <p className="mt-2 break-words text-xs text-muted">{d.checks[0].text}</p>}
+      {d.state === 'split' && d.children && d.children.length > 0 && (
+        <div className="mt-2 text-xs"><p className="font-medium">{splitSummary(d.children)}</p>
+          <ul className="mt-1 space-y-0.5">{d.children.map(k => <li key={k.id} className="flex gap-2"><span className="tabular text-faint">{t('Band')}{' '}{k.sequence}</span>
+            <span className="min-w-0 flex-1 truncate">{k.title}</span>
+            <span className={CHILD_BAD.has(k.state) ? '' : 'text-muted'} style={CHILD_BAD.has(k.state) ? { color: 'var(--bad)' } : undefined} title={k.error ?? undefined}>{(STATE[k.state] ?? STATE.queued).label}</span></li>)}</ul></div>
+      )}
+      {d.imported_to && <p className="mt-2 break-words text-xs text-muted">{t('Abgelegt in')}{' '}{d.imported_to.replace(/^\/library-(en|de)\//, '')}</p>}
+      {d.state === 'rejected' && onChange && (
+        <div className="mt-2"><Button disabled={busy} onClick={recheck} title={t('Noch einmal durch die Ankunftsprüfung, z. B. wenn es ein Sammelband war')}>
+          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />}{t('Neu prüfen')}</Button></div>
+      )}
+      {err && <p className="mt-1 text-xs" style={{ color: 'var(--bad)' }}>{err}</p>}
     </li>
   )
 }
@@ -211,13 +214,9 @@ function BundleRow({ b, onChange }: { b: Bundle; onChange: () => void }) {
     <li className="flex gap-3 rounded-xl border border-line bg-surface p-3">
       <Cover src={b.cover} alt={b.title} className="h-16 w-16 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-sm"><LangTag lang={b.lang} /><span className="min-w-0 truncate text-muted">{b.rel_path.split('/')[0]}</span></p>
-            <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{b.title}</h3>
-          </div>
-          <Badge status={st.status} label={st.label} />
-        </div>
+        <div className="mb-1.5 flex flex-wrap items-center gap-2"><LangTag lang={b.lang} /><Badge status={st.status} label={st.label} /></div>
+        <p className="truncate text-sm text-muted">{b.rel_path.split('/')[0]}</p>
+        <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{b.title}</h3>
         <p className="mt-1 break-words text-xs text-muted">{b.message}</p>
         {b.children.length > 0 && (
           <ul className="mt-2 space-y-0.5 text-xs">
@@ -309,8 +308,10 @@ export default function ReviewPage() {
   if (!data) return <Page title={t('Prüfen')}><div className="skeleton h-64 rounded-2xl" /></Page>
   return (
     <Page title={t('Prüfen')} subtitle={t('Was deine Entscheidung braucht, steht unter «Entscheiden» und «Treffer wählen». Der Rest läuft von selbst.')}>
+      <BackToAdmin />
       <Tabs label={t('Prüfen')} value={tab} onChange={setTab} items={(Object.keys(TABS) as Tab[]).map(tx => ({ key: tx, label: TABS[tx], count: counts[tx],
-        tone: (tx === 'decide' && data.decide.some(d => d.users?.length)) || (tx === 'unsure' && data.unsure.some(u => u.users?.length)) ? 'user' as const : undefined }))} />
+        users: tx === 'decide' ? data.decide.filter(d => d.users?.length).length : tx === 'unsure' ? data.unsure.filter(u => u.users?.length).length : 0,
+        tone: tx === 'decide' || tx === 'unsure' ? 'decide' as const : 'info' as const }))} />
       {tab === 'decide' && (data.decide.length === 0
         ? <Empty title={t('Nichts zu entscheiden')} text={t('Angekommene Hörbücher erscheinen hier, sobald die Ankunftsprüfung fertig ist und sie nicht automatisch abgelegt wurden.')} />
         : <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">{data.decide.map(d => <DecideCard key={d.id} d={d} onChange={reload} />)}</ul>)}

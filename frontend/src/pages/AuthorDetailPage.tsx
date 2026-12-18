@@ -34,7 +34,7 @@ export default function AuthorDetailPage() {
         return (
           <Section key={lang} title={t('Weitere Serien bei Audible, {{v0}}', { v0: langWord(lang) })}
             hint={a.catalog_fetched ? t('Stand {{v0}}', { v0: fmtDate(a.catalog_fetched) }) : t('Autorenkatalog noch nicht geprüft')}>
-            {items.length === 0 ? <p className="text-sm text-muted">{a.catalog_fetched ? t('Keine weiteren Serien in dieser Sprache gefunden.') : t('Die Prüfung läuft unter Aufgaben, «Autorenkatalog prüfen».')}</p> : (
+            {items.length === 0 ? <p className="text-sm text-muted">{a.catalog_fetched ? t('Keine weiteren Serien in dieser Sprache gefunden.') : t('Die Prüfung läuft unter Verwaltung › Bibliothek erweitern, «Autorenkatalog prüfen».')}</p> : (
               <ul className={GRID}>
                 {items.map(c => (
                   <li key={c.series_asin} className="flex flex-col overflow-hidden rounded-xl border border-dashed border-line bg-surface">

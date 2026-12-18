@@ -154,7 +154,7 @@ export default function WrappedPage() {
         ? <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">{t('In diesem Jahr gibt es noch keinen Hörverlauf.')}</p>
         : (
           <>
-            <div ref={strip} className="flex h-[72vh] min-h-[440px] snap-x snap-mandatory gap-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+            <div ref={strip} className="flex h-[72vh] min-h-[440px] snap-x snap-mandatory gap-0 scroll-x no-bar overscroll-x-contain"
               onScroll={e => { const el = e.currentTarget; setPos(Math.round(el.scrollLeft / el.clientWidth)) }}>
               {list.map((c, i) => <Card key={i} i={i} kicker={c.kicker}>{c.body}</Card>)}
             </div>

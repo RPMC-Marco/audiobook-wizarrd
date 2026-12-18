@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, Hammer, Headphones, History, LayoutDashboard, LibraryBig, ListChecks, LogOut, Moon,
-  PenLine, Plug, Settings, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
+  ArrowDownToLine, BarChart3, Bell, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
+  PenLine, Search, Settings, Settings2, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
@@ -14,11 +14,18 @@ import AuthorDetailPage from './pages/AuthorDetailPage'
 import DiscoverPage from './pages/DiscoverPage'
 import CalendarPage from './pages/CalendarPage'
 import MissingPage from './pages/MissingPage'
-import { AdminOverviewPage, AutomationPage, HistoryPage, ToolsPage } from './pages/AdminPage'
+import AdminOverview from './pages/admin/Overview'
+import LibraryAdmin from './pages/admin/Library'
+import LoadingAdmin from './pages/admin/Loading'
+import StockAdmin from './pages/admin/Stock'
+import GrowAdmin from './pages/admin/Grow'
+import UsersAdmin from './pages/admin/Users'
+import SystemAdmin from './pages/admin/System'
+import { SavedHost } from './settings/blocks'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
 import WrappedPage from './pages/WrappedPage'
-import SettingsPage, { AdminConnectionsPage, AdminUsersPage } from './pages/SettingsPage'
+import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import { InvitePage } from './Invite'
 import { AppGuidePage } from './AppGuide'
@@ -28,13 +35,16 @@ import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
 import PlayerHost from './player/host'
-import { accountSettings } from './player/store'
+import { accountSettings, appCommand, getState, usePlayer } from './player/store'
+import { busyWhen } from './freshness'
 import { DownloadsPage } from './player/offline'
 import { Sheet } from './player/ui'
 import { NotificationBell } from './Notifications'
 import { SetupWizard, type SetupState } from './SetupWizard'
 import { ALL_FEATURES, MeContext, setAudibleSites, useAdmin, useMe, type Feature, type Features, type Me } from './session'
 import { Count, DialogHost, Empty, tabClass } from './ui'
+import { WhatsNew } from './WhatsNew'
+import { showWhatsNew } from './whatsnew'
 import { setUiLang, t, UI_LANGS, uiLang } from './i18n'
 import { syncPushLang } from './pushLang'
 import { setDateTimeFormat } from './dates'
@@ -46,6 +56,9 @@ interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; 
 interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean; feature?: Feature }
 
 /** Bereiche nach Tätigkeit (Vorschlag 1 mit Seitenleiste). Jedes Register hat eine eigene Adresse. */
+// Beim Hören oder mit laufendem Schlaf-Timer erst neu laden, wenn man zur Seite zurückkehrt
+busyWhen(() => getState().playing || getState().sleep.mode !== 'off')
+
 const AREAS: Area[] = [
   { key: 'hoeren', label: t('Hören'), icon: Headphones, feature: 'listen', items: [
     // To Read steht in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
@@ -65,41 +78,37 @@ const AREAS: Area[] = [
     { to: '/benachrichtigungen', label: t('Meldungen'), icon: Bell, count: 'notes' },
     { to: '/kalender', label: t('Kalender'), icon: CalendarDays },
   ] },
-  { key: 'hoerverlauf', label: t('Hörverlauf'), icon: History, feature: 'history', items: [
-    { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'] },
-  ] },
-  // Handy/Tablet: über das Profilmenü
-  { key: 'statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats', items: [
-    { to: '/statistik', label: t('Statistik'), icon: BarChart3 },
+  // Eigenes: was ich gehört habe, Zahlen und Bewertungen. Ohne die drei Funktionen fällt der Bereich weg.
+  { key: 'ich', label: t('Ich'), icon: CircleUser, items: [
+    { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'], feature: 'history' },
+    { to: '/statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats' },
+    { to: '/bewertungen/meine', label: t('Bewertungen'), icon: Star, feature: 'ratings' },
+    { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags, feature: 'ratings' },
   ] },
   // Nur in der Android-App: Bücher auf dem Gerät
   { key: 'downloads', label: t('Downloads'), icon: ArrowDownToLine, app: true, feature: 'listen', items: [
     { to: '/downloads', label: t('Downloads'), icon: ArrowDownToLine },
   ] },
-  // Nur über das Profilmenü erreichbar
-  { key: 'bewertungen', label: t('Bewertungen'), icon: Star, feature: 'ratings', items: [
-    { to: '/bewertungen/meine', label: t('Meine Bewertungen'), icon: Star },
-    { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags },
-  ] },
-  // Handy/Tablet: Schraubenschlüssel im Kopf statt eigenem Platz in der unteren Leiste
+  // Handy/Tablet: Schraubenschlüssel im Kopf statt eigenem Platz in der unteren Leiste; die Themen stehen dort auf der Übersicht
   { key: 'werkstatt', label: t('Verwaltung'), icon: Wrench, admin: true, items: [
-    { to: '/verwaltung', label: t('Übersicht'), icon: LayoutDashboard },
+    { to: '/verwaltung', label: t('Übersicht'), icon: LayoutDashboard, also: ['/aufgaben'] },
     { to: '/pruefen', label: t('Prüfen'), icon: ClipboardCheck, count: 'review' },
-    { to: '/verwaltung/automatik', label: t('Automatik'), icon: ListChecks, also: ['/aufgaben'] },
-    { to: '/verwaltung/werkzeuge', label: t('Werkzeuge'), icon: Hammer },
-    { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users, feature: 'users' },
-    { to: '/verwaltung/verbindungen', label: t('Verbindungen'), icon: Plug },
-    { to: '/verwaltung/verlauf', label: t('Verlauf'), icon: History },
+    { to: '/verwaltung/bibliothek', label: t('Bibliothek & Ablage'), icon: FolderTree, also: ['/verwaltung/verbindungen'] },
+    { to: '/verwaltung/laden', label: t('Suchen & Laden'), icon: Search },
+    { to: '/verwaltung/bestand', label: t('Bestand pflegen'), icon: Hammer, also: ['/verwaltung/werkzeuge'] },
+    { to: '/verwaltung/erweitern', label: t('Bibliothek erweitern'), icon: BookPlus },
+    { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users },
+    { to: '/verwaltung/system', label: t('System'), icon: Settings2, also: ['/verwaltung/verlauf'] },
   ] },
 ]
 
 /** In der Android-App (Brücke vorhanden) statt im Browser. */
 const inApp = typeof window.ABWAndroid?.postMessage === 'function'
 
-/** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte. «Neu» erreicht man über die Glocke, die Verwaltung über den Kopf.
- *  Rechts in der App «Downloads», im Browser «Statistik» (in der App über das Profilmenü). Sind Funktionen abgeschaltet,
- *  rückt «Neu» (Kalender) nach, damit die Leiste nicht fast leer ist. */
-const BAR = ['bibliothek', 'entdecken', 'hoeren', 'hoerverlauf', inApp ? 'downloads' : 'statistik']
+/** Untere Leiste (Handy/Tablet), «Hören» gross in der Mitte, daneben «Ich». Die Verwaltung erreicht man über den Kopf.
+ *  Rechts in der App «Downloads», im Browser «Neu» (Meldungen und Kalender). Sind Funktionen abgeschaltet,
+ *  rückt «Neu» nach, damit die Leiste nicht fast leer ist. */
+const BAR = ['bibliothek', 'entdecken', 'hoeren', 'ich', inApp ? 'downloads' : 'neu']
 const MIDDLE = 'hoeren'
 
 /** Bereiche und Register, die bei den eingeschalteten Funktionen und der Rolle übrig bleiben. */
@@ -113,11 +122,11 @@ function visibleAreas(features: Features, admin: boolean): Area[] {
 function barAreas(areas: Area[]): Area[] {
   const bar = BAR.map(k => areas.find(a => a.key === k)).filter((a): a is Area => !!a)
   const neu = areas.find(a => a.key === 'neu')
-  if (bar.length < 4 && neu) bar.splice(1, 0, neu)
+  if (bar.length < 4 && neu && !bar.includes(neu)) bar.splice(1, 0, neu)
   return bar
 }
 
-const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('unbewertete Bücher'), notes: t('ungelesene Meldungen') }
+const COUNT_LABEL: Record<CountKey, string> = { review: t('offene Entscheidungen und Trefferwahlen'), ratings: t('in den letzten 30 Tagen gehörte, unbewertete Bücher'), notes: t('ungelesene Meldungen') }
 
 /** Beim Laden ohne Adresse geöffnet (Startbildschirm, App): dann zuerst «Hören». */
 let openedBare = window.location.pathname === '/' && !window.location.search
@@ -216,14 +225,17 @@ function Shell() {
           <div className="flex shrink-0 items-center gap-2">
             {admin && <WorkshopLink counts={counts} on={area?.key === 'werkstatt'} />}
             <NotificationBell />
-            <ProfileMenu theme={theme} setTheme={setTheme} />
+            <ProfileMenu theme={theme} setTheme={setTheme} counts={counts} />
           </div>
         </div>
       </header>
       <DialogHost />
+      <SavedHost />
+      <WhatsNew />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <SideBar areas={areas} counts={counts} />
-        {area && area.items.length > 1 && <AreaTabs area={area} counts={counts} />}
+        {/* Die Verwaltung hat am Handy keine Register: ihre Themen stehen auf der Übersicht, jede Seite führt dorthin zurück */}
+        {area && area.items.length > 1 && area.key !== 'werkstatt' && <AreaTabs area={area} counts={counts} />}
         <div id="abw-scroll" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-visible">
           <Routes>
             <Route path="/" element={<SeriesPage />} />
@@ -245,13 +257,20 @@ function Shell() {
             <Route path="/kalender" element={<CalendarPage />} />
             <Route path="/benachrichtigungen" element={<NotificationsPage />} />
             {admin && <Route path="/pruefen" element={<ReviewPage />} />}
-            {admin && <Route path="/aufgaben" element={<Navigate to="/verwaltung/automatik" replace />} />}
-            {admin && <Route path="/verwaltung" element={<AdminOverviewPage />} />}
-            {admin && <Route path="/verwaltung/automatik" element={<AutomationPage />} />}
-            {admin && <Route path="/verwaltung/werkzeuge" element={<ToolsPage />} />}
-            {admin && <Route path="/verwaltung/benutzer" element={gate('users', <AdminUsersPage />)} />}
-            {admin && <Route path="/verwaltung/verbindungen" element={<AdminConnectionsPage />} />}
-            {admin && <Route path="/verwaltung/verlauf" element={<HistoryPage />} />}
+            {admin && <Route path="/verwaltung" element={<AdminOverview />} />}
+            {admin && <Route path="/verwaltung/bibliothek" element={<LibraryAdmin />} />}
+            {admin && <Route path="/verwaltung/laden" element={<LoadingAdmin />} />}
+            {admin && <Route path="/verwaltung/bestand" element={<StockAdmin />} />}
+            {admin && <Route path="/verwaltung/erweitern" element={<GrowAdmin />} />}
+            {admin && <Route path="/verwaltung/benutzer" element={<UsersAdmin />} />}
+            {admin && <Route path="/verwaltung/system" element={<SystemAdmin />} />}
+            {/* Frühere Adressen (Lesezeichen, Links in Meldungen und in der App) */}
+            {admin && <Route path="/aufgaben" element={<Navigate to="/verwaltung" replace />} />}
+            {admin && <Route path="/verwaltung/automatik" element={<Navigate to="/verwaltung" replace />} />}
+            {admin && <Route path="/verwaltung/werkzeuge" element={<Navigate to="/verwaltung/bestand" replace />} />}
+            {admin && <Route path="/verwaltung/verbindungen" element={<Navigate to="/verwaltung/bibliothek" replace />} />}
+            {admin && <Route path="/verwaltung/verlauf" element={<Navigate to="/verwaltung/system#aufgaben" replace />} />}
+            {admin && <Route path="/einstellungen/funktionen" element={<Navigate to="/verwaltung/system#funktionen" replace />} />}
             <Route path="/statistik" element={gate('stats', <StatsPage />)} />
             {inApp && <Route path="/downloads" element={gate('listen', <DownloadsPage />)} />}
             <Route path="/hoerverlauf" element={gate('history', <ListeningPage />)} />
@@ -270,7 +289,7 @@ function Shell() {
 
 function ItemCount({ k, counts }: { k: CountKey; counts: Counts }) {
   const users = k === 'review' ? counts.reviewUsers : 0
-  return <Count n={counts[k]} tone={users > 0 ? 'user' : undefined}
+  return <Count n={counts[k]} users={users}
     label={`${counts[k]} ${COUNT_LABEL[k]}${users > 0 ? t(', {{v0}} davon für Benutzer', { v0: users }) : ''}`} />
 }
 
@@ -310,7 +329,7 @@ function SideBar({ areas, counts }: { areas: Area[]; counts: Counts }) {
 function AreaTabs({ area, counts }: { area: Area; counts: Counts }) {
   const { pathname } = useLocation()
   return (
-    <nav aria-label={area.label} className="flex shrink-0 gap-5 overflow-x-auto border-b border-line bg-bg px-4 [scrollbar-width:none] sm:px-6 lg:hidden">
+    <nav aria-label={area.label} className="tab-strip flex shrink-0 gap-5 bg-bg px-4 sm:px-6 lg:hidden">
       {area.items.map(it => {
         const on = isOn(it, pathname)
         return (
@@ -332,6 +351,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
       {bar.map(a => {
         const Icon = a.icon
         const n = a.items.reduce((s, it) => s + (it.count ? counts[it.count] : 0), 0)
+        const users = a.items.some(it => it.count === 'review') ? counts.reviewUsers : 0
         const on = current === a.key
         const big = a.key === MIDDLE
         return (
@@ -342,7 +362,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
             {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
             <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>
               <Icon size={big ? 24 : 22} aria-hidden />
-              {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} /></span>}
+              {n > 0 && <span className={`absolute ${big ? '-right-2 -top-1.5' : '-right-3.5 -top-1.5'}`}><Count n={n} users={users} /></span>}
             </span>
             {/* eine Zeile, auch bei langen Übersetzungen («Historique d'écoute»): sonst rutschen die Symbole aus der Reihe */}
             <span className="w-full truncate text-center">{a.label}</span>
@@ -361,15 +381,16 @@ function WorkshopLink({ counts, on }: { counts: Counts; on: boolean }) {
       aria-label={n ? t('Verwaltung, {{v0}} offen', { v0: n }) : t('Verwaltung')} title={t('Verwaltung')}
       className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-surface hover:text-text lg:hidden ${on ? 'text-accent' : 'text-muted'}`}>
       <Wrench size={18} aria-hidden />
-      {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} tone={counts.reviewUsers > 0 ? 'user' : undefined} /></span>}
+      {n > 0 && <span className="absolute right-0.5 top-1"><Count n={n} users={counts.reviewUsers} /></span>}
     </Link>
   )
 }
 
-/** Profilmenü oben rechts: Einstellungen, Design und Abmelden. */
-function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string) => void }) {
+/** Profilmenü oben rechts: wer angemeldet ist, Einstellungen, Verwaltung, Design, Sprache, Neuerungen und Abmelden. */
+function ProfileMenu({ theme, setTheme, counts }: { theme: string; setTheme: (tx: string) => void; counts: Counts }) {
   const me = useMe()
-  const { stats, ratings } = me.features
+  const admin = useAdmin()
+  const { appUpdate } = usePlayer().state
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)
   const [pickLang, setPickLang] = useState(false)
@@ -393,11 +414,13 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
         {me.user && <span className="hidden max-w-32 truncate text-sm font-medium sm:inline">{me.user}</span>}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
-          {stats && <Link role="menuitem" to="/statistik" className={row}><BarChart3 size={17} aria-hidden />{t('Statistik')}</Link>}
-          {ratings && <Link role="menuitem" to="/bewertungen/meine" className={row}><Star size={17} aria-hidden />{t('Meine Bewertungen')}</Link>}
-          {ratings && <Link role="menuitem" to="/bewertungen/tags" className={row}><Tags size={17} aria-hidden />{t('Topliste je Tag')}</Link>}
+        <div role="menu" className="absolute right-0 top-12 z-40 w-64 rounded-2xl border border-line bg-surface p-2 shadow-2xl">
+          <div className="mb-1 flex items-center gap-3 border-b border-line px-3 pb-3 pt-1">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 font-[family-name:var(--font-display)] font-bold text-accent">{(me.user ?? 'A').slice(0, 1).toUpperCase()}</span>
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.user ?? t('Ohne Anmeldung')}</span><span className="block text-xs text-muted">{admin ? t('Administrator') : t('Benutzer')}</span></span>
+          </div>
           <Link role="menuitem" to="/einstellungen" className={row}><Settings size={17} aria-hidden />{t('Einstellungen')}</Link>
+          {admin && <Link role="menuitem" to="/verwaltung" className={row}><Wrench size={17} aria-hidden /><span className="flex-1">{t('Verwaltung')}</span><ItemCount k="review" counts={counts} /></Link>}
           <button role="menuitem" type="button" className={row} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}{theme === 'dark' ? t('Helles Design') : t('Dunkles Design')}
           </button>
@@ -405,8 +428,18 @@ function ProfileMenu({ theme, setTheme }: { theme: string; setTheme: (tx: string
             <Languages size={17} aria-hidden />{t('Sprache')}
             <span className="ml-auto truncate text-xs text-faint">{UI_LANGS.find(l => l.code === uiLang())?.name}</span>
           </button>
-          {me.user && <button role="menuitem" type="button" className={row} onClick={logout}><LogOut size={17} aria-hidden />{t('Abmelden')}</button>}
-          <p className="px-3 pb-1 pt-2 text-xs text-muted">AudioBook Wizarrd {__APP_VERSION__}</p>
+          <button role="menuitem" type="button" aria-haspopup="dialog" className={row} onClick={() => { setOpenAt(null); showWhatsNew() }}>
+            <Sparkles size={17} aria-hidden /><span className="flex-1">{t('Was ist neu')}</span><span className="text-xs text-faint">{__APP_VERSION__}</span>
+          </button>
+          {appUpdate && <>
+            <button role="menuitem" type="button" className={row} onClick={() => { setOpenAt(null); appCommand('updateNow') }}>
+              <ArrowDownToLine size={17} aria-hidden />{t('App {{v0}} installieren', { v0: appUpdate.name })}
+            </button>
+            {appUpdate.notes && <a role="menuitem" href={appUpdate.notes} target="_blank" rel="noreferrer" className={row}>
+              <ExternalLink size={17} aria-hidden />{t('Was ist neu')}
+            </a>}
+          </>}
+          {me.user && <button role="menuitem" type="button" className={`${row} mt-1 border-t border-line`} onClick={logout}><LogOut size={17} aria-hidden style={{ color: 'var(--bad)' }} />{t('Abmelden')}</button>}
         </div>
       )}
       {pickLang && createPortal(<LanguageSheet onClose={() => setPickLang(false)} />, document.body)}

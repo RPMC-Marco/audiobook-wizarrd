@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import threading
@@ -168,6 +169,9 @@ CREATE TABLE IF NOT EXISTS author_auto (
     lang TEXT NOT NULL, series_asin TEXT NOT NULL, author_norm TEXT NOT NULL, created TEXT NOT NULL,
     PRIMARY KEY(lang, series_asin)
 );
+-- Download-Adressen gespeicherter Treffer ohne Schlüssel (abw/links.py), kind usenet oder torrent
+CREATE TABLE IF NOT EXISTS release_link (kind TEXT NOT NULL, guid TEXT NOT NULL, saved TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind, guid));
+CREATE INDEX IF NOT EXISTS idx_release_link_saved ON release_link(saved);
 CREATE TABLE IF NOT EXISTS cache (
     key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at TEXT NOT NULL
 );
@@ -204,6 +208,12 @@ CREATE TABLE IF NOT EXISTS folder_move (  -- Ordnerstruktur: verschobene Buchord
     id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, old_rel TEXT NOT NULL, new_rel TEXT NOT NULL, moved_at TEXT NOT NULL,
     abs_ok INTEGER NOT NULL DEFAULT 0, undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS folder_ignore (  -- Ordnerstruktur: ausgeblendeter Vorschlag; gilt, solange das Ziel gleich bleibt
+    book_id INTEGER PRIMARY KEY, to_rel TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS probe (  -- ffprobe-Ergebnis je Datei, gilt solange Grösse und Änderungszeit gleich sind; übersteht Neustarts
+    path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -223,6 +233,11 @@ def conn() -> sqlite3.Connection:
 
 
 MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Version dazukamen
+    ("book", "pub_year", "TEXT"),  # Erscheinungsjahr laut Audiobookshelf (publishedYear), Platzhalter {pubyear}
+    ("user_token", "scope", "TEXT"),  # API-Schlüssel: leer = alle Rechte des Benutzers, «metrics» = nur die Kennzahlen
+    ("user", "app_version", "TEXT"),  # zuletzt benutzte Version der ABW-App
+    ("user", "app_seen", "TEXT"),  # Tag (UTC), an dem die App zuletzt den Server erreicht hat
+    ("listen_session", "app_version", "TEXT"),  # Version der ABW-App, wenn die Sitzung aus ihr kommt
     ("push_sub", "lang", "TEXT"),
     ("push_sub", "date_order", "TEXT"),  # Datumsformat des Geräts beim Anmelden (dmy, mdy, ymd) für Daten in Push-Meldungen
     ("user", "date_format", "TEXT"),  # eigenes Datumsformat (auto, dmy, mdy, ymd); leer: Standard des Administrators
@@ -277,6 +292,8 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("book", "src_date", "TEXT"),  # Hardcover: Erscheinen des Buches (E-Book), wenn das Hörbuch noch keinen Termin hat
     ("edition", "fb_at", "TEXT"),  # letzte Abfrage der weiteren Kataloge
     ("book", "ignored", "TEXT"),  # Zeitpunkt, zu dem der Band von Hand ignoriert wurde: zählt nicht als fehlend, wird nicht gesucht
+    ("book", "series_all", "TEXT"),  # alle Audible-Serien des Buches als JSON [[ASIN, Name, Nummer], …], auch Teilreihen einer Sammelreihe
+    ("notification", "cleared_at", "TEXT"),  # vom Benutzer gelöscht: bleibt bis zum Aufräumen, damit dieselbe Meldung nicht wiederkommt
 ]
 
 
@@ -313,6 +330,20 @@ def init() -> None:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     migrate_users(c)
     migrate_series_keys(c)
+    migrate_folder_safe(c)
+    from . import news
+    news.migrate(c)
+
+
+def migrate_folder_safe(c) -> None:
+    """Seit 0.15.36 ersetzt ABW «:» in Ordnernamen (Einstellung FOLDER_SAFE, Grundwert an). Installationen von vorher
+    behalten «:», sonst schlüge die Ordnerprüfung auf einen Schlag viele Umbenennungen vor. Läuft einmal."""
+    if c.execute("SELECT 1 FROM setting WHERE key='mig:folder_safe'").fetchone():
+        return
+    old = c.execute("SELECT 1 FROM book WHERE rel_path IS NOT NULL LIMIT 1").fetchone()
+    if old and not os.environ.get("ABW_FOLDER_SAFE"):
+        c.execute("INSERT OR IGNORE INTO setting(key, value) VALUES('cfg:FOLDER_SAFE', '0')")
+    c.execute("INSERT INTO setting(key, value) VALUES('mig:folder_safe', '1')")
 
 
 def migrate_users(c) -> None:
@@ -331,9 +362,10 @@ def migrate_users(c) -> None:
         c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "upgrade_kbps": "40", "min_free_gb": "20", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+            "update_check": "1", "update_latest": "", "update_checked": "", "update_skipped": "",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
-            "player_settings": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
+            "player_settings": "", "placement_rules": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
             **{f"feature_{k}": "1" for k in ("authors", "listen", "discover", "ratings", "history", "stats", "users")}}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
 
 
@@ -347,7 +379,7 @@ def features() -> dict[str, bool]:
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
-            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"}
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge"}
 
 
 def stored(key: str) -> str:

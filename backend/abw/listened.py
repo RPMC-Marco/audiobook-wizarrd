@@ -11,6 +11,7 @@ für andere nicht. Deshalb:
 «Nicht gehört» nimmt die Markierung zurück. Hatte das Buch vorher eine Hörposition, kommt sie zurück; sonst steht es
 wieder auf Anfang (so macht es Audiobookshelf selbst)."""
 import os
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -24,6 +25,8 @@ KEY_FILE = "abs-sitzungen.key"
 ACCESS_SECONDS = 45 * 60  # Audiobookshelf gibt Zugangsschlüssel für eine Stunde aus
 _own: dict[str, str] = {}
 _access: dict[int, tuple[str, float]] = {}  # Benutzer -> (Zugangsschlüssel, gültig bis); spart Erneuerungen (Ratenlimit)
+_renewing: dict[int, threading.Lock] = {}  # Benutzer -> Sperre: der Erneuerungsschlüssel gilt nur einmal, also nie zwei Erneuerungen zugleich
+_renewing_guard = threading.Lock()
 
 
 class NeedLogin(Exception):
@@ -70,6 +73,10 @@ def _stored(user_id: int) -> str | None:
         return None
 
 
+def has_session(user_id: int) -> bool:
+    return _stored(user_id) is not None
+
+
 def remember(user_id: int, refresh: str) -> None:
     """Neue Sitzung nach einer Anmeldung mit dem Audiobookshelf-Passwort. Eine ältere Sitzung wird geschlossen."""
     old = _stored(user_id)
@@ -88,7 +95,7 @@ def forget(user_id: int) -> None:
         _logout(old)
 
 
-def _uses_key(row) -> bool:
+def uses_key(row) -> bool:
     """Benutzer schreibt mit dem Schlüssel von ABW: sein Konto ist das von ABW, oder Benutzer 1 ohne Verknüpfung."""
     if not row["abs_user_id"]:
         return row["id"] == 1
@@ -107,7 +114,8 @@ def _refresh(user_id: int, refresh: str) -> str:
         raise ConnectionError("Audiobookshelf ist gerade nicht erreichbar") from exc
     if r.status_code in (401, 403):
         _access.pop(user_id, None)
-        db.conn().execute("UPDATE user SET abs_session=NULL, abs_session_at=NULL WHERE id=?", (user_id,))
+        if _stored(user_id) == refresh:  # inzwischen neu angemeldet: die neue Sitzung bleibt
+            db.conn().execute("UPDATE user SET abs_session=NULL, abs_session_at=NULL WHERE id=?", (user_id,))
         raise NeedLogin("Die Audiobookshelf-Sitzung ist abgelaufen. Melde dich einmal ab und mit deinem Audiobookshelf-Passwort wieder an.")
     if r.status_code == 429:
         raise ConnectionError("Audiobookshelf nimmt gerade keine Anmeldungen an. Bitte in einigen Minuten erneut versuchen.")
@@ -125,7 +133,7 @@ def _client_for(user_id: int) -> httpx.Client:
         return abs_mod._client()
     if row is None:
         raise LookupError("Benutzer nicht gefunden")
-    if _uses_key(row):
+    if uses_key(row):
         return abs_mod._client()
     if not row["abs_user_id"] or row["abs_active"] == 0:
         raise NeedLogin("Dein ABW-Konto ist mit keinem aktiven Audiobookshelf-Konto verknüpft.")
@@ -133,11 +141,18 @@ def _client_for(user_id: int) -> httpx.Client:
     if cached and cached[1] > time.time():
         token = cached[0]
     else:
-        refresh = _stored(user_id)
-        if not refresh:
-            raise NeedLogin("Melde dich einmal ab und mit deinem Audiobookshelf-Passwort wieder an, dann kann ABW deinen Hörstand setzen.")
-        token = _refresh(user_id, refresh)
-    return httpx.Client(base_url=config.ABS_URL, timeout=60, headers={"Authorization": f"Bearer {token}"})
+        with _renewing_guard:
+            lock = _renewing.setdefault(user_id, threading.Lock())
+        with lock:  # wer wartet, nimmt den eben erneuerten Schlüssel
+            cached = _access.get(user_id)
+            if cached and cached[1] > time.time():
+                token = cached[0]
+            else:
+                refresh = _stored(user_id)
+                if not refresh:
+                    raise NeedLogin("Melde dich einmal ab und mit deinem Audiobookshelf-Passwort wieder an, dann kann ABW deinen Hörstand setzen.")
+                token = _refresh(user_id, refresh)
+    return httpx.Client(base_url=config.ABS_URL, timeout=60, transport=httpx.HTTPTransport(retries=2), headers={"Authorization": f"Bearer {token}"})
 
 
 def status(user_id: int) -> dict:
@@ -145,7 +160,7 @@ def status(user_id: int) -> dict:
     row = db.conn().execute("SELECT * FROM user WHERE id=?", (user_id,)).fetchone()
     if row is None:
         return {"can": user_id == 1, "why": None if user_id == 1 else "Benutzer nicht gefunden"}
-    if _uses_key(row):
+    if uses_key(row):
         return {"can": True, "why": None}
     if not row["abs_user_id"] or row["abs_active"] == 0:
         return {"can": False, "why": "Dein ABW-Konto ist mit keinem aktiven Audiobookshelf-Konto verknüpft."}

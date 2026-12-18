@@ -282,6 +282,34 @@ def _search(lang: str, book: dict, wide: bool = False) -> list[dict]:
     return found
 
 
+def other_edition(book: dict, minutes: int, text: str = "") -> dict | None:
+    """Andere Audible-Ausgabe desselben Buches, zu der ein Download passt (Ankunftsprüfung): gleicher Titel und Autor,
+    ungekürzt, Laufzeit auf 2 % genau, und nennt `text` (Ansage, Tags, Releasename) einen Sprecher, dann ihren.
+    None ohne genau einen solchen Treffer oder ohne Antwort von Audible."""
+    from . import variants
+    try:
+        found = _search(book["lang"], book)
+    except httpx.HTTPError:
+        return None
+    me = {**book, "runtime_min": minutes, "narrator": None}
+    words, named = variants._words(text), variants.named_narrators(text)
+    hits = []
+    for p in found:
+        if not p.get("asin") or p["asin"] == book.get("asin") or p.get("format_type") == "abridged":
+            continue
+        pts, why = score(me, p)
+        d = _dur(why)
+        if pts <= -99 or "Titel anders" in why or d is None or d > 2:
+            continue
+        narrs = [n["name"] for n in p.get("narrators") or []]
+        heard = any(variants.name_in(n, words) for n in narrs) or any(variants.similarity(h, n) >= 0.7 for h in named for n in narrs)
+        if named and not heard:
+            continue
+        hits.append({"asin": p["asin"], "title": p.get("title"), "narrators": narrs, "minutes": p["runtime_length_min"],
+                     "year": (p.get("release_date") or "")[:4], "publisher": p.get("publisher_name") or ""})
+    return hits[0] if len(hits) == 1 else None
+
+
 def _siblings(c, book: dict) -> list[str]:
     """Fehlende Bände derselben Fassung mit gleicher Bandnummer: Audible kennt sie über die Serie schon."""
     if book.get("edition_id") is None or book.get("seq") is None:

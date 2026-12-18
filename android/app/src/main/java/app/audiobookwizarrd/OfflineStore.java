@@ -98,6 +98,20 @@ final class OfflineStore {
         }
     }
 
+    /** Fertig geladene Bücher, zuletzt gehörtes zuerst (für Android Auto). */
+    static List<JSONObject> readyBooks(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        synchronized (lock) {
+            JSONObject all = books(c);
+            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+                JSONObject e = all.optJSONObject(it.next());
+                if (e != null && ready(c, e.optInt("id")) != null) out.add(e);
+            }
+        }
+        out.sort((a, b) -> Long.compare(b.optLong("lastPlayedAt", b.optLong("downloadedAt", 0)), a.optLong("lastPlayedAt", a.optLong("downloadedAt", 0))));
+        return out;
+    }
+
     /** Merkt sich Position und Zeitpunkt; zählt für «zuletzt gehört» in den Löschregeln. */
     static void played(Context c, int id, long positionMs) {
         synchronized (lock) {
@@ -456,6 +470,13 @@ final class OfflineStore {
         prefs(c).edit().putString("reason", reason).apply();
         // Für das Mitlesen ohne Netz: den Text des E-Books zu jedem Offline-Buch mitnehmen
         for (int id : wanted) ReadAlong.prefetch(c, origin, cookie, id);
+        // Für den Start ohne Netz: Oberfläche, «Hören» und Cover der geladenen Bücher vorhalten
+        List<Integer> local = new ArrayList<>();
+        for (JSONObject e : readyBooks(c)) {
+            local.add(e.optInt("id"));
+            CoverProvider.fetch(c, CarShelf.coverItem(e.optString("cover", "")));
+        }
+        ShellCache.prefetch(c, origin, cookie, local);
     }
 
     /** Das Buch, das gerade aus den Dateien spielt; es wird nie gelöscht. */
@@ -515,6 +536,16 @@ final class OfflineStore {
         }
     }
 
+    /** App-Version und Gerät für die Hörsitzungen in Audiobookshelf (Hörverlauf zeigt, womit gehört wurde). */
+    static void appHeaders(HttpURLConnection conn) {
+        conn.setRequestProperty("X-ABW-App", BuildConfig.VERSION_NAME);
+        conn.setRequestProperty("X-ABW-Manufacturer", deviceText(android.os.Build.MANUFACTURER));
+        conn.setRequestProperty("X-ABW-Model", deviceText(android.os.Build.MODEL));
+    }
+    static String deviceText(String text) {
+        String clean = text == null ? "" : text.replaceAll("[^\\w .()+-]", "").trim();
+        return clean.length() > 40 ? clean.substring(0, 40).trim() : clean;
+    }
     static JSONObject request(String origin, String cookie, String method, String path, JSONObject body) throws Exception {
         return request(origin, cookie, method, path, body, 8000);
     }
@@ -524,6 +555,7 @@ final class OfflineStore {
         conn.setConnectTimeout(timeoutMs); conn.setReadTimeout(timeoutMs < 8000 ? 2 * timeoutMs : 30000);
         conn.setRequestMethod(method);
         conn.setRequestProperty("Cookie", cookie);
+        appHeaders(conn);
         try {
             if (body != null) {
                 conn.setRequestProperty("Content-Type", "application/json");

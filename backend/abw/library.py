@@ -88,8 +88,9 @@ def follows_on_add(user_id: int) -> bool:
     return not row or row["follow_on_add"] != 0
 
 
-def process(asin: str) -> dict:
-    """Einen Eintrag in die Bibliothek aufnehmen. Liefert den neuen Stand des Eintrags."""
+def process(asin: str, ask: bool = False) -> dict:
+    """Einen Eintrag in die Bibliothek aufnehmen. Liefert den neuen Stand des Eintrags. Mit `ask` fragt der Aufrufer selbst
+    nach der Bibliothek, wenn die Ablageregeln keine eindeutige liefern («choose»); sonst kommt dafür eine Meldung."""
     c = db.conn()
     w = c.execute("SELECT * FROM watchlist WHERE asin=?", (asin,)).fetchone()
     if not w:
@@ -112,28 +113,45 @@ def process(asin: str) -> dict:
     except Exception as exc:
         c.execute("UPDATE watchlist SET state='error', message=? WHERE asin=?", (str(exc)[:300], asin))
         raise
-    place(c, user_id, lang, series_id, book_id)
+    choose = place(c, user_id, lang, series_id, book_id, ask)
     if series_id and follows_on_add(user_id):
         notifications.follow(user_id, "series", series_id)
     c.execute("UPDATE watchlist SET state='done', message=NULL, series_id=?, book_id=? WHERE asin=?", (series_id, book_id, asin))
     from . import toread
     toread.after_process(asin, lang, w["kind"])
-    return {"series_id": series_id, "book_id": book_id}
+    return {"series_id": series_id, "book_id": book_id, **({"choose": choose} if choose else {})}
 
 
-def place(c, user_id: int, lang: str, series_id: int | None, book_id: int | None) -> None:
-    """Wer die Hauptbibliothek der Sprache nicht sieht, bekommt Hinzugefügtes in seine eigene Bibliothek; sonst wäre
-    die Serie für ihn gleich wieder unsichtbar. Gilt nur, solange noch kein Buch davon im Bestand liegt."""
-    from . import libraries
-    u = c.execute("SELECT id, role FROM user WHERE id=?", (user_id,)).fetchone()
-    lib = libraries.default_for(dict(u) if u else None, lang)
-    if not lib:
-        return
+def place(c, user_id: int, lang: str, series_id: int | None, book_id: int | None, ask: bool = False) -> dict | None:
+    """Bibliothek für Hinzugefügtes nach den Ablageregeln (`placement`); ohne Regeln bekommt, wer die Hauptbibliothek
+    nicht sieht, seine eigene Bibliothek, sonst wäre die Serie für ihn gleich wieder unsichtbar. Gilt nur, solange noch
+    kein Buch davon im Bestand liegt und die Bibliothek nicht schon gewählt ist. Ist die Wahl nicht eindeutig, entscheidet
+    ein Administrator: fügt er selbst hinzu, liefert die Funktion mit `ask` die Auswahl für ihn, sonst bekommen alle
+    Administratoren die Meldung «Bibliothek prüfen»."""
+    from . import placement
     if series_id:
-        c.execute("UPDATE edition SET library=? WHERE series_id=? AND lang=? AND library IS NULL"
-                  " AND NOT EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)", (lib, series_id, lang))
-    if book_id:
-        c.execute("UPDATE book SET library=? WHERE id=? AND owned=0 AND library IS NULL", (lib, book_id))
+        open_ = c.execute("SELECT 1 FROM edition e WHERE e.series_id=? AND e.lang=? AND e.library IS NULL AND NOT EXISTS"
+                          " (SELECT 1 FROM book b WHERE b.edition_id=e.id AND b.owned=1)", (series_id, lang)).fetchone()
+    else:
+        open_ = book_id and c.execute("SELECT 1 FROM book WHERE id=? AND owned=0 AND library IS NULL", (book_id,)).fetchone()
+    if not open_:
+        return None
+    u = c.execute("SELECT id, role FROM user WHERE id=?", (user_id,)).fetchone()
+    d = placement.decide(dict(u) if u else None, lang, series_id, book_id)
+    if d["library"]:
+        if series_id:
+            c.execute("UPDATE edition SET library=? WHERE series_id=? AND lang=? AND library IS NULL"
+                      " AND NOT EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)", (d["library"], series_id, lang))
+        if book_id:
+            c.execute("UPDATE book SET library=? WHERE id=? AND owned=0 AND library IS NULL", (d["library"], book_id))
+    if not d["ask"]:
+        return None
+    choose = {"lang": lang, "series_id": series_id, "book_id": book_id, "current": d["library"], "matched": d["matched"],
+              "options": [{"id": x, "name": placement.lib_name(x)} for x in d["options"]]}
+    if ask and u and u["role"] == "admin":
+        return choose
+    placement.notify(user_id, choose)
+    return None
 
 
 def kick(series_id: int | None, book_id: int | None) -> None:
@@ -147,9 +165,9 @@ def kick(series_id: int | None, book_id: int | None) -> None:
         search.start_book(book_id)
 
 
-def add(item: dict, user_id: int) -> dict:
+def add(item: dict, user_id: int, ask: bool = False) -> dict:
     """Eintrag anlegen und gleich aufnehmen. Scheitert die Aufnahme (Audible nicht erreichbar), holt die Aufgabe
-    «Hinzugefügtes aufnehmen» sie nach."""
+    «Hinzugefügtes aufnehmen» sie nach. `ask`: siehe `process`."""
     c = db.conn()
     asin = (item.get("asin") or "").strip()
     if not asin:
@@ -165,7 +183,7 @@ def add(item: dict, user_id: int) -> dict:
             notifications.follow(user_id, "series", res["series_id"])  # schon von jemand anderem hinzugefügt: mit markieren
         return {"ok": True, **res}
     try:
-        res = process(asin)
+        res = process(asin, ask)
     except Exception as exc:
         return {"ok": False, "pending": True, "message": f"Vorgemerkt. Die Aufnahme in die Bibliothek wird nachgeholt ({exc})."[:300]}
     kick(res["series_id"], res["book_id"])

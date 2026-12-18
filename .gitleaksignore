@@ -1,0 +1,8 @@
+# Erfundene Testschlüssel in test_release_link.py (öffentliche Historie, vor der Markierung mit gitleaks:allow)
+f4dcca1b1e7a7bcc9514aecd9e522b7d25b81c80:backend/tests/test_release_link.py:generic-api-key:9
+f4dcca1b1e7a7bcc9514aecd9e522b7d25b81c80:backend/tests/test_release_link.py:generic-api-key:10
+# Dieselben Testschlüssel im Dev-Repo (anderer Commit, 0.13.2)
+3532f9d78cfaac234c64fa254b2e853d45505c68:backend/tests/test_release_link.py:generic-api-key:9
+3532f9d78cfaac234c64fa254b2e853d45505c68:backend/tests/test_release_link.py:generic-api-key:10
+# Erfundene Testschlüssel in test_ebook_direct.py (Zwischenstand 0.15.20, Dev-Repo)
+1977df7284586324b7f8042702629d9751b7735f:backend/tests/test_ebook_direct.py:generic-api-key:107

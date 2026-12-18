@@ -75,4 +75,18 @@ button:disabled { cursor: not-allowed; }
   .pulse, .skeleton::after, .anim-fade, .anim-fade-out, .anim-rise, .anim-sheet, .anim-sheet-out, .anim-page, .anim-player, .anim-player-out { animation: none; }
   * { transition-duration: 0ms !important; }
 }
-::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+/* Eigene Balken nur mit Maus: auf Touch-Geräten blenden sie sonst dauerhaft ein, statt wie üblich nach dem Wischen zu verschwinden */
+@media (pointer: fine) { ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; } }
+/* Seitlich wischbare Leisten: nie senkrecht scrollbar. Register ohne Balken, die Linie als Schatten, damit nichts über den Rand ragt */
+.scroll-x { overflow-x: auto; overflow-y: hidden; }
+.no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
+.tab-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
+.tab-strip::-webkit-scrollbar { display: none; }
+/* Suche von Hand: gefragte Quelle mit Lichtstreifen, neuer Treffer leuchtet kurz, guter Treffer glüht sanft */
+@keyframes search-sweep { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes search-new { from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--search) 90%, transparent), 0 0 22px color-mix(in srgb, var(--search) 30%, transparent); } }
+@keyframes search-glow { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent); } 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 70%, transparent), 0 0 32px color-mix(in srgb, var(--ok) 20%, transparent); } }
+.search-sweep { animation: search-sweep 1.6s ease-in-out infinite; }
+.search-new { animation: search-new 1.8s ease-out both; }
+.search-glow { animation: search-glow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .search-sweep, .search-new, .search-glow { animation: none; } }

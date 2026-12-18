@@ -4,23 +4,26 @@ import { api, fmtDate, useData } from './api'
 import { Button, ErrorBox, ask } from './ui'
 import { t } from './i18n'
 import { useAdmin } from './session'
-import { Switch } from './Automation'
+import { Link } from 'react-router-dom'
+import { href, where } from './settings/registry'
 
-interface Key { id: number; name: string; hint: string; created: string; last_used: string | null }
+interface Key { id: number; name: string; hint: string; created: string; last_used: string | null; scope: string | null }
 
 /** API-Schlüssel des Benutzers für eigene Skripte und andere Programme. Ein neuer Schlüssel ist nur einmal sichtbar. */
 export function ApiKeys() {
   const { data, error, reload } = useData<Key[]>('/me/apikeys')
   const [keys, setKeys] = useState<Key[] | null>(null)
   const [name, setName] = useState('')
+  const [metricsOnly, setMetricsOnly] = useState(false)
+  const admin = useAdmin()
   const [fresh, setFresh] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const list = keys ?? data
   const create = async () => {
     setErr(null)
     try {
-      const r = await api<{ key: string; keys: Key[] }>('/me/apikeys', { method: 'POST', body: JSON.stringify({ name }) })
-      setFresh(r.key); setKeys(r.keys); setName('')
+      const r = await api<{ key: string; keys: Key[] }>('/me/apikeys', { method: 'POST', body: JSON.stringify({ name, scope: metricsOnly ? 'metrics' : null }) })
+      setFresh(r.key); setKeys(r.keys); setName(''); setMetricsOnly(false)
     } catch (e) { setErr((e as Error).message) }
   }
   const remove = async (k: Key) => {
@@ -44,7 +47,8 @@ export function ApiKeys() {
             <li key={k.id} className="flex items-center gap-3 p-2.5">
               <KeyRound size={16} aria-hidden className="shrink-0 text-faint" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{k.name} <span className="font-mono text-xs text-faint">…{k.hint}</span></p>
+                <p className="truncate text-sm font-medium">{k.name} <span className="font-mono text-xs text-faint">…{k.hint}</span>
+                  {k.scope === 'metrics' && <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-xs text-muted">{t('nur Kennzahlen')}</span>}</p>
                 <p className="text-xs text-muted">{t('Erstellt {{v0}}', { v0: fmtDate(k.created) })} · {k.last_used ? t('zuletzt benutzt {{v0}}', { v0: fmtDate(k.last_used) }) : t('noch nie benutzt')}</p>
               </div>
               <Button onClick={() => remove(k)} title={t('Schlüssel löschen')}><Trash2 size={15} aria-hidden /></Button>
@@ -57,40 +61,28 @@ export function ApiKeys() {
           className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 text-sm" />
         <Button onClick={create}><KeyRound size={15} aria-hidden />{t('Schlüssel erstellen')}</Button>
       </div>
+      {admin && (
+        <label className="flex min-h-10 items-start gap-2 text-sm">
+          <input type="checkbox" checked={metricsOnly} onChange={e => setMetricsOnly(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {t('Nur Kennzahlen')}
+            <span className="block text-xs text-muted">{t('Der Schlüssel liest nur /api/metrics und /api/metrics.json, auch als ?key=… in der Adresse, für Prometheus ohne eigenen Header.')}</span>
+          </span>
+        </label>
+      )}
       <Interfaces />
     </div>
   )
 }
 
-interface McpSettings { write: boolean; pick: boolean; pick_daily: number; picks_today: number; tools: string[] }
-
-/** Wofür die Schlüssel gut sind: MCP-Server für KI-Assistenten und Kennzahlen; ändernde MCP-Werkzeuge schaltet der Administrator frei. */
+/** Wofür die Schlüssel gut sind. Was KI-Assistenten dürfen und die Kennzahlen stehen unter Verwaltung › System. */
 function Interfaces() {
   const admin = useAdmin()
-  const { data, reload } = useData<McpSettings>(admin ? '/mcp/settings' : null)
   const base = window.location.origin
-  const set = async (body: Partial<Pick<McpSettings, 'write' | 'pick' | 'pick_daily'>>) => { await api('/mcp/settings', { method: 'POST', body: JSON.stringify(body) }); reload() }
   return (
     <div className="space-y-2 border-t border-line pt-3 text-sm text-muted">
       <p>{t('MCP-Server für KI-Assistenten (Claude, Hermes):')} <code className="font-mono text-xs">{base}/api/mcp</code> {t('mit dem Kopf «Authorization: Bearer <Schlüssel>». Fragen wie «Was fehlt in Serie X?» oder «Was erscheint bald?».')} {t('Die Werkzeuge beschreibt er auf Englisch, mit ?lang=de auf Deutsch oder ?lang=fr auf Französisch.')}</p>
-      {admin && <p>{t('Kennzahlen für Prometheus:')} <code className="font-mono text-xs">{base}/api/metrics</code>{t(', für Home Assistant als JSON:')} <code className="font-mono text-xs">{base}/api/metrics.json</code></p>}
-      {admin && data && (
-        <Switch on={data.write} onChange={v => set({ write: v })}
-          label={t('KI darf Bücher hinzufügen')} hint={t('Schaltet das MCP-Werkzeug «add_wish» frei. Ohne bleibt der MCP-Server nur lesend.')} />
-      )}
-      {admin && data && (
-        <Switch on={data.pick} onChange={v => set({ pick: v })}
-          label={t('KI darf Treffer wählen')} hint={t('Schaltet «pick_hit», «decline_hits» und «hide_hit» frei, nur für Schlüssel von Administratoren. Gewählt wird aus der gespeicherten Trefferliste, die Ankunftsprüfung läuft wie immer.')} />
-      )}
-      {admin && data?.pick && (
-        <label className="flex flex-wrap items-center gap-2 font-semibold">
-          {t('Höchstens je 24 Stunden')}
-          <select className="min-h-9 rounded-lg border border-line bg-surface-2 px-2 font-normal" value={data.pick_daily} onChange={e => set({ pick_daily: Number(e.target.value) })}>
-            {[1, 3, 5, 10, 20, 50].map(n => <option key={n} value={n}>{t('{{v0}} Downloads', { v0: n })}</option>)}
-          </select>
-          <span className="font-normal text-muted">{t('bisher {{v0}}', { v0: data.picks_today })}</span>
-        </label>
-      )}
+      {admin && <p>{t('Was KI-Assistenten dürfen und die Adressen der Kennzahlen stehen in der Verwaltung:')} <Link to={href('system', 'ki')} className="text-accent hover:underline">{where('system')}</Link></p>}
     </div>
   )
 }

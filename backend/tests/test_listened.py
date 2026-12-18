@@ -24,6 +24,7 @@ class Abs:
         self.access = {"API-KEY": "a-root"}
         self.n = 0
         self.logouts = []
+        self.pw = {name: pw for name, (_, pw) in PASS.items()}
 
     def _tokens(self, acc):
         self.n += 1
@@ -36,8 +37,8 @@ class Abs:
         path = req.url.path
         if path == "/login":
             body = __import__("json").loads(req.content)
-            acc, pw = PASS.get(body["username"], (None, None))
-            if pw != body["password"]:
+            acc = PASS.get(body["username"], (None, None))[0]
+            if self.pw.get(body["username"]) != body["password"]:
                 return httpx.Response(401)
             r, a = self._tokens(acc)
             return httpx.Response(200, json={"user": {"id": acc, "refreshToken": r, "accessToken": a}})
@@ -55,6 +56,10 @@ class Abs:
         acc = self.access.get(req.headers.get("authorization", "").removeprefix("Bearer "))
         if not acc:
             return httpx.Response(401)
+        if req.method == "PATCH" and path.startswith("/api/users/") and acc == "a-root":
+            name = next(n for n, (a, _) in PASS.items() if a == path.rsplit("/", 1)[1])
+            self.pw[name] = __import__("json").loads(req.content)["password"]
+            return httpx.Response(200)
         if path == "/api/me":
             return httpx.Response(200, json={"id": acc, "mediaProgress": []})
         if path.startswith("/api/me/progress/"):
@@ -176,3 +181,69 @@ def test_nicht_im_bestand_und_trennen(abs_server):
     assert "a-bea" in abs_server.refresh.values()
     auth.delete(2)  # Benutzer gelöscht: Sitzung in Audiobookshelf geschlossen
     assert "a-bea" not in abs_server.refresh.values()
+
+
+def test_gleichzeitige_erneuerung_verliert_die_sitzung_nicht(abs_server):
+    """Player holt Buch und Start zugleich: nur eine Erneuerung, die zweite Anfrage nimmt deren Schlüssel."""
+    import threading
+    import time
+    setup_users(abs_server)
+    login("Bea", "beas abs passwort")
+    listened._access.clear()  # wie nach einem Neustart
+    real = abs_server.handle
+
+    def slow(req):
+        if req.url.path == "/auth/refresh":
+            time.sleep(0.2)
+        return real(req)
+    abs_server.handle = slow
+    gate, errors = threading.Barrier(2), []
+
+    def call():
+        gate.wait()
+        try:
+            listened._client_for(2).close()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+    threads = [threading.Thread(target=call) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors and listened.has_session(2)
+
+
+def test_abgelehnter_alter_schluessel_loescht_die_neue_sitzung_nicht(abs_server):
+    setup_users(abs_server)
+    login("Bea", "beas abs passwort")
+    with pytest.raises(listened.NeedLogin):
+        listened._refresh(2, "schon-ausgetauscht")
+    assert listened.has_session(2)
+
+
+def test_passwort_aendern_gilt_in_audiobookshelf(abs_server):
+    setup_users(abs_server)
+    bea = login("Bea", "beas abs passwort")
+    r = bea.post("/api/auth/password", json={"current": "beas abs passwort", "password": "beas neues passwort"})
+    assert r.status_code == 200
+    assert abs_server.pw["Bea"] == "beas neues passwort"
+    assert db.conn().execute("SELECT hash FROM user WHERE id=2").fetchone()["hash"] == ""
+    assert listened.has_session(2)
+    assert TestClient(app).post("/api/auth/login", json={"user": "Bea", "password": "beas abs passwort"}).status_code == 401
+    login("Bea", "beas neues passwort")
+
+
+def test_anmeldung_mit_gleichem_abw_passwort_oeffnet_die_sitzung(abs_server):
+    """Älteres eigenes ABW-Passwort, gleich wie in Audiobookshelf: die Anmeldung holt die Sitzung für den Player."""
+    setup_users(abs_server)
+    db.conn().execute("UPDATE user SET hash=? WHERE id=2", (auth._hash("beas abs passwort"),))
+    login("Bea", "beas abs passwort")
+    assert listened.has_session(2)
+
+
+def test_trennen_mit_neuem_abw_passwort(abs_server):
+    setup_users(abs_server)
+    chef = login("Chef", "ein langes passwort")
+    assert chef.post("/api/users/2/abs", json={}).status_code == 409
+    assert chef.post("/api/users/2/abs", json={"password": "beas eigenes passwort"}).status_code == 200
+    login("Bea", "beas eigenes passwort")

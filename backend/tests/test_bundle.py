@@ -21,8 +21,8 @@ def test_bundle_with_wanted_volume_counts_like_a_single_volume():
     r = scoring.score(SAO, {"title": "Sword Art Online 14-16 - Reki Kawahara [M4B]", "size": 829_000_000, "seeders": 1}, SIB)
     assert r["verdict"] == "sicher" and r["bundle"] == [14, 16] and not any(x["points"] < -5 for x in r["reasons"])
     abb = {"title": "Sword Art Online 15 - Reki Kawahara [M4B]", "size": 300_000_000, "seeders": 1}
-    assert not any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay"}, SIB)["reasons"])
-    assert any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "andere"}, SIB)["reasons"])
+    assert not any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay", "indexer": "AudioBookBay"}, SIB)["reasons"])
+    assert any("Seeder" in x["text"] for x in scoring.score(SAO, {**abb, "source": "audiobookbay", "indexer": "1337x"}, SIB)["reasons"])
     other = scoring.score(SAO, {"title": "Sword Art Online 1-3 - Reki Kawahara [M4B]", "size": 829_000_000}, SIB)
     assert other["verdict"] == "verworfen" and other["bundle"] is None
     assert scoring.score(SAO, {"title": "Sword Art Online 15 - Reki Kawahara [M4B]", "size": 300_000_000}, SIB)["verdict"] == "sicher"
@@ -189,6 +189,11 @@ def test_hidden_bundle_is_recognised_by_runtime():
     assert bundle.guess_span({**book, "seq_runtimes": {"14": 400, "15": 438, "16": 400}}, 838 * 60) is None  # 14-15 und 15-16: nicht eindeutig
     # mehrdeutig, aber der Release-Name nennt den Bereich («Folge 14 - 15»)
     assert bundle.guess_span({**book, "seq_runtimes": {"14": 400, "15": 438, "16": 400}}, 838 * 60, "Serie - Folge 14 - 15 (Ungekürzt)") == (14, 15)
+    # Release nennt nur den gesuchten Band: längere (ungekürzte) Fassung, kein Sammelband
+    uhtred = {"sequence": "5", "runtime_min": 439, "seq_runtimes": {"3": 503, "4": 396, "5": 439, "6": 867}}
+    assert bundle.guess_span(uhtred, 840 * 60) == (4, 5)
+    assert bundle.guess_span(uhtred, 840 * 60, "Bernard.Cornwell.-.Die.Uhtred-Saga.05.-.Das.brennende.Land.(Ungekürzt)") is None
+    assert bundle.guess_span(uhtred, 840 * 60, "Die Uhtred-Saga 4-5") == (4, 5)
 
 
 def test_single_volume_download_that_is_a_bundle_gets_split(tmp_path, monkeypatch):
@@ -449,6 +454,20 @@ def test_pack_by_title_splits_fitting_volumes_and_holds_the_misfit(tmp_path, mon
     assert kids[ids[2]]["state"] == "review" and "Sammelband" in kids[ids[2]]["checks"]  # trotz bestandener Prüfung nur von Hand
 
 
+def test_misfit_already_owned_is_rejected_not_held(tmp_path, monkeypatch):
+    """Discworld-Gesamtausgabe 16.12.: ältere Lesungen nach Titel herausgelöst, Laufzeit passt nicht, der Bestand passt zu
+    Audible. Der Bestand bleibt, der Band kommt nicht unter «Entscheiden»."""
+    ids, d = titled_pack(tmp_path, monkeypatch, (1, 1, 30))
+    db.conn().execute("UPDATE book SET owned=1, rel_path='Elderlings/Book 3 - Ship of Magic' WHERE id=?", (ids[2],))
+    from abw import verify
+    short = lambda: {"verdict": "rejected", "checks": [{"name": "Laufzeit", "status": "fail", "kind": "short", "text": "Nur 79 %"}], "files": 1, "minutes": 0}
+    monkeypatch.setattr(verify, "verify", lambda book, folder, speech=True, release="", siblings=(): short())
+    monkeypatch.setattr(search, "import_download", lambda i: None)
+    search.verify_arrived()
+    kid = db.conn().execute("SELECT state, misfit FROM download WHERE parent_id=? AND book_id=?", (d["id"], ids[2])).fetchone()
+    assert kid["misfit"] == 1 and kid["state"] == "rejected"
+
+
 def test_pack_by_title_where_no_volume_fits_stays_unsplit(tmp_path, monkeypatch):
     ids, d = titled_pack(tmp_path, monkeypatch, (30, 30, 30))
     search.split_bundle(d)
@@ -501,3 +520,37 @@ def test_hidden_pack_by_title_is_recognised_when_only_some_volumes_fit(tmp_path,
     assert search._span_by_title(book, files, tmp_path) == (1, 3)
     _fake_pack(tmp_path / "x", monkeypatch, {"Pack/05--The_Big_Four": [40], "Pack/16--Dumb_Witness": [40]})
     assert search._span_by_title(book, sorted((tmp_path / "x").rglob("*.mp3")), tmp_path / "x") is None  # kein Band passt
+
+
+def test_erster_band_ohne_nummer_wird_nach_nummer_statt_alphabetisch_zugeordnet(tmp_path, monkeypatch):
+    """15.12. «Dragon Emperor (Books 1-3)»: Ordner «Dragon Emperor 2/» sortiert vor «Dragon Emperor/», Band 1 und 3 fast gleich lang."""
+    books = [dict(id=i, title=t, sequence=str(i), runtime_min=rt, series="Dragon Emperor")
+             for i, t, rt in ((1, "Dragon Emperor", 448), (2, "Dragon Emperor 2", 469), (3, "Dragon Emperor 3", 449))]
+    _fake_pack(tmp_path, monkeypatch, {"Eric Vall - Dragon Emperor": [200, 248], "Eric Vall - Dragon Emperor 2": [200, 269],
+                                       "Eric Vall - Dragon Emperor 3": [200, 248]})
+    p = bundle.plan(tmp_path, books, 1, 3)
+    assert "erster Band ohne Nummer" in p["how"]
+    assert {i: {f.parent.name for f, _, _ in fs} for i, fs in p["parts"].items()} == {
+        1: {"Eric Vall - Dragon Emperor"}, 2: {"Eric Vall - Dragon Emperor 2"}, 3: {"Eric Vall - Dragon Emperor 3"}}
+
+
+def test_erste_datei_ohne_nummer_mit_sonderzeichen(tmp_path, monkeypatch):
+    """15.12. «Death: Genesis - Books 1 & 2»: «Death꞉_Genesis.m4b» (U+A789) sortiert hinter «Death_Genesis_2_…m4b»."""
+    from abw import verify
+    books = [dict(id=1, title="Death: Genesis: An Isekai LitRPG", sequence="1", runtime_min=875, series="Death: Genesis"),
+             dict(id=2, title="Death: Genesis 2: An Isekai LitRPG", sequence="2", runtime_min=1060, series="Death: Genesis")]
+    mins = {"Death꞉_Genesis.m4b": 875, "Death_Genesis_2_An_Isekai_LitRPG.m4b": 1060}
+    for name in mins:
+        (tmp_path / name).write_bytes(b"x")
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": mins[f.name] * 60, "tags": {}})
+    p = bundle.plan(tmp_path, books, 1, 2)
+    assert {i: [f.name for f, _, _ in fs] for i, fs in p["parts"].items()} == {
+        1: ["Death꞉_Genesis.m4b"], 2: ["Death_Genesis_2_An_Isekai_LitRPG.m4b"]}
+
+
+def test_ohne_nummer_aber_laufzeit_passt_nicht_bleibt_ungeteilt(tmp_path, monkeypatch):
+    books = [dict(id=i, title=f"Saga {i}", sequence=str(i), runtime_min=rt, series="Saga") for i, rt in ((1, 300), (2, 600))]
+    _fake_pack(tmp_path, monkeypatch, {"Saga": [600], "Saga 2": [300]})
+    with pytest.raises(ValueError):
+        bundle.plan(tmp_path, books, 1, 2)
+    assert bundle.by_lead(tmp_path, sorted(tmp_path.rglob("*.mp3")), "Saga", 1, 2)  # Zuordnung ja, aber die Laufzeit entscheidet

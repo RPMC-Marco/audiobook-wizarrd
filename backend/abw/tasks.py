@@ -1,11 +1,19 @@
 """Einmalige und zyklische Aufgaben. Ein Hintergrund-Thread, eine Aufgabe gleichzeitig."""
+import contextlib
 import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, updates, upgrade, wishlist
+
+try:  # Tracing nur, wenn ein Agent (z. B. OpenTelemetry-Autoinstrumentierung) das Paket mitbringt: ein Span je Lauf,
+    # damit die Aufrufe einer Aufgabe zusammen erscheinen statt als lose Einzelanfragen
+    from opentelemetry import trace as _trace
+    _span = lambda name: _trace.get_tracer("abw").start_as_current_span(name)
+except ImportError:
+    _span = lambda name: contextlib.nullcontext()
 
 # key -> (Name, Beschreibung, Intervall in Minuten, Funktion)
 TASKS = {
@@ -16,7 +24,7 @@ TASKS = {
     "listening": ("Hörfortschritt abgleichen", "Liest den Hörfortschritt jedes mit Audiobookshelf verknüpften Benutzers. Hat jemand ein Buch fertig gehört, werden Serie und Autor für ihn markiert.", 10, abs_mod.sync_progress),
     "sessions": ("Hörverlauf abgleichen", "Liest neue Hörsitzungen aller Konten aus Audiobookshelf (wer wann was gehört hat) für den Hörverlauf. Nur lesend.", 15, listening.sync),
     "abs_sessions": ("Audiobookshelf-Sitzungen erneuern", "Erneuert die Sitzungen, mit denen ABW für andere Benutzer «als gehört markieren» nach Audiobookshelf überträgt. Ohne Erneuerung verfallen sie nach 30 Tagen.", 1440, listened.keep_alive),
-    "convert": ("MP3 zu M4B umwandeln", "Fasst ein Buch aus vielen Dateien zu einer M4B mit Kapiteln zusammen, prüft sie und legt die Originale in den Papierkorb. Ein Buch pro Lauf, nur bei eingeschaltetem Schalter.", 10, convert.auto),
+    "convert": ("MP3 zu M4B umwandeln", "Fasst ein Buch aus vielen Dateien zu einer M4B mit Kapiteln zusammen, prüft sie und legt die Originale in den Papierkorb. Ein Buch pro Lauf und nur, wenn der Rechner ruhig ist (unter 25 % CPU, keine Ankunftsprüfung, Schadensprüfung, Sammelband-Teilung oder Metadaten-Einbettung aktiv). Nur bei eingeschaltetem Schalter.", 10, convert.auto),
     "chapters": ("Kapitel ergänzen", "Setzt bei Büchern aus einer Datei ohne Kapitel die Kapitel von Audible, wenn die Laufzeit passt. Nur bei eingeschaltetem Schalter.", 60, chapters.auto),
     "asin": ("ASIN im Bestand abgleichen", "Ordnet Bücher im Bestand ihrer Audible-Ausgabe zu (Titel, Autor, Sprecher, Band, Laufzeit, Kapitelmarken). Fehlt die ASIN und ist der Treffer sicher, wird sie in Audiobookshelf gesetzt; passt eine vorhandene ASIN schlechter als eine andere Ausgabe, erscheint das unter «Werkzeuge». Höchstens 30 Bücher pro Lauf. Nur bei eingeschaltetem Schalter.", 10, asinmatch.auto),
     "embed": ("Metadaten in Dateien schreiben", "Lässt Audiobookshelf Titel, Autor, Sprecher, Serie, Beschreibung, Cover und Kapitel in die Audiodateien der von ABW abgelegten und gematchten Bücher einbetten, liest sie danach neu ein und vergleicht die Tags. Höchstens drei Bücher gleichzeitig. Nur bei eingeschaltetem Schalter.", 5, embed.auto),
@@ -25,10 +33,10 @@ TASKS = {
     "downloads": ("Downloads verfolgen", "Fragt den Stand der von ABW gestarteten Downloads in SABnzbd, qBittorrent und den Download-Clients der Erweiterungen ab; fertige Torrents werden sofort gestoppt.", 1, search.track),
     "auto": ("Suchlauf (Automatik)", "Sucht fällige fehlende Bände überwachter Serien und lädt sichere Treffer. Läuft nur bei eingeschalteter Automatik.", 15, search.auto_run),
     "verify": ("Ankunftsprüfung", "Prüft angekommene Hörbücher: Dateien, Laufzeit gegen Audible, Tags und gesprochene Ansage.", 1, search.verify_arrived),
-    "cleanup": ("Aufräumen", "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.", 60, cleanup.auto),
+    "cleanup": ("Aufräumen", "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.", 60, cleanup.auto),
     "ebooks": ("E-Books im Bestand prüfen", "Merkt je Buch, ob in seinem Ordner ein EPUB liegt. Liest nur, ändert keine Dateien.", 360, ebook.scan),
     "ebook_dl": ("E-Book-Downloads verfolgen", "Fragt den Stand der EPUB-Downloads in SABnzbd und qBittorrent ab, prüft angekommene EPUBs (Titel, Autor, Sprache) und legt sie in den Ordner des Hörbuchs.", 1, ebook.track),
-    "ebook_auto": ("E-Books suchen (Automatik)", "Sucht das EPUB zu neu abgelegten Hörbüchern und vorab zu angekündigten Bänden, deren Hörbuch noch nicht erschienen ist (Usenet, sonst EBookBay und Internet Archive), je drei Bücher pro Lauf. Jeder Teil hat seinen Schalter.", 30, ebook.auto),
+    "ebook_auto": ("E-Books suchen (Automatik)", "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.", 30, ebook.auto),
     "added": ("Hinzugefügtes aufnehmen", "Nimmt Serien und Bücher, die unter Entdecken oder über Goodreads hinzugefügt wurden, als fehlend in die Bibliothek auf, falls das beim Hinzufügen nicht gelang.", 10, library.pending),
     "author_series": ("Serien gehörter Autoren aufnehmen", "Hat irgendein Benutzer ein Buch fertig gehört, kommen alle Serien dieses Autors aus dem Autorenkatalog auf Deutsch und Englisch als fehlend in die Bibliothek; Sprachfassungen derselben Serie kommen auf eine Karte, wo das eindeutig ist. Gekürzte Fassungen nicht. Jede Serie nur einmal: Wird sie wieder entfernt, bleibt sie weg. Nur bei eingeschaltetem Schalter.", 60, library.finished_authors),
     "notify": ("Benachrichtigungen", "Meldet erschienene Hörbücher markierter Serien und Autoren, schickt die Wochen-Zusammenfassungen per Push und räumt Meldungen weg, die älter als ein halbes Jahr sind.", 60, notifications.released),
@@ -39,6 +47,7 @@ TASKS = {
     "narrators": ("Sprechern folgen", "Fragt Audible.com und Audible.de nach neuen Titeln der markierten Sprecher und meldet sie allen, die den Sprecher markiert haben.", 1440, narrators.check),
     "upgrade": ("Qualitäts-Upgrade", "Sucht für bis zu drei Bücher im Bestand mit schwacher Datenrate eine bessere Fassung und lädt nur sichere Treffer mit deutlich mehr Daten je Minute. Nach der Ankunft ersetzt nur eine eindeutig bessere Fassung den Bestand. Nur bei eingeschaltetem Schalter.", 60, upgrade.run),
     "fallback": ("Weitere Kataloge prüfen", "Sucht Bände, die Audible nicht führt, bei Audiobook Guild, AudioSilo und (mit Schlüssel) Hardcover und nimmt sie als fehlend oder angekündigt auf. Mit Audible-Serie nur Bände nach dem letzten Audible-Band. Jede Serie einmal pro Woche, höchstens 150 pro Lauf.", 360, fallback.sync),
+    "updates": ("Neue ABW-Version suchen", "Fragt einmal am Tag auf GitHub nach, ob es eine neuere Version von AudioBook Wizarrd gibt, und meldet sie den Administratoren. Nur bei eingeschaltetem Schalter.", 1440, updates.check),
     "authors": ("Autorenkatalog prüfen", "Sucht weitere Serien deiner Autoren auf Audible.com und Audible.de und verknüpft Sprachfassungen.", 1440, audible.sync_authors),
 }
 # Aufgaben, die nur für eine zuschaltbare Funktion arbeiten; ist sie aus, laufen sie nicht
@@ -64,7 +73,8 @@ def run(key: str) -> None:
     st.update(running=True, queued=False, progress="gestartet")
     rid = c.execute("INSERT INTO task_run(key, started, status) VALUES(?,?,?)", (key, _now().isoformat(), "running")).lastrowid
     try:
-        msg = fn(lambda m: st.update(progress=m))
+        with _span(f"task {key}"):
+            msg = fn(lambda m: st.update(progress=m))
         status = "ok"
     except Exception as exc:
         traceback.print_exc()

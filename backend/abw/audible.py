@@ -42,12 +42,18 @@ def _names(lst) -> str:
     return ", ".join(x["name"] for x in (lst or []))
 
 
+def series_all(p: dict) -> str | None:
+    """Alle Serien eines Produkts als JSON: «Lesser Evil» ist Band 3 der «Ascendancy Trilogy» und Band 17 von «Star Wars»."""
+    lst = [[x.get("asin"), x.get("title"), x.get("sequence") or None] for x in p.get("series") or [] if x.get("title")]
+    return json.dumps(lst, ensure_ascii=False) if lst else None
+
+
 def brief(p: dict, lang: str) -> dict:
     ser = (p.get("series") or [{}])[0]
     rating = ((p.get("rating") or {}).get("overall_distribution") or {})
     return {
         "asin": p.get("asin"), "lang": lang, "title": p.get("title"), "subtitle": p.get("subtitle"),
-        "author": _names(p.get("authors")), "narrator": _names(p.get("narrators")),
+        "series_all": series_all(p), "author": _names(p.get("authors")), "narrator": _names(p.get("narrators")),
         "series": ser.get("title"), "sequence": ser.get("sequence"), "series_asin": ser.get("asin"),
         "release_date": p.get("release_date"), "runtime_min": p.get("runtime_length_min"),
         "cover_url": _cover(p), "language": p.get("language"),
@@ -109,27 +115,39 @@ def find_series_asin(lang: str, name: str, books: list) -> tuple[str | None, str
     """Audible-Serie zu einer Fassung über ihre Bücher. Liefert (Serien-ASIN, None) oder, wenn keine Serie zu finden ist,
     (None, Art): «single» = Audible kennt die Bücher, führt sie aber in keiner Serie, «absent» = kein Buch bei Audible."""
     key = db.series_key(name)
-    fallback, known = None, False
+    # Audiobookshelf nennt mehrere Serien mit Komma («Star Wars: Legends, Star Wars: The Thrawn Trilogy - Legends»).
+    # Ohne genauen Treffer zählt eine Serie, die als Teil im Namen steht, dann eine mit Bandnummer. Sammelserien
+    # ohne Bandnummer («Star Wars: Legends») gelten nur, wenn ihr Name passt.
+    parts = {db.series_key(x) for x in name.split(", ")} if ", " in name else set()
+    best, known = None, False
+
+    def consider(series: list) -> str | None:
+        nonlocal best
+        for s in series or []:
+            k = db.series_key(s.get("title"))
+            if k == key:
+                return s["asin"]
+            rank = (k in parts) * 2 + bool((s.get("sequence") or "").strip())
+            if s.get("asin") and rank and (best is None or rank > best[0]):
+                best = (rank, s["asin"])
+        return None
+
     real = [b for b in books if b["asin"] and ASIN_OK.match(b["asin"])]
     for b in real[:6]:
         p = _get(lang, f"/1.0/catalog/products/{b['asin']}", response_groups="series").get("product", {})
         known = known or bool(p)
-        for s in p.get("series") or []:
-            if db.series_key(s.get("title")) == key:
-                return s["asin"], None
-            fallback = fallback or s.get("asin")
-    if fallback:
-        return fallback, None
+        if hit := consider(p.get("series")):
+            return hit, None
+    if best:
+        return best[1], None
     # Platzhalter statt ASIN: über Titel und Autor suchen (höchstens drei Bücher, damit grosse Ordner nicht ausufern)
     for b in [b for b in books if b not in real][:3]:
         p = lookup_book(lang, b["title"], b["author"])
         known = known or bool(p)
-        for s in (p or {}).get("series") or []:
-            if db.series_key(s.get("title")) == key:
-                return s["asin"], None
-            fallback = fallback or s.get("asin")
-    if fallback:
-        return fallback, None
+        if hit := consider((p or {}).get("series")):
+            return hit, None
+    if best:
+        return best[1], None
     return None, "single" if known else "absent"
 
 
@@ -232,13 +250,16 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
     c.execute("UPDATE edition SET drama=? WHERE id=?", (int(drama), ed["id"]))
     kinds = (None, "Product", "Performance") if drama else (None, "Product")
     belongs = variants.merge_filter(c, ed)
+    # Ausgaben, die schon im Bestand liegen, auch unter einer anderen Serie (Unterserie wie «Wax and Wayne» zur
+    # «Mistborn Saga»): bei mehreren Ausgaben eines Bandes diese wählen, damit das Doppel als vorhanden zählt
+    owned_any = {r["asin"] for r in c.execute("SELECT asin FROM book WHERE owned=1 AND lang=? AND asin IS NOT NULL", (lang,))}
     for ch in children:
         seq = db.parse_seq(ch["sequence"])
         if ch["asin"] in by_asin:
             b = by_asin[ch["asin"]]
             c.execute("UPDATE book SET release_date=?, cover_url=?, sequence=COALESCE(sequence, ?), seq=COALESCE(seq, ?),"
-                      " narrator=COALESCE(narrator, ?), audible_min=? WHERE id=?",
-                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], b["id"]))
+                      " narrator=COALESCE(narrator, ?), audible_min=?, series_all=? WHERE id=?",
+                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], ch.get("series_all"), b["id"]))
             if b["owned"] and seq is not None:
                 owned_seqs.add(seq)
                 if part(b["title"]) is None:
@@ -260,7 +281,7 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
     for (seq, p), cands in groups.items():
         if (p is None and seq in owned_seqs) or (p is not None and (seq in owned_whole or (seq, p) in owned_parts)):
             continue  # andere Ausgabe desselben Bandes (oder Teils) ist vorhanden
-        ch = pick(cands)
+        ch = next((x for x in cands if x["asin"] in owned_any), None) or pick(cands)
         keep.add(ch["asin"])
         vals = (ch["title"], ch["subtitle"], ch["author"], ch["narrator"], ch["sequence"], seq,
                 ch["release_date"], ch["runtime_min"], ch["cover_url"])
@@ -268,12 +289,12 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                                           (ed["id"], ch["asin"], seq)), ch["asin"], ch["title"])
         if old:
             c.execute("UPDATE book SET asin=?, title=?, subtitle=?, author=?, narrator=?, sequence=?, seq=?, release_date=?,"
-                      " runtime_min=?, cover_url=?, audible_min=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
-                      (ch["asin"], *vals, ch["runtime_min"], old["id"]))
+                      " runtime_min=?, cover_url=?, audible_min=?, series_all=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
+                      (ch["asin"], *vals, ch["runtime_min"], ch.get("series_all"), old["id"]))
         else:
             c.execute("INSERT INTO book(edition_id, lang, asin, title, subtitle, author, narrator, sequence, seq,"
-                      " release_date, runtime_min, cover_url, owned, audible_min) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
-                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"]))
+                      " release_date, runtime_min, cover_url, owned, audible_min, series_all) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)",
+                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"], ch.get("series_all")))
             new_id = c.execute("SELECT last_insert_rowid()").fetchone()[0]
             if ed["synced_at"]:
                 # Neuer Band in einer als beendet markierten Serie: die Markierung stimmt nicht mehr

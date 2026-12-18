@@ -37,6 +37,14 @@ HEAD_END = re.compile(r"[:(\[]| - ")
 NUMBER = re.compile(r"(?:\b(?:book|bk|band|vol(?:ume)?|teil|bd|part|folge|tome|livre|t)\.?\s*|#\s*)0*(\d{1,3}(?:\.\d)?)\b", re.I)
 
 
+NO_SEED_COUNT = {"AudioBookBay"}
+# Bandangaben in Audible-Untertiteln («Chaos Rising, Book 1», «(Book II: Greater Good)»): zählen nicht als Name
+SUB_NOISE = re.compile(r"\b(?:book|band|vol(?:ume)?|part|teil|folge)\s+[0-9ivxlc]+\b|[()\[\]]", re.I)
+# Anzahl Bände, die ein Sammelwort nennt: eine «Duology» enthält Band 17 einer Serie nicht
+PACK_SIZE = re.compile(r"\b(duolog(?:y|ie)|dilogy|trilog(?:y|ie)|tetralog(?:y|ie)|quadrilog(?:y|ie)|pentalog(?:y|ie)|hexalog(?:y|ie))\b")
+PACK_COUNT = {"duo": 2, "dil": 2, "tri": 3, "tet": 4, "qua": 4, "pen": 5, "hex": 6}
+
+
 def multi_range(p: str) -> bool:
     """'Books 1-5', 'Vol 6 - 8'; nicht 'Book 2 - 1-800-Starship' oder 'Book 9 - 86 Eighty-Six' (dort folgt nach dem Strich der Titel)."""
     return any(0 < int(a) < int(b) <= int(a) + 50 for a, b in MULTI_RANGE.findall(p))
@@ -108,9 +116,16 @@ def num_key(n: str) -> str:
     return ((whole.lstrip("0") or "0") + dot + frac).removesuffix(".0")
 
 
+NUM_WORD = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split()) if i}
+NUM_WORD |= {w: str(i) for i, w in enumerate("null eins zwei drei vier funf sechs sieben acht neun zehn elf zwolf".split()) if i}
+NUM_WORD |= {w: str(i) for i, w in enumerate("zero un deux trois quatre cinq six sept huit neuf dix onze douze".split()) if i}
+# Ausgeschriebene Nummer nach einem Bandwort: «Book Two», «Band drei», «Tome deux»
+WORD_NUMBER = re.compile(r"\b(book|band|vol(?:ume)?|teil|part|folge|tome|livre)\s+(" + "|".join(NUM_WORD) + r")\b")
+
+
 def numbers(release: str, series: str = "") -> set[str]:
-    """Ausdrückliche Bandnummern: 'Book 8', '#4', 'Band 03' und zweistellige '02' direkt nach dem Seriennamen."""
-    p = plain(release)
+    """Ausdrückliche Bandnummern: 'Book 8', 'Book Two', '#4', 'Band 03' und zweistellige '02' direkt nach dem Seriennamen."""
+    p = WORD_NUMBER.sub(lambda m: f"{m.group(1)} {NUM_WORD[m.group(2)]}", plain(release))
     found = {num_key(n) for n in NUMBER.findall(p)}
     key = " ".join(words(series))
     if key:
@@ -243,8 +258,14 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
 
     add(20 if author_ok else -15, "Autor genannt" if author_ok else "Autor nicht genannt")
 
+    # Teilreihen («Star Wars: The Ascendancy Trilogy» Band 3 zu «Star Wars» Band 17), die der Treffer nennt
+    # Es zählen die eigenen Wörter der Teilreihe, ohne Seriennamen und Sammelwort: «Ascendancy»
+    subs = [(m, w, seq_key(m.get("seq"))) for m in book.get("series_more") or []
+            if (w := significant(MULTI_WORD.sub(" ", plain(m["name"]))) - series) and coverage(w, have) >= 0.8]
     if series and coverage(series, have) >= 0.8:
         add(10, "Serienname genannt")
+    elif subs:
+        add(10, f"Teilreihe genannt ({subs[0][0]['name'][:40]})")
     want = seq_key(book.get("sequence"))
     nums = numbers(name, book.get("series") or "")
     # Sammelband "Serie 14-16": enthält er den gesuchten Band, lässt er sich nach dem Download aufteilen
@@ -253,6 +274,16 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     if not sp and (sp := titled_span(name, book.get("seq_titles") or {}, book.get("series") or "")):
         by_titles = True
     bundle = sp if sp and want and want.isdigit() and sp[0] <= int(want) <= sp[1] else None
+    sub_span = None
+    if sp and not bundle and want:
+        # «Thrawn Ascendancy Books 1-3» zählt in der Teilreihe: deren Bände 1–3 sind hier Band 15–17
+        for m, _, k in subs:
+            mapped = [m["map"].get(str(n)) for n in range(sp[0], sp[1] + 1)]
+            if k and k.isdigit() and sp[0] <= int(k) <= sp[1] and all(x and x.isdigit() for x in mapped) \
+                    and [int(x) for x in mapped] == list(range(int(mapped[0]), int(mapped[0]) + len(mapped))):
+                sub_span, sp = (m["name"], sp), (int(mapped[0]), int(mapped[-1]))
+                bundle = sp if sp[0] <= int(want) <= sp[1] else None
+                break
     known = book.get("seq_runtimes")
     unsplittable = bool(bundle) and known is not None and not all(known.get(str(n)) for n in range(sp[0], sp[1] + 1))
     if unsplittable:
@@ -279,7 +310,11 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     elif bundle:
         number_ok = True
         how = "nennt die Titel der Bände" if by_titles else "Band"
-        add(10, f"Sammelband {how} {sp[0]}–{sp[1]}, enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
+        if sub_span:
+            add(10, f"Sammelband Band {sub_span[1][0]}–{sub_span[1][1]} der Teilreihe {sub_span[0][:40]} (hier Band {sp[0]}–{sp[1]}), "
+                    f"enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
+        else:
+            add(10, f"Sammelband {how} {sp[0]}–{sp[1]}, enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
     elif unsplittable:
         add(-50, f"Sammelband Band {sp[0]}–{sp[1]}: nicht alle Bände sind im Katalog bekannt, Aufteilen wäre nicht möglich")
     elif want and sp:
@@ -288,12 +323,15 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
         if want in nums:
             number_ok = True
             add(20, f"Bandnummer {want} passt")
+        elif sub := next(((m, k) for m, _, k in subs if k in nums), None):
+            number_ok = True
+            add(20, f"Bandnummer {sub[1]} der Teilreihe {sub[0]['name'][:40]} passt")
         else:
             add(-40, f"Andere Bandnummer ({', '.join(sorted(nums))} statt {want})")
     elif title_num_ok:
         number_ok = True
         add(20, f"Nummer im Titel passt ({', '.join(sorted(tnums))})")
-    if bundle and cov < 0.8 and series and coverage(series, have) >= 0.8 and author_ok:
+    if bundle and cov < 0.8 and (sub_span or series and coverage(series, have) >= 0.8) and author_ok:
         # Sammelband nennt Einzeltitel selten: Serie, Autor und Bereich mit dem Band bestimmen ihn eindeutig
         cov = 1.0
         reasons[0] = (40, "Serie und Autor passen, der Bereich enthält den Band")
@@ -309,6 +347,11 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     if not other:
         # ganzer Titel eines anderen Bandes steht im Treffer und nennt Wörter, die der gesuchte Titel nicht hat
         other = next((s for s in siblings if s != book["title"] and (sig := significant(s)) and sig <= have and sig - series - full), None)
+    if not other:
+        # Name eines anderen Bandes nur im Untertitel bei Audible («Star Wars: Thrawn Ascendancy» mit «Chaos Rising, Book 1»)
+        own_sub = significant(SUB_NOISE.sub(" ", book.get("subtitle") or ""))
+        other = next((t for t, sub in (book.get("sib_subtitles") or {}).items() if (sig := significant(SUB_NOISE.sub(" ", sub)) - series - full - own_sub)
+                      and (len(sig) >= 2 or len(next(iter(sig))) >= 6) and sig <= have), None)
     if other and not number_ok:
         add(-40, f"Titel eines anderen Bandes: {other[:40]}")
     elif twins and not number_ok:
@@ -375,10 +418,22 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     single = number_ok and cov >= 0.8 and not sp and not multi_range(p)
     # Gesamtausgabe dieser Serie ohne Bandangabe («Complete Series», Autor genannt): enthält den Band vermutlich.
     # Bewusst unsicher statt verworfen, nie automatisch; die Ankunftsprüfung erkennt den Sammelband an der Laufzeit
+    # Gilt für die Serie selbst und jede Teilreihe des Buches, wenn der Band in den Umfang passt, den der Treffer nennt:
+    # eine «Trilogy» der Teilreihe enthält deren Band 3, aber nicht Band 17 der ganzen Serie
+    size = (m := PACK_SIZE.search(p)) and PACK_COUNT[m.group(1)[:3]]
+    named = ([want] if series and coverage(series, have) >= 0.8 else []) + [k for _, _, k in subs]
+    whole = any(not (size and n and n.isdigit() and int(n) > size) for n in named)
+    # Eine andere Reihe desselben Autors im Namen («The Hand of Thrawn Duology» bei der «Ascendancy Trilogy»): nicht dieser Band.
+    # Mindestens zwei eigene Wörter: Audible führt manche Serie unter zweitem Namen («A Hercule Poirot Mystery»)
+    own_words = series | {w for _, ws, _ in subs for w in ws} | {w for m in book.get("series_more") or [] for w in significant(m["name"])}
+    foreign_pack = next((n for n in book.get("other_series") or [] if (d := significant(re.sub(r"\(.*?\)", " ", n.split(" - ")[0])) - own_words)
+                         and len(d) >= 2 and d <= have and d - full), None) if is_multi(p) and not bundle else None
     gesamt = not bundle and not sp and not multi_range(p) and bool(MULTI_WORD.search(p)) and not is_multi(plain(book["title"])) \
-        and not single and bool(series) and coverage(series, have) >= 0.8 and author_ok and not other \
-        and not (want and nums and want not in nums)
-    if gesamt:
+        and not single and whole and author_ok and not other and not foreign_pack \
+        and not (want and nums and want not in nums and not number_ok)
+    if foreign_pack:
+        add(-40, f"Gesamtausgabe einer anderen Reihe des Autors: {foreign_pack[:50]}")
+    elif gesamt:
         if reasons[0][0] < 30:
             reasons[0] = (30, "Gesamtausgabe der Serie, der Titel des Bandes steht nicht im Treffer")
         add(0, "Gesamtausgabe ohne Bandangabe: wird nach dem Download an der Laufzeit erkannt und aufgeteilt, nie automatisch geladen")
@@ -411,8 +466,8 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     if release.get("links_unclear"):
         add(-30, "Mehrere Download-Links, Zuordnung unklar")
 
-    # AudioBookBay meldet immer "1 Seeder": die Zahl sagt nichts und zählt nicht
-    if "seeders" in release and release.get("source") != "audiobookbay":
+    # Manche Indexer melden über Prowlarr immer "1 Seeder" (AudioBookBay): die Zahl sagt nichts und zählt nicht
+    if "seeders" in release and release.get("indexer") not in NO_SEED_COUNT:
         if not release["seeders"]:
             add(-40, "Keine Seeder, der Torrent ist wahrscheinlich tot")
         elif release["seeders"] < 3:

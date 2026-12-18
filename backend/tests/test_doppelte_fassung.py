@@ -80,3 +80,15 @@ def test_ablage_laeuft_wird_erkannt(tmp_path):
     finally:
         importer._ACTIVE.discard(str(tmp))
     assert not importer.busy(target) and not importer.busy(None)
+
+
+def test_xhe_aac_neben_aac_lc_zaehlt_einmal(tmp_path, monkeypatch):
+    """15.12. Loopbreaker: dasselbe Buch als AAC-LC und xHE-AAC (ffmpeg kann xHE-AAC nicht dekodieren), nicht zwei Bände."""
+    src = tmp_path / "dl"
+    src.mkdir()
+    for n in ("01_Loopbreaker_AAC-LC.m4b", "01_Loopbreaker_xHE-AAC.m4b"):
+        (src / n).write_bytes(b"x")
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 21.9 * H, "tags": {}, "profile": "xHE-AAC" if "xHE" in f.name else "LC"})
+    dup = verify.duplicate_sets(verify.audio_files(src))
+    assert dup and [f.name for f in dup["keep"]] == ["01_Loopbreaker_AAC-LC.m4b"] and "xHE-AAC" in dup["text"]
+    assert [f.name for f in importer._files(src)] == ["01_Loopbreaker_AAC-LC.m4b"]

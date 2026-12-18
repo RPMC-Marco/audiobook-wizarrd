@@ -445,14 +445,17 @@ def narrator_finding(book: dict, text: str) -> dict | None:
     words = _words(text)
     named = named_narrators(text)
     best = lambda n: max(similarity(n, w) for w in wants)
-    if any(name_in(w, words) for w in wants) or any(best(n) >= 0.7 for n in named):
-        return {"status": "ok", "text": f"Sprecher passt ({want})"}
+    ok = {"status": "ok", "text": f"Sprecher passt ({want})"}
+    if any(_fold(surname(w)) in words for w in wants) or any(best(n) >= 0.7 for n in named):
+        return ok
     other = next((o for o in book.get("other_narrs") or [] if name_in(o, words)), None) \
         or next((n for n in named if best(n) < 0.4 or not any(_shares_name(n, w) for w in wants)), None)
     if other:
         what = "gesucht ist die Fassung von" if book.get("want_narr") else "Audible nennt"
         return {"status": "warn", "text": f"Genannt ist {other}, {what} {want}. Wahrscheinlich eine andere Aufnahme"}
-    return None
+    # Ungefährer Treffer im freien Text erst nach einem ausdrücklich genannten anderen Sprecher: sonst gilt «Night Watch»
+    # als Bill Nighy, obwohl die Ansage «read by Stephen Briggs» sagt
+    return ok if any(name_in(w, words) for w in wants) else None
 
 
 def narrator_check(book: dict, sources: list[tuple[str, str]]) -> dict | None:

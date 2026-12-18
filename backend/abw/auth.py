@@ -87,8 +87,10 @@ def linked_account(user: dict | None) -> tuple[str | None, str | None]:
 def users() -> list[dict]:
     return [{**_public(r), "created": r["created"], "goodreads": bool(r["goodreads_user"]), "has_password": "$" in r["hash"],
              "abs_user_id": r["abs_user_id"], "abs_name": r["abs_name"] if r["abs_user_id"] else None,
-             "abs_active": bool(r["abs_user_id"]) and r["abs_active"] != 0}
-            for r in db.conn().execute("SELECT * FROM user ORDER BY role, name")]
+             "abs_active": bool(r["abs_user_id"]) and r["abs_active"] != 0,
+             "app_version": r["app_version"], "app_seen": r["app_seen"], "app_old": bool(r["app_old"]) and not r["app_version"]}
+            for r in db.conn().execute("SELECT *, EXISTS(SELECT 1 FROM push_sub p WHERE p.user_id=user.id AND p.agent LIKE 'ABW-App%')"
+                                       " AS app_old FROM user ORDER BY role, name")]
 
 
 def password_ok(name: str, password: str, keep_session: bool = False):
@@ -100,6 +102,8 @@ def password_ok(name: str, password: str, keep_session: bool = False):
     salt, want = stored.split("$", 1)
     good = hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), want)
     if good and row:
+        if keep_session and linked(row):
+            _open_abs_session(row, password)
         return row
     if row and row["abs_user_id"] and row["abs_active"] != 0 and password:
         if keep_session:
@@ -108,6 +112,23 @@ def password_ok(name: str, password: str, keep_session: bool = False):
             return row if abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"], keep=keep) else None
         return row if abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"]) else None
     return None
+
+
+def linked(row) -> bool:
+    """Mit einem aktiven Konto in Audiobookshelf verknüpft: dann gilt dessen Passwort."""
+    return bool(row["abs_user_id"]) and row["abs_active"] != 0
+
+
+def _open_abs_session(row, password: str) -> None:
+    """Anmeldung mit dem älteren ABW-Passwort eines verknüpften Kontos: Ist es dasselbe wie in Audiobookshelf, bekommt ABW
+    auch dort eine Sitzung (für Player und Hörstand). Fehlt sie danach, meldet der Player das wie bisher."""
+    from . import listened
+    if listened.has_session(row["id"]) or listened.uses_key(row):
+        return
+    try:
+        abs_mod.login_ok(row["abs_name"] or row["name"], password, row["abs_user_id"], keep=lambda refresh: listened.remember(row["id"], refresh))
+    except ConnectionError:
+        pass
 
 
 def has_password(user_id: int) -> bool:
@@ -197,8 +218,10 @@ def create(name: str, password: str, role: str = "user") -> int:
                       datetime.now(timezone.utc).isoformat())).lastrowid
 
 
-def set_password(user_id: int, password: str, name: str | None = None, keep_token: str | None = None) -> None:
-    """Neues Passwort (und auf Wunsch neuer Name). Alle Sitzungen des Benutzers enden, ausser der genannten."""
+def set_password(user_id: int, password: str, name: str | None = None, keep_token: str | None = None, local: bool = False) -> None:
+    """Neues Passwort (und auf Wunsch neuer Name). Alle Sitzungen des Benutzers enden, ausser der genannten.
+    Bei einem mit Audiobookshelf verknüpften Konto gilt nur ein Passwort: Es wird dort gesetzt, ein eigenes ABW-Passwort
+    entfällt. local=True (Notfall über abw-admin, auch ohne Audiobookshelf) setzt es nur in ABW."""
     c = db.conn()
     row = get(user_id)
     if not row:
@@ -207,7 +230,16 @@ def set_password(user_id: int, password: str, name: str | None = None, keep_toke
     other = find(name)
     if other and other["id"] != user_id:
         raise ValueError("Diesen Benutzernamen gibt es schon")
-    c.execute("UPDATE user SET name=?, hash=? WHERE id=?", (name, _hash(password), user_id))
+    if linked(row) and not local:
+        if len(password) < MIN_LENGTH:
+            raise ValueError(f"Das Passwort braucht mindestens {MIN_LENGTH} Zeichen")
+        abs_mod.set_password(row["abs_user_id"], password)
+        c.execute("UPDATE user SET name=?, hash='' WHERE id=?", (name, user_id))
+        from . import listened
+        listened.forget(user_id)  # die alte Sitzung gehört zum alten Passwort
+        _open_abs_session(get(user_id), password)
+    else:
+        c.execute("UPDATE user SET name=?, hash=? WHERE id=?", (name, _hash(password), user_id))
     c.execute("DELETE FROM session WHERE user_id=? AND token_hash<>?", (user_id, _digest(keep_token) if keep_token else ""))
 
 
@@ -337,6 +369,13 @@ def session_user(token: str | None) -> dict | None:
     return _public(row) if row else None
 
 
+def seen_app(user_id: int, version: str) -> None:
+    """Merkt sich die zuletzt benutzte Version der ABW-App. Geschrieben wird nur bei neuer Version oder neuem Tag."""
+    day = datetime.now(timezone.utc).date().isoformat()
+    db.conn().execute("UPDATE user SET app_version=?, app_seen=? WHERE id=? AND (app_version IS NOT ? OR app_seen IS NOT ?)",
+                      (version, day, user_id, version, day))
+
+
 def session_ok(token: str | None) -> bool:
     return session_user(token) is not None
 
@@ -371,7 +410,7 @@ def token_user(token: str | None, kind: str) -> dict | None:
     if not token:
         return None
     c = db.conn()
-    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.user_id, u.id, u.name, u.role,"
+    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.scope AS token_scope, t.user_id, u.id, u.name, u.role,"
                     " u.abs_user_id, u.abs_name, u.abs_active FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
                     " WHERE t.token_hash=? AND t.kind=?", (_digest(token), kind)).fetchone()
     if not row:
@@ -387,22 +426,26 @@ def token_user(token: str | None, kind: str) -> dict | None:
             user["abs_name"] = row["abs_name"]
     if kind == "api":
         user["key"] = row["token_name"]  # Name des Schlüssels: zeigt später, welcher Assistent etwas gestartet hat
+        user["scope"] = row["token_scope"]
     c.execute("UPDATE user_token SET last_used=? WHERE id=?", (_stamp(), row["token_id"]))
     return user
 
 
-def create_api_key(user_id: int, name: str) -> str:
+SCOPES = ("metrics",)  # eingeschränkte API-Schlüssel; «metrics» liest nur /api/metrics und /api/metrics.json
+
+
+def create_api_key(user_id: int, name: str, scope: str | None = None) -> str:
     """Neuer API-Schlüssel. Er wird nur dieses eine Mal im Klartext gezeigt."""
     name = (name or "").strip()[:60] or "API"
     key = "abw_" + secrets.token_urlsafe(32)
-    db.conn().execute("INSERT INTO user_token(user_id, kind, token_hash, name, hint, created) VALUES(?,?,?,?,?,?)",
-                      (user_id, "api", _digest(key), name, key[-4:], _stamp()))
+    db.conn().execute("INSERT INTO user_token(user_id, kind, token_hash, name, hint, created, scope) VALUES(?,?,?,?,?,?,?)",
+                      (user_id, "api", _digest(key), name, key[-4:], _stamp(), scope if scope in SCOPES else None))
     return key
 
 
 def api_keys(user_id: int) -> list[dict]:
     return [dict(r) for r in db.conn().execute(
-        "SELECT id, name, hint, created, last_used FROM user_token WHERE user_id=? AND kind='api' ORDER BY id", (user_id,))]
+        "SELECT id, name, hint, created, last_used, scope FROM user_token WHERE user_id=? AND kind='api' ORDER BY id", (user_id,))]
 
 
 def delete_api_key(user_id: int, key_id: int) -> bool:

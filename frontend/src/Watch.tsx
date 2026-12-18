@@ -1,8 +1,21 @@
 import { useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { api } from './api'
-import { ask } from './ui'
+import { ask, choose } from './ui'
 import { t } from './i18n'
+
+/** Ablageregeln liefern keine eindeutige Bibliothek: Auswahl für den, der hinzufügt (vorläufig gilt «current») */
+export interface Placement { lang: string; series_id: number | null; book_id: number | null; current: string | null; matched: string[]; options: { id: string; name: string }[] }
+
+export async function pickLibrary(p: Placement, title: string, prompt?: string) {
+  const text = prompt ?? (p.matched.length
+    ? t('«{{v0}}» passt in mehrere Bibliotheken. Wohin soll es?', { v0: title })
+    : t('Keine Ablageregel passt zu «{{v0}}». In welche Bibliothek soll es?', { v0: title }))
+  const lib = await choose(text, p.options.map(o => ({ value: o.id, label: o.name })), p.current ?? undefined)
+  if (!lib || lib === p.current) return
+  const path = p.series_id ? `/series/${p.series_id}/library` : `/books/${p.book_id}/library`
+  await api(path, { method: 'POST', body: JSON.stringify({ lang: p.lang, library: lib }) })
+}
 
 export interface WatchItem { asin: string; lang?: string; title?: string | null; author?: string | null; series?: string | null; cover_url?: string | null; kind?: 'book' | 'series' }
 
@@ -18,8 +31,9 @@ export function WatchButton({ item, watched, onChange }: { item: WatchItem; watc
     try {
       if (on) await api(`/watchlist/${item.asin}`, { method: 'DELETE' })
       else {
-        const r = await api<{ ok: boolean; message?: string }>('/watchlist', { method: 'POST', body: JSON.stringify(item) })
+        const r = await api<{ ok: boolean; message?: string; choose?: Placement }>('/watchlist', { method: 'POST', body: JSON.stringify(item) })
         if (!r.ok && r.message) setNote(r.message)
+        if (r.choose) await pickLibrary(r.choose, item.series ?? item.title ?? item.asin)
       }
       setOn(!on); onChange?.()
     } catch (e) { setNote((e as Error).message) } finally { setBusy(false) }

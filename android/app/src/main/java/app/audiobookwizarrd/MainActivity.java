@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
     private ValueCallback<Uri[]> uploadCallback;
-    private String origin;
+    private volatile String origin;
     private boolean playerListenerRegistered;
     private String startingOrigin;
     private MediaController controller;
@@ -58,6 +58,10 @@ public class MainActivity extends Activity {
     private ListenableFuture<MediaController> controllerFuture;
     private android.widget.FrameLayout content;
     private View setup;
+    /** Eigene Ansicht ohne Server (showOffline). */
+    private View offline;
+    private android.net.ConnectivityManager.NetworkCallback networkWatch;
+    private long networkWatchSince;
     /** Seite aus einer Benachrichtigung, die nach dem Laden des Servers geöffnet wird. */
     private String openPath;
 
@@ -91,6 +95,9 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return ShellCache.intercept(getApplicationContext(), origin, request);
+            }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 progress.setVisibility(View.VISIBLE);
                 ReadAlong.close();
@@ -105,10 +112,8 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", null).show();
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
-                if (request.isForMainFrame()) new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(L.t("Server nicht erreichbar", "Server not reachable", "Serveur injoignable")).setMessage(L.t("Adresse oder Netzwerk prüfen.", "Check the address or network.", "Vérifiez l’adresse ou le réseau."))
-                    .setPositiveButton(L.t("Erneut versuchen", "Try again", "Réessayer"), (d, w) -> web.reload())
-                    .setNegativeButton(L.t("Serveradresse", "Server address", "Adresse du serveur"), (d, w) -> promptForServer()).show();
+                // Eigene Ansicht statt Dialog: geladene Bücher spielen auch, wenn weder Server noch Service-Worker-Vorrat da sind
+                if (request.isForMainFrame()) showOffline(error.getDescription() + " (" + error.getErrorCode() + ")");
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -155,6 +160,24 @@ public class MainActivity extends Activity {
         String saved = savedServer();
         if (saved == null) promptForServer(); else loadServer(saved);
         askLogin(getIntent());
+        resumeFromWidget(getIntent());
+    }
+
+    /** Play im Widget, während der Wiedergabedienst nicht läuft: das zuletzt gehörte Buch wie aus der Oberfläche starten. */
+    private void resumeFromWidget(Intent intent) {
+        if (intent == null || !PlayerWidget.ACTION_RESUME.equals(intent.getAction())) return;
+        int bookId = intent.getIntExtra(PlayerWidget.EXTRA_BOOK, 0);
+        intent.setAction(null);  // nicht noch einmal nach dem Drehen
+        String server = savedServer();
+        if (bookId <= 0 || server == null) return;
+        String cookie = CookieManager.getInstance().getCookie(server + "/api/player/start");
+        startingOrigin = server;
+        startService(new Intent(this, PlaybackService.class)
+            .setAction(PlaybackService.ACTION_PLAY_BOOK)
+            .putExtra(PlaybackService.EXTRA_ORIGIN, server)
+            .putExtra(PlaybackService.EXTRA_COOKIE, cookie == null ? "" : cookie)
+            .putExtra(PlaybackService.EXTRA_BOOK, bookId));
+        connectController();
     }
 
     /** Link «In der App anmelden»: erst nachfragen (ein fremder Link könnte auf einen anderen Server zeigen), dann den
@@ -193,6 +216,7 @@ public class MainActivity extends Activity {
         String path = notificationPath(intent);
         if (path != null && origin != null && setup == null) web.loadUrl(origin + path);
         askLogin(intent);
+        resumeFromWidget(intent);
     }
 
     /** Benachrichtigungen ein: ab Android 13 zuerst die Erlaubnis holen. */
@@ -288,10 +312,13 @@ public class MainActivity extends Activity {
                             promptForServer();
                         } else if ("update".equals(action)) {
                             checkUpdate(true);
+                        } else if ("updateNow".equals(action)) {
+                            checkUpdate(true, true);
                         } else if ("reload".equals(action)) {
                             web.reload();
                         } else if ("settings".equals(action)) {
                             PlayerPrefs.saveSettings(this, command);
+                            if (PlaybackService.instance != null) PlaybackService.instance.settingsChanged();
                         } else if ("offlineSetup".equals(action)) {
                             OfflineStore.saveSetup(this, command.optString("network", ""), command.optInt("limitGb", 0));
                             syncOffline(false);
@@ -367,8 +394,7 @@ public class MainActivity extends Activity {
                                     if (!Double.isFinite(position) || position < 0 || position > 365d * 24 * 3600 * 1000 || position != Math.floor(position)) return;
                                     long[] offsets = trackOffsets(player);
                                     if (offsets.length == 0) return;
-                                    long target = Math.min((long) position, bookDuration(player, offsets));
-                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    seekBook(player, offsets, Math.min((long) position, bookDuration(player, offsets)));
                                     break;
                                 }
                                 case "skip": {
@@ -379,9 +405,7 @@ public class MainActivity extends Activity {
                                     long[] offsets = trackOffsets(player);
                                     if (offsets.length == 0) return;
                                     long duration = bookDuration(player, offsets);
-                                    long current = PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
-                                    long target = Math.max(0, Math.min(duration, current + (long) seconds * 1000));
-                                    player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+                                    seekBook(player, offsets, Math.max(0, Math.min(duration, bookPosition(player, offsets) + (long) seconds * 1000)));
                                     break;
                                 }
                                 case "speed": {
@@ -429,6 +453,16 @@ public class MainActivity extends Activity {
         }
         return offsets;
     }
+    /** Position im ganzen Buch: der Controller zeigt nur das laufende Kapitel (wie die Benachrichtigung), der Dienst das Buch. */
+    private static long bookPosition(MediaController player, long[] offsets) {
+        PlaybackService service = PlaybackService.instance;
+        return service != null ? service.globalTimeMs() : PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+    }
+    private static void seekBook(MediaController player, long[] offsets, long target) {
+        PlaybackService service = PlaybackService.instance;
+        if (service != null) service.seekBook(target);
+        else player.seekTo(PlaybackPosition.trackFor(offsets, target), PlaybackPosition.localMs(offsets, target));
+    }
     private static long bookDuration(MediaController player, long[] offsets) {
         long[] durations = new long[offsets.length];
         long declared = 0;
@@ -450,7 +484,7 @@ public class MainActivity extends Activity {
         if (!cover.matches("/api/cover/[A-Za-z0-9_-]{1,128}")) cover = "";
         long[] offsets = player == null ? new long[0] : trackOffsets(player);
         long duration = player == null ? 0 : bookDuration(player, offsets);
-        long position = player == null ? 0 : PlaybackPosition.globalMs(offsets, player.getCurrentMediaItemIndex(), player.getCurrentPosition());
+        long position = player == null ? 0 : bookPosition(player, offsets);
         try {
             state.put("type", "playerState");
             state.put("active", player != null);
@@ -466,7 +500,9 @@ public class MainActivity extends Activity {
             // Bridge 5: Buch laden ohne Abspielen ("autoplay": false)
             // Bridge 6: Benachrichtigungen der App
             // Bridge 7: Mitlesen im E-Book (Spracherkennung im Gerät)
-            state.put("bridge", 7);
+            // Bridge 8: bereitstehende App-Version ("update") und Befehl "updateNow"
+            state.put("bridge", 8);
+            state.put("update", Updater.available(this));
             state.put("readAlong", ReadAlong.state(this));
             state.put("notify", Notifier.status(this));
             long now = android.os.SystemClock.elapsedRealtime();
@@ -641,6 +677,145 @@ public class MainActivity extends Activity {
         content.removeView(setup);
         setup = null;
     }
+
+    /** Server nicht erreichbar: geladene Bücher zum Abspielen, dazu Erneut versuchen und Serveradresse.
+     *  Kommt das Netz zurück, lädt die App die Oberfläche von selbst neu. */
+    private void showOffline(String reason) {
+        closeOffline();
+        final int bg = Color.rgb(10, 12, 17), surface = Color.rgb(18, 21, 29), line = Color.rgb(39, 44, 58);
+        final int text = Color.rgb(236, 238, 244), muted = Color.rgb(154, 163, 181), faint = Color.rgb(107, 116, 135);
+        final int accent = Color.rgb(124, 92, 255);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(40), dp(20), dp(32));
+
+        android.widget.TextView title = label(L.t("Kein Netz", "No network", "Pas de réseau"), 26, text);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        box.addView(title, wide(0));
+        java.util.List<JSONObject> books = OfflineStore.readyBooks(this);
+        box.addView(label(books.isEmpty()
+            ? L.t("Der Server ist nicht erreichbar, und auf dem Handy sind keine Bücher geladen.", "The server can’t be reached, and no books are downloaded on this phone.", "Le serveur est injoignable et aucun livre n’est téléchargé sur ce téléphone.")
+            : L.t("Der Server ist nicht erreichbar. Diese Bücher sind auf dem Handy und spielen trotzdem.", "The server can’t be reached. These books are on this phone and still play.", "Le serveur est injoignable. Ces livres sont sur ce téléphone et restent lisibles."), 15, muted), wide(dp(6)));
+
+        java.util.List<Runnable> updates = new java.util.ArrayList<>();
+        for (JSONObject e : books) {
+            final int id = e.optInt("id");
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(12), dp(12), dp(12));
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), rounded(surface, line), null));
+            android.widget.ImageView cover = new android.widget.ImageView(this);
+            cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            cover.setBackground(rounded(line, 0));
+            cover.setClipToOutline(true);
+            String item = CarShelf.coverItem(e.optString("cover", ""));
+            java.io.File art = item.isEmpty() ? null : CoverProvider.cached(this, item);
+            if (art != null && art.isFile()) cover.setImageURI(Uri.fromFile(art));
+            row.addView(cover, new android.widget.LinearLayout.LayoutParams(dp(56), dp(56)));
+            android.widget.LinearLayout info = new android.widget.LinearLayout(this);
+            info.setOrientation(android.widget.LinearLayout.VERTICAL);
+            info.setPadding(dp(12), 0, dp(8), 0);
+            android.widget.TextView name = label(e.optString("title", ""), 15, text);
+            name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(name);
+            long duration = Math.round(e.optDouble("duration", 0) * 1000), pos = e.optLong("positionMs", 0);
+            String sub = e.optString("author", "");
+            if (duration > 0) sub += (sub.isEmpty() ? "" : " · ") + CarShelf.left(Math.max(0, (duration - pos) / 60_000));
+            android.widget.TextView meta = label(sub, 13, muted);
+            meta.setSingleLine(true);
+            meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(meta);
+            row.addView(info, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+            android.widget.TextView state = label("▶", 20, Color.WHITE);
+            state.setGravity(android.view.Gravity.CENTER);
+            state.setBackground(rounded(accent, 0));
+            row.addView(state, new android.widget.LinearLayout.LayoutParams(dp(44), dp(44)));
+            updates.add(() -> state.setText(playingBook() == id ? "❚❚" : "▶"));
+            row.setOnClickListener(v -> {
+                PlaybackService service = PlaybackService.instance;
+                if (service != null && service.bookId() == id && controller != null) {
+                    if (controller.isPlaying()) controller.pause(); else controller.play();
+                } else {
+                    String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/start");
+                    startingOrigin = origin;
+                    startService(new Intent(this, PlaybackService.class)
+                        .setAction(PlaybackService.ACTION_PLAY_BOOK)
+                        .putExtra(PlaybackService.EXTRA_ORIGIN, origin)
+                        .putExtra(PlaybackService.EXTRA_COOKIE, cookie == null ? "" : cookie)
+                        .putExtra(PlaybackService.EXTRA_BOOK, id));
+                    connectController();
+                }
+            });
+            box.addView(row, wide(dp(12)));
+        }
+
+        android.widget.TextView retry = label(L.t("Erneut versuchen", "Try again", "Réessayer"), 16, Color.WHITE);
+        retry.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        retry.setGravity(android.view.Gravity.CENTER);
+        retry.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), rounded(books.isEmpty() ? accent : surface, books.isEmpty() ? 0 : line), null));
+        android.widget.LinearLayout.LayoutParams rlp = new android.widget.LinearLayout.LayoutParams(-1, dp(52));
+        rlp.topMargin = dp(28);
+        box.addView(retry, rlp);
+        retry.setOnClickListener(v -> retryOnline());
+        android.widget.TextView address = label(L.t("Serveradresse", "Server address", "Adresse du serveur"), 15, muted);
+        address.setGravity(android.view.Gravity.CENTER);
+        address.setPadding(0, dp(14), 0, dp(14));
+        address.setOnClickListener(v -> { closeOffline(); promptForServer(); });
+        box.addView(address, wide(dp(4)));
+        if (reason != null && !reason.isEmpty()) box.addView(label(reason, 12, faint), wide(dp(8)));
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(bg);
+        scroll.setClickable(true);
+        scroll.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        offline = scroll;
+        content.addView(offline, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // Knöpfe dem Stand der Wiedergabe nachführen, solange die Ansicht offen ist
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (offline != scroll) return;
+                for (Runnable u : updates) u.run();
+                scroll.postDelayed(this, 1000);
+            }
+        };
+        tick.run();
+        watchNetwork();
+    }
+    /** Laufendes Buch des Dienstes, 0 wenn nichts spielt. */
+    private int playingBook() {
+        PlaybackService service = PlaybackService.instance;
+        return service != null && controller != null && controller.isPlaying() ? service.bookId() : 0;
+    }
+    private void retryOnline() {
+        closeOffline();
+        if (origin != null) web.loadUrl(origin + "/"); else promptForServer();
+    }
+    private void closeOffline() {
+        if (offline == null) return;
+        content.removeView(offline);
+        offline = null;
+    }
+    /** Einmal je Aktivität: meldet Android wieder ein Netz, lädt eine offene Offline-Ansicht die Oberfläche neu. */
+    private void watchNetwork() {
+        if (networkWatch != null) return;
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        networkWatch = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network n) {
+                // Android meldet ein bestehendes Netz gleich beim Anmelden; das ist kein zurückgekehrtes Netz
+                if (System.currentTimeMillis() - networkWatchSince < 1000) return;
+                // Kurz warten: direkt nach dem Verbinden steht DNS oft noch nicht
+                web.postDelayed(() -> { if (offline != null && !isFinishing()) retryOnline(); }, 1500);
+            }
+        };
+        networkWatchSince = System.currentTimeMillis();
+        try { cm.registerDefaultNetworkCallback(networkWatch); } catch (RuntimeException e) { networkWatch = null; }
+    }
     private android.widget.TextView label(String value, int sp, int color) {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(value);
@@ -663,6 +838,7 @@ public class MainActivity extends Activity {
     private void loadServer(String url) {
         String valid = normalize(url);
         if (valid == null) { promptForServer(); return; }
+        closeOffline();
         removePlayerListener();
         startingOrigin = null;
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
@@ -687,10 +863,12 @@ public class MainActivity extends Activity {
         syncOffline(false);
         checkUpdate(false);
     }
-    /** Neue App-Version aus den GitHub-Releases suchen; automatisch nur alle paar Stunden. */
-    private void checkUpdate(boolean manual) {
+    private void checkUpdate(boolean manual) { checkUpdate(manual, false); }
+    /** Neue App-Version aus den GitHub-Releases suchen; automatisch nur alle paar Stunden und nicht beim Hören oder Einschlafen.
+     *  Mit direct startet das Update ohne Rückfrage (Knopf «Aktualisieren» in der Oberfläche). */
+    private void checkUpdate(boolean manual, boolean direct) {
         if (!Updater.enabled()) { if (manual) toast(L.t("Diese App-Fassung hat keine Update-Quelle", "This app build has no update source", "Cette version de l’application n’a pas de source de mise à jour")); return; }
-        if (!manual && !Updater.due(this)) return;
+        if (!manual && (!Updater.due(this) || quietForUpdate())) return;
         new Thread(() -> {
             try {
                 Updater.Release release = Updater.latest(this);
@@ -700,6 +878,7 @@ public class MainActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
+                    if (direct) { startUpdate(release); return; }
                     new AlertDialog.Builder(this).setTitle(L.t("Neue App-Version ", "New app version ", "Nouvelle version de l’application ") + release.name)
                         .setMessage(L.t("Die App lädt die neue Version von GitHub und installiert sie. Eine laufende Wiedergabe stoppt dabei kurz.", "The app downloads the new version from GitHub and installs it. Playback stops briefly.", "L’application télécharge la nouvelle version depuis GitHub et l’installe. La lecture s’interrompt brièvement."))
                         .setPositiveButton(L.t("Aktualisieren", "Update", "Mettre à jour"), (d, w) -> startUpdate(release))
@@ -707,6 +886,11 @@ public class MainActivity extends Activity {
                 });
             } catch (Exception e) { if (manual) toast(L.t("Update-Prüfung nicht möglich", "Could not check for updates", "Impossible de vérifier les mises à jour")); /* Sonst normale Nutzung. */ }
         }).start();
+    }
+    private boolean quietForUpdate() {
+        MediaController player = activePlayer();
+        PlaybackService service = PlaybackService.instance;
+        return Updater.quiet(player != null && player.isPlaying(), service == null ? null : service.sleepMode(), service != null && service.stoppedBySleep());
     }
     private void startUpdate(Updater.Release release) {
         if (!getPackageManager().canRequestPackageInstalls()) {
@@ -752,6 +936,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (setup != null && origin != null) closeSetup();
+        else if (offline != null) super.onBackPressed();
         else if (setup == null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onStop() {
@@ -761,6 +946,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         removePlayerListener();
+        if (networkWatch != null) {
+            try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(networkWatch); } catch (RuntimeException ignored) { }
+            networkWatch = null;
+        }
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         web.destroy(); super.onDestroy();
     }

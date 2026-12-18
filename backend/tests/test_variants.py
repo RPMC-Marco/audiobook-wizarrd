@@ -300,6 +300,11 @@ def test_sprecher_auch_ohne_fassung_und_unscharf():
     assert variants.narrator_finding(dict(narrator="Rufus Beck"), "Back to the future") is None
     assert variants.narrator_finding(dict(title="Red Rising (Dramatized Adaptation)", narrator="Full Cast"), "read by Tim Gerard Reynolds") is None
     assert variants.narrator_finding(dict(narrator=", ".join(f"Sprecher {i}" for i in range(6))), "gelesen von Rufus Beck. Kapitel") is None
+    # ungefährer Treffer im Text zählt nicht gegen einen ausdrücklich genannten anderen Sprecher («Night» ist nicht Nighy)
+    dw = dict(narrator="Jon Culshaw, Peter Serafinowicz, Bill Nighy")
+    assert variants.narrator_finding(dw, "presents an unabridged recording of Night Watch, written by Terry Pratchett, read by Stephen Briggs. The Night Watch")["status"] == "warn"
+    assert variants.narrator_finding(dw, "It was a moonless night")["status"] == "ok"
+    assert variants.narrator_finding(dw, "read by Bill Nighy and Peter Serafinowicz. Chapter")["status"] == "ok"
     # abgeschnittener Name am Ende der Ansage und Füllwörter nach dem Namen
     assert variants.named_narrators("Narrated by Peter Burkraut Recap. Last time") == ["Peter Burkraut"]
     assert variants.named_narrators("This is Audible. Read by Chris Gu") == []

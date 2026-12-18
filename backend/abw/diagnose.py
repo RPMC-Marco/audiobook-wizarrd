@@ -52,6 +52,6 @@ def runtime_finding(minutes: float, want: int, release: str = "", runtimes: list
                         "entweder ein Sammelband ohne Angabe oder die Laufzeit bei Audible stimmt nicht. Bitte ansehen."}
     if ratio <= 0.85:
         return {"status": "fail", "kind": "short", "volumes": 1,
-                "text": f"{text}. Nur {round(ratio * 100)} % der Laufzeit {'laut Audible' if source == 'Audible' else 'im Bestand'}:unvollständig heruntergeladen, gekürzte Fassung oder anderer Band"}
+                "text": f"{text}. Nur {round(ratio * 100)} % der Laufzeit {'laut Audible' if source == 'Audible' else 'im Bestand'}: unvollständig heruntergeladen, gekürzte Fassung oder anderer Band"}
     return {"status": "fail", "kind": "other", "volumes": 1,
             "text": f"{text}. Abweichung über 60 Minuten: andere Aufnahme (Sprecher, Kürzung, Fassung) oder Teile fehlen/sind dazugekommen"}

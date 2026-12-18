@@ -90,15 +90,19 @@ def test_liste_und_alle_importieren(admin):
     assert admin.post("/api/abs/users/import", json={}).json() == {"created": [], "linked": [], "errors": []}
 
 
-def test_anmeldung_mit_audiobookshelf_passwort(admin):
+def test_anmeldung_mit_audiobookshelf_passwort(admin, monkeypatch):
     admin.post("/api/abs/users/import", json={"ids": ["a-bea"]})
     assert login("Bea", "falsch und lang genug")[1].status_code == 401
     c, r = login("bea", PASS["a-bea"])
     assert r.status_code == 200 and c.get("/api/auth/state").json()["role"] == "user"
     me = c.get("/api/me").json()
     assert me["abs_name"] == "Bea" and me["has_password"] is False
-    # Kein eigenes ABW-Passwort: geändert wird in Audiobookshelf
-    assert c.post("/api/auth/password", json={"password": "ein neues passwort", "current": PASS["a-bea"]}).status_code == 400
+    # Kein eigenes ABW-Passwort: die Änderung geht nach Audiobookshelf
+    changed = []
+    monkeypatch.setattr(abs_mod, "set_password", lambda uid, pw: changed.append((uid, pw)))
+    assert c.post("/api/auth/password", json={"password": "ein neues passwort", "current": PASS["a-bea"]}).status_code == 200
+    assert changed == [("a-bea", "ein neues passwort")] and not auth.has_password(me["id"])
+    c, _ = login("bea", PASS["a-bea"])  # die Änderung hat die Sitzung beendet; im Test bleibt das alte Passwort gültig
     # Benutzer dürfen die Nutzerübernahme nicht bedienen
     assert c.get("/api/abs/users").status_code == 403 and c.post("/api/abs/users/import", json={}).status_code == 403
     assert c.post("/api/users/1/abs", json={"abs_user_id": "a-bea"}).status_code == 403

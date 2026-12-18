@@ -11,7 +11,7 @@ from . import __version__
 from . import config, db, newznab, scoring
 
 UA = f"AudioBookWizarrd/{__version__}"  # NZBgeek und altHUB sperren Standard-Agenten mit 403
-_releases: dict[str, tuple[float, dict]] = {}  # guid -> (Zeit, Roh-Treffer); Download-Adressen nie in die Datenbank
+_releases: dict[str, tuple[float, dict]] = {}  # guid -> (Zeit, Roh-Treffer); in der Datenbank nur ohne Schlüssel (links.py)
 # Hörbuch (3030), Audio/Other (3050) und Audio/Foreign (3060): Treasure Maps führt die meisten deutschen Hörbücher
 # unter 3050, NZBFinder fremdsprachige unter 3060. MP3 (3010) und Lossless (3040) bleiben weg: dort liegt fast nur Musik,
 # die bei kurzen Titeln («Dune») als unsicherer Treffer durchrutschen würde.
@@ -169,7 +169,18 @@ def remember(raw: dict) -> None:
 
 
 def known(guid: str) -> bool:
-    return guid in _releases
+    return _hit(guid) is not None
+
+def _hit(guid: str) -> tuple[float, dict] | None:
+    """Roh-Treffer aus dem Speicher, sonst aus der Datenbank (gespeicherte Treffer, ohne Schlüssel)."""
+    hit = _releases.get(guid)
+    if not hit:
+        from . import links
+        raw = links.load("usenet", guid)
+        if raw:
+            hit = _releases[guid] = (time.time(), raw)
+    return hit
+
 
 
 def _origin(url: str) -> tuple:
@@ -184,7 +195,7 @@ def _origin(url: str) -> tuple:
 
 
 def fetch_nzb(guid: str) -> bytes:
-    hit = _releases.get(guid)
+    hit = _hit(guid)
     if not hit:
         raise LookupError("Der Treffer ist nicht mehr im Zwischenspeicher. Bitte neu suchen.")
     if hit[1].get("newznab"):

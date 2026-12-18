@@ -100,7 +100,7 @@ function MineTab({ onChange }: { onChange: () => void }) {
   }
   return (
     <>
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+      <div className="scroll-x mb-4 flex gap-2 pb-1">
         <Chip active={filter === 'all'} onClick={() => setFilter('all')} count={list.length}>{t('Alle')}</Chip>
         {[5, 4, 3, 2, 1].map(n => count(n) > 0 && <Chip key={n} active={filter === n} onClick={() => setFilter(n)} count={count(n)}>{'★'.repeat(n)}</Chip>)}
         {count('none') > 0 && <Chip active={filter === 'none'} onClick={() => setFilter('none')} count={count('none')}>{t('Nicht bewertet')}</Chip>}

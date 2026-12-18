@@ -10,6 +10,7 @@ from . import langs
 
 DATA_DIR = Path(os.environ.get("ABW_DATA_DIR", "./data"))
 DB_PATH = DATA_DIR / "abw.db"
+MANUAL_STAGING_ROOT = DATA_DIR / "handimport"  # Zwischenordner des Handimports, wenn kein Usenet-Ziel eingerichtet ist
 STATIC_DIR = Path(os.environ.get("ABW_STATIC_DIR", "../frontend/dist"))
 
 # Sprachen der Hörbücher, in dieser Reihenfolge (Englisch zuerst: Original der meisten Übersetzungen); siehe langs.py
@@ -28,7 +29,7 @@ REGIONS = {"us": ("audible.com", "audible"), "uk": ("audible.co.uk", "audible.uk
 @dataclass(frozen=True)
 class Field:
     env: str                # Umgebungsvariable mit dem Grundwert
-    kind: str = "str"       # str, url, ids, keys, path, bool, float, secret, scheme, region, libs, newznab
+    kind: str = "str"       # str, url, ids, keys, path, bool, float, score, secret, scheme, region, libs, newznab
     default: str = ""
     group: str = ""         # Abschnitt in den Einstellungen
 
@@ -50,10 +51,15 @@ FIELDS: dict[str, Field] = {
     # Ordnerstruktur beim Ablegen (siehe folders.py)
     "FOLDER_SERIES": Field("ABW_FOLDER_SERIES", "scheme", "{series}/<Book {seq} - >{title}", "folders"),
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),
+    # «:» in Namen durch « - » ersetzen (Windows, SMB, exFAT); bestehende Installationen behalten «:», siehe db.migrate_folder_safe
+    "FOLDER_SAFE": Field("ABW_FOLDER_SAFE", "bool", "1", "folders"),
+    # Ersetzungen vor dem Bereinigen, eine je Zeile oder mit «;» getrennt: «???=Fragezeichen» (siehe folders.replacements)
+    "FOLDER_REPLACE": Field("ABW_FOLDER_REPLACE", "str", "", "folders"),
     "PROWLARR_URL": Field("PROWLARR_URL", "url", "", "prowlarr"),
     "PROWLARR_API_KEY": Field("PROWLARR_API_KEY", "secret", "", "prowlarr"),
     "USENET_INDEXER_IDS": Field("USENET_INDEXER_IDS", "ids", "", "prowlarr"),
     "TORRENT_INDEXER_IDS": Field("TORRENT_INDEXER_IDS", "ids", "", "prowlarr"),
+    "TORRENT_PACED_IDS": Field("ABW_TORRENT_PACED_IDS", "ids", "", "prowlarr"),  # gedrosselt, siehe torrent.SEARCH_PACE_S
     "EBOOK_TORRENT_INDEXER_IDS": Field("EBOOK_TORRENT_INDEXER_IDS", "ids", "", "prowlarr"),
     # Usenet-Indexer ohne Prowlarr: JSON-Liste [{"name", "url", "key", "cats"}] (newznab.py); enthält Schlüssel
     "NEWZNAB_INDEXERS": Field("ABW_NEWZNAB_INDEXERS", "newznab", "", "newznab"),
@@ -76,6 +82,7 @@ FIELDS: dict[str, Field] = {
     "TORRENT_SEED": Field("ABW_TORRENT_SEED", "bool", "0", "qbit"),
     # Reihenfolge der Quellen beim Suchen, Kennungen mit Komma; fehlende kommen in der Grundreihenfolge dahinter
     "SOURCE_ORDER": Field("ABW_SOURCE_ORDER", "keys", "", "sources"),
+    "SEARCH_STOP_SCORE": Field("ABW_SEARCH_STOP_SCORE", "score", "60", "sources"),  # Suche von Hand hält ab dieser Punktzahl an
     "NTFY_URL": Field("NTFY_URL", "url", "", "notify"),
     "NTFY_TOPIC": Field("NTFY_TOPIC", "str", "", "notify"),
     "NTFY_TOKEN": Field("NTFY_TOKEN", "secret", "", "notify"),
@@ -147,6 +154,8 @@ def _typed(name: str, text: str):
     if kind == "newznab":
         from . import newznab
         return newznab.parse(text)
+    if kind == "score":  # Punktzahl 1 bis 100
+        return min(100, max(1, int(text))) if text.strip().isdigit() else int(FIELDS[name].default)
     if kind == "float":
         try:
             return float(text)

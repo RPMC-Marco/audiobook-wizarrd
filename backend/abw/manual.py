@@ -2,7 +2,7 @@
 
 Quellen sind der Eingangsordner (`ABW_IMPORT_ROOT`, nur lesend eingebunden) und Ordner in den Download-Zielen,
 die zu keinem ABW-Download gehören. Beim Übernehmen wird der Ordner in einen eigenen `abw-<buch>-<zufall>`-Ordner
-im Usenet-Ziel kopiert und als angekommener Download eingetragen. Danach laufen Ankunftsprüfung, Vergleich mit dem
+im Usenet-Ziel kopiert (ohne Usenet in `handimport` im Datenordner) und als angekommener Download eingetragen. Danach laufen Ankunftsprüfung, Vergleich mit dem
 Bestand und Ablage wie bei jedem Download. Der Quellordner bleibt unverändert; die Kopie räumt «Aufräumen» später weg.
 """
 import os
@@ -19,6 +19,7 @@ from . import config, db, plugins, scoring, verify
 SKIP = re.compile(r"^(?:\.abw|@eaDir|#recycle|\.Trash|abw-|incomplete$|_UNPACK_|_FAILED_|\.usenet$)", re.I)
 ASIN = re.compile(r"\[([A-Z0-9]{10})\]")  # Audible-Kennung in eckigen Klammern im Ordnernamen
 OPAQUE = re.compile(r"^[a-z]{2,4}-[0-9a-f]{8}-[0-9a-f-]{20,}$", re.I)  # Ordner fremder Werkzeuge mit Kennung statt Titel
+VOLUME = re.compile(r"\b(?:v|vol\.?|volume)\s?0*(\d{1,3})\b", re.I)  # «Dungeon v09», «Vol. 9»
 CD = re.compile(r"^(?:(?:cd|disc|disk|disque|teil|part|partie|tl)\s*[-_.]?\s*\d+\b|\d{1,2}$)", re.I)
 MAX_DEPTH = 3
 _cache: dict = {"at": 0.0, "items": []}
@@ -103,7 +104,8 @@ def label(d: Path) -> str:
 
 def _books() -> list[dict]:
     rows = db.conn().execute(
-        "SELECT b.id, b.title, b.author, b.sequence, b.lang, b.owned, b.asin, e.name series, e.series_id FROM book b"
+        "SELECT b.id, b.title, b.author, b.narrator, b.sequence, b.lang, b.owned, b.asin, b.num_files, b.size, b.runtime_min,"
+        " e.name series, e.series_id FROM book b"
         " LEFT JOIN edition e ON e.id=b.edition_id").fetchall()
     return [{**dict(r), "_t": scoring.significant(r["title"]), "_s": scoring.significant(r["series"] or ""),
              "_a": scoring.significant(r["author"] or "")} for r in rows]
@@ -115,6 +117,7 @@ def suggest(name: str, books: list[dict], n: int = 3) -> list[dict]:
     asins = set(ASIN.findall(name.upper()))
     have = scoring.significant(name)
     nums = scoring.numbers(name) | {x.lstrip("0") for x in re.findall(r"\b\d{1,3}\b", scoring.plain(name))}
+    nums |= {x.lstrip("0") for x in VOLUME.findall(name)}
     scored = []
     for b in books:
         if b.get("asin") and b["asin"].upper() in asins:
@@ -132,8 +135,40 @@ def suggest(name: str, books: list[dict], n: int = 3) -> list[dict]:
         pts -= 10 if b["owned"] else 0
         scored.append((pts, b))
     scored.sort(key=lambda x: -x[0])
+    # Sprecher und beim Bestand Dateien, Grösse und Laufzeit: so lassen sich Fassungen desselben Titels auseinanderhalten
     return [{"book_id": b["id"], "title": b["title"], "series": b["series"], "series_id": b["series_id"], "sequence": b["sequence"],
-             "lang": b["lang"], "owned": bool(b["owned"]), "points": p} for p, b in scored[:n]]
+             "lang": b["lang"], "owned": bool(b["owned"]), "points": p, "narrator": b.get("narrator") or None,
+             "files": b.get("num_files") if b["owned"] else None, "bytes": b.get("size") if b["owned"] else None,
+             "runtime_min": b.get("runtime_min")} for p, b in scored[:n]]
+
+
+def _same(b: dict, bytes_: int, files: int) -> bool:
+    size = b.get("bytes") if "bytes" in b else b.get("size")
+    count = b.get("files") if "files" in b else b.get("num_files")
+    return bool(b["owned"] and count == files and size and abs(size - bytes_) <= 0.01 * size)
+
+
+def twin(bytes_: int, files: int, suggestions: list[dict], books: list[dict] | None = None, text: str = "") -> dict | None:
+    """Buch im Bestand mit gleich vielen Audiodateien und fast gleicher Grösse (1 %): der Ordner ist eine Kopie davon,
+    meist der Rest einer früheren Übernahme. Zuerst unter den Vorschlägen; sonst im ganzen Bestand, wenn mindestens zwei
+    Titel- oder Serienwörter im Ordnerpfad stehen (Unterordner «1. The Sorcerer's Stone» unter «Harry Potter …»)."""
+    for s in suggestions:
+        if _same(s, bytes_, files):
+            return s
+    have = scoring.significant(text)
+    best = None
+    for b in books or []:
+        if not _same(b, bytes_, files):
+            continue
+        hits = len((b["_t"] | b["_s"]) & have)
+        if hits >= 2 and (best is None or hits > best[0]):
+            best = (hits, b)
+    if not best:
+        return None
+    b = best[1]
+    return {"book_id": b["id"], "title": b["title"], "series": b["series"], "series_id": b["series_id"], "sequence": b["sequence"],
+            "lang": b["lang"], "owned": True, "points": 0, "narrator": b.get("narrator") or None, "files": b.get("num_files"),
+            "bytes": b.get("size"), "runtime_min": b.get("runtime_min")}
 
 
 def folders(refresh: bool = False) -> list[dict]:
@@ -156,8 +191,10 @@ def folders(refresh: bool = False) -> list[dict]:
                 except OSError:
                     mtime = None
                 shown = label(d)
+                found = suggest(shown, books, n=12)
                 items.append({"path": str(d), "root": name, "name": shown, "rel": str(d.relative_to(root)), "bytes": size, "files": files,
-                              "modified": mtime, "suggestions": suggest(shown, books)})
+                              "modified": mtime, "suggestions": found[:3],
+                              "twin": twin(size, files, found, books, f"{d.parent.name} {shown}" if d.parent != root else shown)})
         items.sort(key=lambda x: x["modified"] or "", reverse=True)
         _cache.update(at=time.time(), items=items)
     hidden = {r["path"] for r in db.conn().execute("SELECT path FROM manual_hidden")}
@@ -173,14 +210,45 @@ def _inside_roots(path: Path) -> bool:
     return any(p.is_relative_to(r.resolve()) and p != r.resolve() for _, r in roots())
 
 
+def staging() -> tuple[str, Path]:
+    """Wohin der Handimport kopiert: ins Usenet-Ziel, wenn es eingerichtet ist (wie bisher), sonst in einen eigenen
+    Ordner im Datenordner. Torrent-Ziele scheiden aus, dort gehören die Ordner dem Download-Programm."""
+    usenet = config.USENET_COMPLETE_ROOT
+    if usenet and Path(usenet).is_dir():
+        return "usenet", Path(usenet)
+    try:
+        config.MANUAL_STAGING_ROOT.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ValueError(f"Der Zwischenordner für den Handimport lässt sich nicht anlegen ({config.MANUAL_STAGING_ROOT}): {exc}") from exc
+    return "manual", config.MANUAL_STAGING_ROOT
+
+
+def create(path: str, item: dict, user_id: int) -> dict:
+    """Buch aus dem Audible-Katalog anlegen (wie «Hinzufügen» unter Entdecken, aber ohne Suche) und den Ordner dafür übernehmen."""
+    from . import library
+    asin = (item.get("asin") or "").strip()
+    if not asin:
+        raise ValueError("Die Audible-Nummer fehlt")
+    c = db.conn()
+    row = c.execute("SELECT id FROM book WHERE asin=? ORDER BY owned DESC LIMIT 1", (asin,)).fetchone()
+    if not row:
+        if not c.execute("SELECT 1 FROM watchlist WHERE asin=?", (asin,)).fetchone():
+            c.execute("INSERT INTO watchlist(asin, lang, title, author, series, cover_url, kind, added_at, user_id, state) VALUES(?,?,?,?,?,?,'book',?,?,'pending')",
+                      (asin, item.get("lang"), item.get("title"), item.get("author"), item.get("series"), item.get("cover_url"), _now(), user_id))
+        library.process(asin)  # bei einem Serienband kommt die ganze Serie dazu, das Buch steckt dann darin
+        row = c.execute("SELECT id FROM book WHERE asin=? ORDER BY owned DESC LIMIT 1", (asin,)).fetchone()
+        if not row:
+            raise LookupError("Das Buch liess sich nicht anlegen")
+    _cache["at"] = 0.0
+    return start(path, row["id"])
+
+
 def start(path: str, book_id: int) -> dict:
     """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund."""
     src = Path(path)
     if not src.is_dir() or not _inside_roots(src):
         raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
-    dest_root = config.USENET_COMPLETE_ROOT
-    if not dest_root or not Path(dest_root).is_dir():
-        raise ValueError("Das Usenet-Ziel ist nicht eingerichtet; dorthin kopiert der Handimport")
+    source, dest_root = staging()
     c = db.conn()
     book = c.execute("SELECT id, title, owned FROM book WHERE id=?", (book_id,)).fetchone()
     if not book:
@@ -199,7 +267,7 @@ def start(path: str, book_id: int) -> dict:
             did = db.conn().execute(
                 "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces)"
                 " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (book_id, "usenet", "Handimport", src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
+                (book_id, source, "Handimport", src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": did,
                            "text": "Kopiert, wird geprüft (Tab «Prüfen»)" + (", danach mit dem Bestand verglichen" if book["owned"] else "")}
             from . import tasks

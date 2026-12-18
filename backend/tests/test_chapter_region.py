@@ -1,12 +1,12 @@
-"""Chapter region follows the configured marketplace."""
+"""Chapter region follows the configured marketplace (upstream region())."""
 from abw import chapters, config
 
 
 def test_english_region_follows_store(monkeypatch):
-    monkeypatch.setitem(config.ABS_PROVIDER, "en", "audible")
-    assert chapters.chapter_region("en") == "us"
-    monkeypatch.setitem(config.ABS_PROVIDER, "en", "audible.ca")
-    assert chapters.chapter_region("en") == "ca"
+    monkeypatch.setattr(config, "AUDIBLE_REGION_EN", "", raising=False)
+    assert chapters.region("en") == "us"
+    monkeypatch.setattr(config, "AUDIBLE_REGION_EN", "ca", raising=False)
+    assert chapters.region("en") == "ca"
     captured = {}
 
     class Response:

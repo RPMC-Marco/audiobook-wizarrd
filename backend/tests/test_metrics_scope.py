@@ -44,16 +44,15 @@ def test_personal_hours_do_not_replace_the_aggregate():
     c.execute("INSERT INTO listen_session(id, abs_user_id, day, started, updated, seconds) VALUES(?,?,?,?,?,?)",
               ("metric-scope-b", "metric-user-b", day, day + "T00:00:00+00:00", day + "T05:00:00+00:00", 18000))
     try:
-        personal = metrics.collect("metric-user-a", personal=True)
+        personal = metrics.collect(only="metric-user-a")
         aggregate = metrics.collect()
         assert personal["listening_hours_week"] == 2.0
-        assert personal["listening_hours_scope"] == "user"
-        assert aggregate["listening_hours_scope"] == "all"
+        assert "listening_hours_scope" not in personal
+        assert "listening_hours_scope" not in aggregate
         assert aggregate["listening_hours_week"] >= 7.0
         assert personal["listening_hours_week"] != aggregate["listening_hours_week"]
         via_mcp = mcp.call("library_stats", {}, {"id": 1, "abs_user_id": "metric-user-a"}, lambda uid: {}, lambda uid: [])
         assert via_mcp["listening_hours_week"] == 2.0
-        assert via_mcp["listening_hours_scope"] == "user"
         unlinked = mcp.call("library_stats", {}, {"id": 1, "abs_user_id": None}, lambda uid: {}, lambda uid: [])
         assert unlinked["listening_hours_week"] == 0
     finally:

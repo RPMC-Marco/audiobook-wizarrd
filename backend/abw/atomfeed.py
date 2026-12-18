@@ -9,7 +9,7 @@ KINDS = ("available", "announced", "new_book", "released", "new_series", "narrat
 
 def build(user_id: int, lang: str = "de", limit: int = 50) -> str:
     rows = db.conn().execute(
-        f"SELECT id, kind, title, body, link, created FROM notification WHERE user_id=? AND kind IN ({','.join('?' * len(KINDS))})"
+        f"SELECT id, kind, title, body, link, created FROM notification WHERE user_id=? AND cleared_at IS NULL AND kind IN ({','.join('?' * len(KINDS))})"
         " ORDER BY id DESC LIMIT ?", (user_id, *KINDS, limit)).fetchall()
     base = (config.PUBLIC_URL or "").rstrip("/")
     updated = rows[0]["created"] if rows else "2026-01-01T00:00:00+00:00"

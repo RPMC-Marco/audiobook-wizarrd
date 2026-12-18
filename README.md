@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.11.9-d23a63)
+![Version](https://img.shields.io/badge/version-0.17.2-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -21,7 +21,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [Essential](#-essential-or-complete) · [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Android app](#-android-app) · [Configuration](#%EF%B8%8F-configuration) · [How it works](#-how-it-works) · [FAQ](#-faq) · [Deutsch](#-deutsch)
 
-<img src="docs/screenshots/series.png?v=0.10.22" alt="Series overview" width="900">
+<img src="docs/screenshots/series.png?v=0.17.0" alt="Series overview" width="900">
 
 <img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200">
 
@@ -61,7 +61,7 @@ ABW can do a lot – but you do not have to start with all of it. The setup wiza
   history, year in review, statistics and more users.
 - **Choose yourself:** turn features on one by one.
 
-You can change this any time under *Settings → Features*. Whatever you turn off disappears from the navigation for everyone and
+You can change this any time under *Admin → System → Features*. Whatever you turn off disappears from the navigation for everyone and
 its background jobs stop; saved data stays, so switching back on picks up where you left off.
 
 <p align="center">
@@ -71,19 +71,19 @@ its background jobs stop; saved data stays, so switching back on picks up where 
 | Essential on the desktop | Essential on the phone |
 |---|---|
 | <img src="docs/screenshots/essential.png?v=0.11.9" alt="Series overview in Essential mode" width="600"> | <img src="docs/screenshots/m-essential.png?v=0.11.9" alt="Series overview in Essential mode on the phone" width="220"> |
-| <img src="docs/screenshots/missing.png?v=0.11.9" alt="Missing books with filters" width="600"> | <img src="docs/screenshots/m-missing.png?v=0.11.9" alt="Missing books on the phone" width="220"> |
+| <img src="docs/screenshots/missing.png?v=0.17.0" alt="Missing books with filters" width="600"> | <img src="docs/screenshots/m-missing.png?v=0.17.0" alt="Missing books on the phone" width="220"> |
 
 <p align="center">
-<img src="docs/screenshots/features.png?v=0.11.9" alt="Settings: turn features on or off" width="760">
+<img src="docs/screenshots/features.png?v=0.17.0" alt="Admin › System: turn features on or off" width="760">
 </p>
 
 ---
 
 ## ✨ Features
 
-The app is organised in five tabs – **Library**, **Discover**, **Listen**, **Listening history** and **Statistics** (in the Android
-app: **Downloads**) – plus notifications, and for admins the **Admin** area (the wrench at the top): an overview of what needs you, the automation
-tiles, review, tools, users and connections.
+The app is organised in five tabs – **Library**, **Discover**, **Listen**, **Me** (listening history, statistics and ratings) and
+**New** (notifications and calendar; in the Android app: **Downloads**) – and for admins the **Admin** area (the wrench at the top): an
+overview of what needs you with every automation switch, review, and one page per topic from library and downloads to users and system.
 
 ### 🎧 Listen – a player built for series
 
@@ -149,7 +149,9 @@ Audiobookshelf account, so other clients keep working side by side.
   three model sizes (32–190 MB, downloaded once and verified by checksum). The e-book text is kept for offline books too
 - **Notifications** as real Android notifications (new volumes, recommendations, …) – no Google services needed, the app picks
   them up from your server
-- **Updates itself** from this repository's GitHub releases, after checking checksum, package name and version
+- **Updates itself** from this repository's GitHub releases, after checking checksum, package name and version – never while you
+  are listening or the sleep timer runs; the update waits in the profile menu
+- **Skip buttons** and the current chapter in the media notification; the next volume starts on its own at the end of a book
 - Your server address on first start, nothing else; no account data is stored in the APK
 
 ### 📚 Library – every series, complete
@@ -164,6 +166,8 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Status at a glance:** complete, incomplete, new book coming, actively searching, downloading, in review
 - **English, German, French and Dutch editions on one card**, plus alternative recordings (full cast, dramatized, other narrators) as their own rows
 - **Standalone books** grouped per author, **omnibus editions** recognised and not counted as missing volumes
+- **Sub-series** (e.g. a trilogy inside a larger universe) know the volumes you already own under the parent series, and
+  omnibus packs are checked against every series a book belongs to
 - **Ignore single volumes** you don't want (a 7.5 novella, a spin-off): they no longer count as missing and are never searched
 - **Filters** by language, status, genre, tag and who requested it; **sort** by name, recently added, missing volumes, next release,
   length – tucked behind one floating filter button, only the search stays at the top. The first cards from last time appear instantly
@@ -175,6 +179,10 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Several libraries per language:** add more Audiobookshelf libraries (split by genre, or a small one for family members), each
   with its own folder. ABW reads all of them, files missing volumes into the library that already holds the series, and users
   linked to an Audiobookshelf account only see the libraries they can see there
+- **Library rules:** give each library conditions (genre, tag, author, narrator or text, with *any of*, *all of* or *none of*)
+  and a new series goes into the library it fits. If several fit, the library order decides; if none fits, it goes into
+  the main library. Either way admins get a notification and can change the library on the series page until a volume
+  is downloaded. A preview shows how many series in your library a rule would match
 
 ### 🧭 Discover – find your next series
 - **For you:** suggestions built from what you finished and how you rated it – more volumes heard and more stars count more,
@@ -193,7 +201,8 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Choose what you get:** every notification type can be switched off per user (e.g. no e-book messages), series can be **muted**
   without unfollowing, and push can come as a **weekly digest**
 - **Release calendar** of upcoming volumes for the series you follow (or all languages), also as a **calendar subscription** (`.ics`)
-  for Google, Apple or Outlook calendar, filtered by language and by what you follow
+  for Google, Apple or Outlook calendar, filtered by language and by what you follow; released volumes stay for 30 days
+  by default (or none, 90, 365 days, always), with their state: in library, missing, downloading
 - **Atom feed** of your notifications (new in library, announced, released, narrators) for any feed reader
 
 ### 📊 Listening history and statistics
@@ -216,7 +225,11 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Scoring with reasons:** every result is rated *sure*, *possible* or *rejected* – and ABW tells you why (title, volume number,
   author, narrator, language, size, omnibus, uploaded before release …). Results the same size as a download that already failed the
   runtime check are never *sure*, and a result that has disappeared at the indexer counts as failed, so the next best one is tried
-- **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days)
+- **Guided search** for manual control, **automatic search** for the boring part (with back-off: 1, 2, 4, 7 days). The guided
+  search goes source by source, stops as soon as a sure result turns up and lets you search the remaining sources with one click
+- **Several torrent indexers** with their own pace: searches on slow or rate-limited indexers (AudioBookBay among them) are spaced
+  out, a slow indexer no longer holds up the others, and a blocked one is searched again automatically once the block ends.
+  Archives in torrent and hoster downloads are unpacked
 - **Arrival check – nothing unchecked reaches your library.** Every download, manual import and quality upgrade goes through it:
   - **Files:** every file is probed, and the first and last 30 seconds are actually decoded, which catches truncated or corrupt
     files. It also flags zero-byte gaps left by unfinished torrents, archive parts that were not fully unpacked, and the same book
@@ -224,7 +237,8 @@ Audiobookshelf account, so other clients keep working side by side.
   - **Runtime vs. Audible with a diagnosis** instead of a plain *wrong*: within a few minutes is fine, up to an hour is flagged for a
     look. Beyond that ABW tells an **omnibus** (volume range or collection word in the name, or the runtime matches the whole
     series, then it is split per volume) from **another recording** (dramatized instead of unabridged …), an **abridged or
-    incomplete** download and a mislabelled one
+    incomplete** download and a mislabelled one. A download whose runtime matches **another volume of the series** to the minute
+    is caught as that volume, and a different recording of the same book goes to *Decide* instead of being rejected
   - **Tags:** the right volume number (ignoring *Part 01*, *(1 of 3)* and numbers that belong to the title), no title of a
     *different* volume of the same series, title and author present
   - **Spoken intro** *(optional, faster-whisper)*: the first 75 seconds are transcribed. Is it the right **language**, are title or
@@ -239,17 +253,20 @@ Audiobookshelf account, so other clients keep working side by side.
   hard-linked, the download stays untouched
 - **Your folder structure**: `Series/Book X - Title`, `Author/Series/Book X - Title`, Libation's `Title [ASIN]` or your own scheme with placeholders, with a live preview
   and the book is matched with Audible by ASIN
-- **Re-file your existing library**: Management › Tools lists every book that is not filed by your scheme, old → new, and moves it
+- **Re-file your existing library**: *Admin → Library & import → Folder structure* lists every book that is not filed by your scheme, old → new, and moves it
   with one click (a rename on the same drive: Audiobookshelf keeps the item with progress, bookmarks and collections, hardlinks stay); every move can be undone
 - **Better editions replace worse ones** automatically; old files go to a **trash folder** on the same drive (a library
   on another drive gets its own), nothing is deleted without a button press
 - **ASIN matching:** books in Audiobookshelf without an ASIN get one when the match is sure; where another Audible edition fits
-  your files better (runtime, narrator, chapters), *Management › Tools* suggests it with the reasons and lets you apply or keep
+  your files better (runtime, narrator, chapters), *Admin → Library care* suggests it with the reasons and lets you apply or keep
 - **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
   better edition – by hand or automatically, three books an hour. A new copy only replaces the old one after the arrival check finds
   it clearly better
 - **Manual import:** folders in an inbox or download folder that ABW did not download itself are listed with suggestions which book
-  they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched
+  they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched.
+  The copy goes to the Usenet download folder or, without Usenet, to `handimport` in the data folder
+- **Cleanup:** leftovers of finished downloads move to a trash folder after a day; you choose how many days the trash keeps them
+  (0–30, default 14), can empty it completely, and can let ABW delete them for good after that time
 - **Minimum free space:** no new download starts below a free-space limit for the download and library folders, you get a notification instead
 - Scoring knows **abridged editions** (at most *possible*) and **German releases of English books**, also German omnibus packs
 - **Review** page for everything that needs a decision: import anyway, discard, check again, pick a result, link language editions,
@@ -261,16 +278,16 @@ Audiobookshelf account, so other clients keep working side by side.
   (e.g. zero-filled gaps from unfinished torrents) and searches for a replacement
 - **Requested by** tags in Audiobookshelf show which user asked for a book
 - Optional: **write metadata into the files** – Audiobookshelf embeds title, author, narrator, series, cover and chapters, ABW checks the tags
-- **Automation tiles:** every job as a tile in the order a book travels (search → arrival & import → library care → e-books →
-  library growth → notifications), with its switch, sub-options as checkboxes, last and next run and a *run now* button. One
-  **Pause everything** button stops all automation and keeps every switch as it was. An **admin overview** shows what needs you
-  (review, failed jobs, damaged books, low disk space), key numbers, services and the latest downloads
+- **Admin by topic:** *Library & import*, *Search & download*, *Library care*, *Library growth*, *Users & invitations* and *System*.
+  Each job sits on one card with its switch, settings, connection, list and a *run now* button. The **overview** shows what needs
+  you (review, failed jobs, damaged books, low disk space, folders off the scheme), key numbers, every automation switch at a glance
+  and the latest downloads; **Pause everything** stops all automation and keeps every switch as it was. *Where is …?* finds any setting
 
 ### 🧰 Built for self-hosters
 - **One Docker image**, SQLite, no external database; slim by default, with an optional `-whisper` variant
 - **Setup wizard** on first start, every connection editable and **testable in the UI**
 - **[Essential or complete](#-essential-or-complete):** start lean with library, missing books, calendar and downloads, and switch on
-  listening, discover, ratings, listening history, statistics and more users later under *Settings → Features* (data is kept when
+  listening, discover, ratings, listening history, statistics and more users later under *Admin → System → Features* (data is kept when
   you turn something off)
 - **Multiple users and roles:** create accounts, or **sign in with your Audiobookshelf account** and import its users. The player
   always plays as the signed-in user's own Audiobookshelf account; the app never sees an Audiobookshelf token
@@ -291,8 +308,8 @@ Audiobookshelf account, so other clients keep working side by side.
 
 ## 📸 Screenshots
 
-All screenshots use a demo library with made-up users and listening sessions. The read-along text is from
-*Alice's Adventures in Wonderland* (public domain).
+All screenshots use demo data with made-up users (library and admin pages are from a cleaned copy of a real library, as of
+0.15.27). The read-along text is from *Alice's Adventures in Wonderland* (public domain).
 
 ### Listening on the phone (Android app)
 
@@ -308,43 +325,43 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 
 | Player with chapters, bookmarks and *Next* | Listen |
 |---|---|
-| <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.10.22" alt="Listen overview" width="440"> |
+| <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.17.0" alt="Listen overview" width="440"> |
 | **Series detail** | **Recommend to other users** |
-| <img src="docs/screenshots/detail.png?v=0.10.22" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.10.22" alt="Recommend" width="440"> |
+| <img src="docs/screenshots/detail.png?v=0.17.0" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.17.0" alt="Recommend" width="440"> |
 | **Who may recommend to whom (admin)** | **Discover: for you** |
-| <img src="docs/screenshots/rec-rules.png?v=0.10.22" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.10.22" alt="For you" width="440"> |
+| <img src="docs/screenshots/rec-rules.png?v=0.17.0" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.17.0" alt="For you" width="440"> |
 | **Discover: top lists** | **Rate what you heard** |
-| <img src="docs/screenshots/toplists.png?v=0.10.22" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png?v=0.10.22" alt="Rate" width="440"> |
+| <img src="docs/screenshots/toplists.png?v=0.17.0" alt="Top lists" width="440"> | <img src="docs/screenshots/rate.png?v=0.10.22" alt="Rate" width="440"> |
 | **Top list per tag** | **Authors, with merge suggestions** |
-| <img src="docs/screenshots/tagtop.png?v=0.10.22" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png?v=0.10.22" alt="Authors" width="440"> |
+| <img src="docs/screenshots/tagtop.png?v=0.17.0" alt="Top list per tag" width="440"> | <img src="docs/screenshots/authors.png?v=0.17.0" alt="Authors" width="440"> |
 | **Notifications** | **Choose which notifications you get** |
-| <img src="docs/screenshots/notifications.png?v=0.10.22" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png?v=0.10.22" alt="Notification settings" width="440"> |
+| <img src="docs/screenshots/notifications.png?v=0.17.0" alt="Notifications" width="440"> | <img src="docs/screenshots/notify-settings.png?v=0.17.0" alt="Notification settings" width="440"> |
 | **Release calendar and calendar subscription** | **Listening history** |
-| <img src="docs/screenshots/calendar.png?v=0.10.22" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png?v=0.10.22" alt="Listening history" width="440"> |
+| <img src="docs/screenshots/calendar.png?v=0.17.0" alt="Calendar" width="440"> | <img src="docs/screenshots/listening.png?v=0.10.22" alt="Listening history" width="440"> |
 | **Statistics** | **My ratings** |
-| <img src="docs/screenshots/stats.png?v=0.10.22" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png?v=0.10.22" alt="My ratings" width="440"> |
+| <img src="docs/screenshots/stats.png?v=0.17.0" alt="Statistics" width="440"> | <img src="docs/screenshots/myratings.png?v=0.17.0" alt="My ratings" width="440"> |
 | **Year in review** | **Review: what needs your decision** |
-| <img src="docs/screenshots/wrapped.png?v=0.10.22" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png?v=0.10.22" alt="Review" width="440"> |
-| **Automation tiles** | **Quality upgrade: books with weak audio** |
-| <img src="docs/screenshots/tasks.png?v=0.10.22" alt="Automation tiles" width="440"> | <img src="docs/screenshots/upgrade.png?v=0.10.22" alt="Quality upgrade" width="440"> |
-| **Manual import of folders ABW did not download** | **Connections (admin)** |
-| <img src="docs/screenshots/manual-import.png?v=0.10.22" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png?v=0.10.22" alt="Connections" width="440"> |
+| <img src="docs/screenshots/wrapped.png?v=0.17.0" alt="Year in review" width="440"> | <img src="docs/screenshots/review.png?v=0.17.0" alt="Review" width="440"> |
+| **Search & download: switches, sources and limits** | **Library care: convert, chapters, ASIN, damage check** |
+| <img src="docs/screenshots/tasks.png?v=0.17.0" alt="Admin: search &amp; download" width="440"> | <img src="docs/screenshots/upgrade.png?v=0.17.0" alt="Admin: library care" width="440"> |
+| **Manual import of folders ABW did not download** | **Library & import: Audiobookshelf, import, folders** |
+| <img src="docs/screenshots/manual-import.png?v=0.17.0" alt="Manual import" width="440"> | <img src="docs/screenshots/connections.png?v=0.17.0" alt="Admin: library &amp; import" width="440"> |
 | **Admin overview: what needs you** | **Setup wizard** |
-| <img src="docs/screenshots/admin.png?v=0.10.22" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png?v=0.10.22" alt="Setup wizard" width="440"> |
+| <img src="docs/screenshots/admin.png?v=0.17.0" alt="Admin overview" width="440"> | <img src="docs/screenshots/wizard.png?v=0.10.22" alt="Setup wizard" width="440"> |
 
 ### More on the phone
 
 | Library | Series detail | For you | Rate |
 |---|---|---|---|
-| <img src="docs/screenshots/m-series.png?v=0.10.22" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.10.22" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.10.22" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
+| <img src="docs/screenshots/m-series.png?v=0.17.0" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.17.0" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.17.0" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
 | **Notifications** | **Listening history** | **Statistics** | **Year in review** |
-| <img src="docs/screenshots/m-notifications.png?v=0.10.22" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png?v=0.10.22" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png?v=0.10.22" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png?v=0.10.22" alt="Year in review on the phone" width="200"> |
-| **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Automation tiles (admin)** |
-| <img src="docs/screenshots/m-invite.png?v=0.10.22" alt="Invitation page on the phone" width="200"> | <img src="docs/screenshots/m-app-guide.png?v=0.10.22" alt="App guide on the phone" width="200"> | <img src="docs/screenshots/m-settings.png?v=0.10.22" alt="Settings on the phone" width="200"> | <img src="docs/screenshots/m-tasks.png?v=0.10.22" alt="Automation tiles on the phone" width="200"> |
+| <img src="docs/screenshots/m-notifications.png?v=0.17.0" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png?v=0.10.22" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png?v=0.17.0" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png?v=0.17.0" alt="Year in review on the phone" width="200"> |
+| **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Admin overview** |
+| <img src="docs/screenshots/m-invite.png?v=0.10.22" alt="Invitation page on the phone" width="200"> | <img src="docs/screenshots/m-app-guide.png?v=0.10.22" alt="App guide on the phone" width="200"> | <img src="docs/screenshots/m-settings.png?v=0.17.0" alt="Settings on the phone" width="200"> | <img src="docs/screenshots/m-tasks.png?v=0.17.0" alt="Admin overview on the phone" width="200"> |
 
 ### Dark design
 
-<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.10.22" alt="Series detail in the dark design" width="880"></p>
+<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.17.0" alt="Series detail in the dark design" width="880"></p>
 
 ---
 
@@ -355,6 +372,8 @@ All screenshots use a demo library with made-up users and listening sessions. Th
 volumes, new books from your authors, the release calendar and notifications.
 
 ### Option 1: prebuilt image (easiest)
+
+Images are published for `linux/amd64` and `linux/arm64` (e.g. ARM-based NAS or a Raspberry Pi with a 64-bit OS).
 
 ```sh
 docker run -d --name audiobook-wizarrd --restart unless-stopped \
@@ -375,7 +394,7 @@ services:
     environment:
       PUID: 1000          # user that owns your library and download folders
       PGID: 1000
-      TZ: Europe/Berlin
+      TZ: Europe/Berlin   # your time zone; listening stats and the heat map use it
     volumes:
       - ./data:/data
       # Only needed when ABW should file books into your library:
@@ -383,7 +402,7 @@ services:
 ```
 
 That is enough to try it. Your library folders are only needed for importing; mount them later and enter them in the
-wizard or under *Settings → Connections* as ABW sees them (e.g. `/library-root/audiobooks-en`).
+wizard or under *Admin → Library & import* as ABW sees them (e.g. `/library-root/audiobooks-en`).
 
 ### Unraid
 
@@ -421,13 +440,14 @@ Open **`http://<your-server>:8790`** and follow the setup wizard:
    *(required)*. More libraries of the same languages can be added here too, each with its own folder and, if you
    like, its own trash folder (by default a library on another drive gets `.abw-trash` inside it)
 5. **Folder structure** – how new books are filed (see below)
-6. **Prowlarr** – test the connection, tick the indexers ABW may use
+6. **Prowlarr** – test the connection, tick the indexers ABW may use. Tick *Throttled* for sites that block your IP after
+   many requests: ABW then searches them at most 60 times per hour, 5 seconds apart (`ABW_TORRENT_PACED_IDS`)
 7. **SABnzbd / qBittorrent** – download clients and their finished-download folders
 8. **Notifications** and **extras** – all optional
 
 Every step after the libraries can be skipped. After the wizard ABW reads your library and asks Audible about every series.
-The first run takes a few minutes for a large library. **All automation stays off** until you enable it under
-*Admin → Automation*.
+The first run takes a few minutes for a large library. **All automation stays off** until you enable it in
+*Admin* (overview or the topic pages).
 
 **Headless server, only reachable through a reverse proxy?** Until an admin exists, ABW refuses every request that comes
 through a proxy, so nobody else can claim it. Create the admin without a browser instead, then sign in through your proxy:
@@ -462,7 +482,7 @@ off by default. Use the image tag `:latest-whisper`, or set `ABW_WHISPER=1` in `
 install prompt and a **one-tap sign-in** button. When they are signed in in the browser, the button opens the app with server and
 account already filled in (a one-time code, valid for 10 minutes; the app asks for confirmation first). Needs app 2.12 or newer.
 
-From then on the app updates itself from the releases (*Settings → App*). The interface comes from your server, so most new features
+From then on the app updates itself from the releases (*Settings → App & offline*). The interface comes from your server, so most new features
 arrive with a server update, without a new APK. For listening away from home, ABW needs to be reachable over **HTTPS**; plain HTTP is
 only accepted for private network addresses. The app source lives in [`android/`](android/) if you prefer to build and sign it yourself.
 
@@ -476,7 +496,7 @@ browser or keep their favourite Audiobookshelf app – progress is shared throug
 There are two layers:
 
 1. **`.env`** – everything Docker needs to know: folders to mount, user/group, ports, image variant.
-2. **Settings → Connections** in the UI – URLs, API keys, libraries, indexers. Values saved here are stored in the database
+2. **Admin** in the UI – URLs, API keys, libraries, indexers, each on the page of its topic. Values saved here are stored in the database
    and **take precedence** over `.env`, so you can configure everything in the browser.
 
 ### Folders
@@ -490,9 +510,9 @@ There are two layers:
 | `WHISPER_MODELS_HOST` | `/models/whisper` | Optional cache for the speech model |
 | `ABW_PLUGINS_HOST` | `/plugins` | Optional extensions |
 
-**Seeding and hard links** (private trackers): under *Settings → Connections*, *Keep seeding finished torrents* leaves
+**Seeding and hard links** (private trackers): under *Admin → Search & download → Torrent download*, *Keep seeding finished torrents* leaves
 finished torrents running; ABW then leaves the torrent and its folder to your download client (or a tool like Cleanuparr) and only
-tidies the folder up once the torrent is gone. *Use hard links instead of copies* files a book without taking extra space. Hard
+tidies the folder up once the torrent is gone. *Hardlinks instead of copies* (*Admin → Library & import*) files a book without taking extra space. Hard
 links only work within one file system **and one mount**: mount a common parent folder (e.g. `/mnt/user/data:/media`) and point
 the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `LIBRARY_FR_ROOT`, `LIBRARY_NL_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
 as with Sonarr. With separate mounts ABW copies instead. Both are also available as `ABW_TORRENT_SEED=1` and `ABW_IMPORT_HARDLINK=1`.
@@ -513,7 +533,7 @@ ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (
 
 **Audible store:** ABW checks the English library against audible.com and the German one against audible.de. If
 Audiobookshelf matches your library against another store (e.g. audible.co.uk), pick the same store per library under
-*Settings → Connections → Libraries* or set `AUDIBLE_REGION_EN=uk` (us, uk, ca, au, de, fr, it, es, in, jp). ASINs differ
+*Admin → Library & import → Libraries* or set `AUDIBLE_REGION_EN=uk` (us, uk, ca, au, de, fr, it, es, in, jp). ASINs differ
 between stores, so after a change ABW matches the series of that library again.
 
 Secrets can be passed as files (`*_HOST_FILE` in `.env`, mounted read-only) or entered in the UI.
@@ -545,7 +565,7 @@ in Prowlarr, add it to Prowlarr as a Torznab feed:
    - **API Path:** `/api/v2.0/indexers/<indexer-id>/results/torznab/api` (Jackett shows it under *Copy Torznab Feed*)
    - **API Key:** from the top right of the Jackett page
    - **Categories:** Audio/Audiobook (3030), plus Books/EBook (7020) for e-books
-3. In ABW: *Settings → Connections → Prowlarr*, test the connection and tick the new indexer for audiobooks or e-books.
+3. In ABW: *Admin → Search & download → Prowlarr*, test the connection and tick the new indexer for audiobooks or e-books.
 
 If a search shows `HTTPStatusError` for that source, look at Jackett's log first. Sites change their address from time
 to time; then set another *Site Link* in the indexer's settings in Jackett. After repeated errors Prowlarr pauses the
@@ -605,8 +625,8 @@ def register(abw):
     abw.add_source(MySource())
 ```
 
-By default ABW asks Usenet first, then AudioBookBay, then extensions by their `order`. You can change that under
-**Settings › Connections › Source order**. The source higher up also wins when several safe hits are found.
+By default ABW asks Usenet first, then torrent indexers, then extensions by their `order`. You can change that under
+**Admin › Search & download › Source order**. The source higher up also wins when several safe hits are found.
 
 The full interface is documented in [`backend/abw/plugins.py`](backend/abw/plugins.py). Extra Python packages can be installed
 at build time with `ABW_EXTRA_PIP`.
@@ -625,12 +645,16 @@ disk; nothing is deleted without you pressing a button. Without import, ABW is r
 <details>
 <summary><b>Can I use my own folder structure, e.g. <code>Author/Series/Book 1 - Title</code>?</b></summary>
 
-Yes, in the wizard or under *Settings → Connections → Folder structure*. Pick a template or write your own scheme with
-`{author}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. Text in `< >` is dropped when a
+Yes, in the wizard or under *Admin → Library & import → Folder structure*. Pick a template or write your own scheme with
+`{author}`, `{authors}`, `{series}`, `{seq}`, `{title}`, `{narrator}`, `{year}` and `{asin}`; `/` separates folders. `{author}` is the
+first author, `{authors}` all of them joined with ` & `. Text in `< >` is dropped when a
 value inside is missing, so `{author}/{series}/<Book {seq} - >{title}` files a book without a number simply as its title.
 Write `{seq:00}` to pad the number with zeros: `<{seq:00} - >{title}` gives `01 - Title`.
 A folder per volume works too: `{author}/{series}/<Book {seq}/>{title}`. If a series already has volumes in your library,
 new ones go next to them, whatever the scheme says. ABW never moves existing folders.
+*Windows-safe names* (on by default for new installs) turn `:` into ` - `, for libraries reached over Windows, SMB or exFAT.
+The folder check on the same card lists books that don't match the scheme, moves them on request and lets you ignore single suggestions.
+A book already in a folder named after all of its authors (`Douglas Preston Lincoln Child/`) stays there.
 Coming from **Libation**? The template *Like Libation* files books as `Title [ASIN]`, the same as Libation's default, and
 manual import recognises the `[ASIN]` in folder names.
 </details>
@@ -654,9 +678,9 @@ No. Without Prowlarr ABW is a very good overview of your series: what is complet
 <details>
 <summary><b>Can my family use it?</b></summary>
 
-Yes. Create users in *Settings*, or import them from Audiobookshelf so they sign in with their existing password.
+Yes. Create users under *Admin → Users & invitations*, or import them from Audiobookshelf so they sign in with their existing password. For linked accounts the Audiobookshelf password is the only one: changing it in ABW changes it in Audiobookshelf too. `abw-admin password` stays local to ABW, for emergencies.
 Users can listen, browse, rate, keep a To Read list, request books, share moments and recommend series to each other; reviewing
-and tasks stay with admins. Under *Settings → Recommend* an admin decides who may recommend to whom. *Settings → Invite* creates an
+and admin stay with admins. On the same page an admin decides who may recommend to whom, and *Invite* creates an
 invitation page with QR codes.
 </details>
 
@@ -742,7 +766,7 @@ Titel und Bandnummer in der gesprochenen Ansage, Sprecher) und legt ihn erst dan
 **Essential oder vollständig:** Der Setup-Wizard fragt zuerst, wie viel du willst. **Essential** bringt nur Bibliothek, Liste der
 fehlenden Bände, Erscheinungskalender, Meldungen und die Verwaltung mit Suche, Download und Ankunftsprüfung, also ein schlankes
 Sonarr für Hörbücher, ohne Player, weitere Benutzer und Entdecken. **Vollständig** schaltet alles ein, oder du wählst die Funktionen
-einzeln. Ändern lässt sich das jederzeit unter *Einstellungen → Funktionen*. Was du abschaltest, verschwindet für alle aus der
+einzeln. Ändern lässt sich das jederzeit unter *Verwaltung → System → Funktionen*. Was du abschaltest, verschwindet für alle aus der
 Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential or complete](#-essential-or-complete).
 
 **Das kann ABW**
@@ -767,11 +791,12 @@ Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential o
   Goodreads-Regal als Wunschliste
 - **Meldungen:** Serien, Autoren und Sprecher markieren, Meldungen in der App, als Browser-Push, in der Android-App, über ntfy oder
   einen Webhook (Discord, Slack, Teams), jede Meldungsart einzeln abschaltbar, Serien stummschalten, Wochen-Zusammenfassung,
-  Erscheinungskalender auch als Kalender-Abo (`.ics`), Atom-Feed
-- **Hörverlauf und Statistik:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
+  Erscheinungskalender auch als Kalender-Abo (`.ics`), erschienene Bände bleiben einstellbar lange stehen, Atom-Feed
+- **Bereich «Ich»:** Hörverlauf je Woche, Monat und Jahr (Konten, Geräte, Uhrzeiten, liegengebliebene Bücher),
   **Jahresrückblick** als Kartenfolge, Statistik zum Bestand, eigene Bewertungen und Topliste je Tag
-- **Verwaltung** (Admins): Übersicht mit allem, was dich braucht, die **Automatik als Kacheln** in der Reihenfolge, die ein Buch
-  durchläuft (Schalter, Häkchen, «Jetzt starten», **Alles pausieren**), Werkzeuge, Benutzer, Verbindungen und Verlauf
+- **Verwaltung** (Admins) nach Themen: *Bibliothek & Ablage*, *Suchen & Laden*, *Bestand pflegen*, *Bibliothek erweitern*,
+  *Benutzer & Einladungen* und *System*, je Aufgabe eine Karte mit Schalter, Werten, Zugang, Liste und «Jetzt starten». Die
+  **Übersicht** zeigt, was dich braucht, alle Schalter auf einen Blick und **Alles pausieren**; die Suche «Wo ist …?» findet jede Einstellung
 - **Einstellungen** nach Themen: Konto, Benachrichtigungen samt Push-Geräten, Hören & Player, App & Offline, Entdecken,
   Darstellung & Sprache, Goodreads & API-Schlüssel. Zum Verschicken gibt es die **App-Anleitung** `/app` mit Anmeldung per Tipp
 - **Suche und Download:** Suche über Prowlarr oder direkt eingetragene Newznab-Indexer (Usenet), Download über SABnzbd oder NZBGet und qBittorrent, Transmission, Deluge, Real-Debrid oder TorBox,
@@ -782,14 +807,16 @@ Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential o
   nächtliche Prüfung auf Schäden, eigene Ordnerstruktur mit Vorschau (auch wie Libation `Titel [ASIN]`), **Bestand neu ablegen**
   nach dem Schema mit Rücknahme, **ASIN-Abgleich** mit Vorschlägen für besser passende Ausgaben, Metadaten in die Dateien
   schreiben, **Qualitäts-Upgrade**, **Handimport** fremder Ordner mit derselben Prüfung, Mindest-Speicherplatz vor jedem Download,
-  auch Indexer, die nur Magnet-Links liefern
+  auch Indexer, die nur Magnet-Links liefern. **Geführte Suche Quelle für Quelle** (hält bei einem sicheren Treffer an),
+  mehrere Torrent-Indexer mit eigenem Takt, Archive werden entpackt, ein Download mit der Laufzeit eines **anderen Bandes**
+  wird als dieser erkannt, eine andere Aufnahme desselben Buchs kommt zum Entscheiden statt verworfen zu werden
 - **Für Selbsthoster:** ein Docker-Image, SQLite, Setup-Wizard, alle Verbindungen in der Oberfläche einstell- und prüfbar,
   Anmeldung auch mit dem Audiobookshelf-Konto, API-Schlüssel je Benutzer, MCP-Server für KI-Assistenten (auf Wunsch auch mit
   Trefferwahl), Kennzahlen für Prometheus und Home Assistant, Einladungsseite mit QR-Codes, Oberfläche auf Deutsch, Englisch und Französisch,
   Datums- und Uhrzeitformat wählbar, hell und dunkel, als PWA oder Android-App, Erweiterungen für eigene Quellen. Die Automatik
   ist nach der Einrichtung aus.
 
-**Schnellstart** mit dem fertigen Image:
+**Schnellstart** mit dem fertigen Image (für `linux/amd64` und `linux/arm64`):
 
 ```sh
 docker run -d --name audiobook-wizarrd --restart unless-stopped \
@@ -803,13 +830,13 @@ Für **Unraid** gibt es eine Vorlage in [`unraid/`](unraid/audiobook-wizarrd.xml
 Selbst bauen geht weiterhin mit `git clone`, `.env` aus `.env.example` und `docker compose up -d --build`.
 
 Dann `http://<server>:8790` öffnen. Der Setup-Wizard fragt nach Audiobookshelf (Adresse und Schlüssel, eigener Schritt) und danach nach den Bibliotheken, die du aus einer Liste wählst. Alles andere ist optional.
-Nach der Einrichtung ist die **Automatik aus**, bis du sie unter *Verwaltung → Automatik* einschaltest.
+Nach der Einrichtung ist die **Automatik aus**, bis du sie in der *Verwaltung* einschaltest.
 Ordner gibst du so an, wie ABW sie im Container sieht. Spracherkennung (Whisper) gibt es mit dem Image `:latest-whisper` oder `ABW_WHISPER=1`.
 Die Android-App liegt unter [Releases](../../releases) (`app-v…`) und aktualisiert sich danach selbst.
 
 **Indexer aus Jackett:** Torrent-Indexer laufen über Prowlarr (Usenet-Indexer gehen auch direkt als Newznab). Einen Indexer, den es nur in Jackett gibt, trägst du in Prowlarr als
 *Generic Torznab* ein (URL `http://jackett:9117`, API-Pfad aus *Copy Torznab Feed* in Jackett, API-Schlüssel von Jackett,
-Kategorie 3030) und hakst ihn danach in ABW unter *Einstellungen → Verbindungen → Prowlarr* an. Meldet die Suche
+Kategorie 3030) und hakst ihn danach in ABW unter *Verwaltung → Suchen & Laden → Prowlarr* an. Meldet die Suche
 `HTTPStatusError`, zuerst ins Log von Jackett schauen: Hat die Seite ihre Adresse gewechselt, in Jackett einen anderen
 *Site Link* wählen. Nach vielen Fehlern pausiert Prowlarr den Indexer, ein Test in Prowlarr hebt die Pause auf.
 

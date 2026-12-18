@@ -144,7 +144,7 @@ def test_entdecken_neuer_titel_wird_aufgenommen(monkeypatch):
     c, eid, ids, single = _setup()
     c.execute("DELETE FROM watchlist")
 
-    def fake_process(asin):  # Audible-Aufnahme: legt das Buch in die vorhandene Serie
+    def fake_process(asin, ask=False):  # Audible-Aufnahme: legt das Buch in die vorhandene Serie
         c.execute("INSERT INTO book(edition_id, lang, title, asin, seq, owned) VALUES(?,?,?,?,?,0)", (eid, "en", "Band 5", asin, 5.0))
         c.execute("UPDATE watchlist SET state='done' WHERE asin=?", (asin,))
         return {"series_id": None, "book_id": None}

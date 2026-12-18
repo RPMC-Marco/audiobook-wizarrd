@@ -2,12 +2,12 @@
 from . import db, plugins
 
 WINDOWS = {"d1": "-1 day", "d7": "-7 days"}
-BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
+BUILTIN = {"usenet": "Usenet", "audiobookbay": "Torrent"}
 
 
 def source_name(key: str) -> str:
     src = plugins.get(key)
-    return BUILTIN.get(key) or (src.name if src else key)
+    return BUILTIN.get(key) or (src.name if src else {"manual": "Handimport"}.get(key, key))
 
 
 def _since(col: str) -> str:

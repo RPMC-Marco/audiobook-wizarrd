@@ -1,11 +1,15 @@
 """Ordnerstruktur beim Ablegen: einstellbares Schema mit Platzhaltern.
 
-Platzhalter: {author} {series} {seq} {title} {narrator} {year} {asin}. «/» trennt Ordner, der letzte Teil ist der Buchordner.
+Platzhalter: {author} {authors} {series} {seq} {title} {narrator} {year} {pubyear} {asin}. {author} ist der erste Autor,
+{authors} alle mit « & » verbunden. {year} ist das Jahr der Audible-Ausgabe, {pubyear} das Erscheinungsjahr aus
+Audiobookshelf (bei gepflegten Bibliotheken oft das Jahr des gedruckten Buchs), ohne Angabe dort ebenfalls das Audible-Jahr. «/» trennt Ordner, der letzte Teil ist der Buchordner.
 Text in <…> fällt weg, wenn ein Platzhalter darin leer ist: «<Book {seq} - >{title}» wird ohne Bandnummer nur «{title}».
 {seq:00} füllt die Bandnummer mit Nullen auf, so viele Stellen wie Nullen: aus 1 wird 01, aus 2.5 wird 02.5."""
 import re
 
-KEYS = ("author", "series", "seq", "title", "narrator", "year", "asin")
+from . import config
+
+KEYS = ("author", "authors", "series", "seq", "title", "narrator", "year", "pubyear", "asin")
 SERIES_DEFAULT = "{series}/<Book {seq} - >{title}"
 SINGLE_DEFAULT = "Standalone - {author}/{title}"
 # Vorlagen für Einrichtung und Einstellungen: (Serie, Einzelbuch)
@@ -21,7 +25,25 @@ PAD = re.compile(r"\{seq:(0+)\}")
 OPT = re.compile(r"<([^<>]*)>")
 
 
-def clean(name: str) -> str:
+def replacements(text: str | None = None) -> list[tuple[str, str]]:
+    """Ersetzungen aus der Einstellung FOLDER_REPLACE («???=Fragezeichen», je Zeile oder mit «;» getrennt), längste zuerst:
+    sonst würde «?=…» das «???» zerlegen, bevor dessen eigene Regel greift."""
+    rules = []
+    for line in re.split(r"[;\n]", config.FOLDER_REPLACE if text is None else text):
+        old, sep, new = line.partition("=")
+        if sep and old.strip():
+            rules.append((old.strip(), new.strip()))
+    return sorted(rules, key=lambda r: -len(r[0]))
+
+
+def clean(name: str, safe: bool | None = None, rules: list[tuple[str, str]] | None = None) -> str:
+    """Ordner- oder Dateiname ohne unzulässige Zeichen. safe (Grundwert: Einstellung FOLDER_SAFE) ersetzt auch «:» durch
+    « - »: unter Windows, über SMB ohne Zeichen-Abbildung und auf exFAT ist er so unzulässig wie «?». Vorher greifen die
+    eigenen Ersetzungen (rules, Grundwert: Einstellung FOLDER_REPLACE), damit etwa «Die drei ???» nicht zu «Die drei» wird."""
+    for old, new in replacements() if rules is None else rules:
+        name = name.replace(old, new)
+    if config.FOLDER_SAFE if safe is None else safe:
+        name = re.sub(r"\s*:\s*", " - ", name)
     return re.sub(r"\s+", " ", re.sub(r'[/\\\0<>|"?*]', " ", name)).strip(" .")
 
 
@@ -54,7 +76,7 @@ def problem(scheme: str, single: bool = False) -> str | None:
     return None
 
 
-BOOK_KEYS = {"seq", "title", "narrator", "year", "asin"}  # gehören zum einzelnen Band, nicht zur Serie oder zum Autor
+BOOK_KEYS = {"seq", "title", "narrator", "year", "pubyear", "asin"}  # gehören zum einzelnen Band, nicht zur Serie oder zum Autor
 
 
 def _segments(scheme: str) -> list[str]:
@@ -70,7 +92,7 @@ def _segments(scheme: str) -> list[str]:
     return [*out, cur]
 
 
-def split(scheme: str, vals: dict) -> tuple[list[str], list[str]]:
+def split(scheme: str, vals: dict, safe: bool | None = None, rules: list | None = None) -> tuple[list[str], list[str]]:
     """Ordnerteile zum Schema, getrennt in Gruppe (Serie, Autor) und Band. Leere Teile fallen weg."""
     v = {k: str(vals.get(k) or "").strip() for k in KEYS}
     fill = lambda text: PH.sub(lambda m: v.get(m.group(1), ""), PAD.sub(lambda m: _pad(v["seq"], len(m.group(1))), text))
@@ -78,15 +100,15 @@ def split(scheme: str, vals: dict) -> tuple[list[str], list[str]]:
     head, tail = [], []
     for seg in _segments(scheme):
         target = tail if tail or BOOK_KEYS & set(PH.findall(_plain(seg))) else head
-        target.extend(p for p in (clean(fill(x)) for x in opt(seg).split("/")) if p)
+        target.extend(p for p in (clean(fill(x), safe, rules) for x in opt(seg).split("/")) if p)
     if not tail:
-        tail = [clean(v["title"]) or "Unbenannt"]
+        tail = [clean(v["title"], safe, rules) or "Unbenannt"]
     return head, tail
 
 
-def render(scheme: str, vals: dict) -> tuple[str, str]:
+def render(scheme: str, vals: dict, safe: bool | None = None, rules: list | None = None) -> tuple[str, str]:
     """Ordner und Buchordner zum Schema."""
-    head, tail = split(scheme, vals)
+    head, tail = split(scheme, vals, safe, rules)
     parts = head + tail
     return "/".join(parts[:-1]), parts[-1]
 
@@ -114,16 +136,26 @@ def volume_prefix(scheme: str, seq: str | None) -> re.Pattern | None:
 
 
 SAMPLES = [
-    {"author": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007", "asin": "B0EXAMPLE1"},
-    {"author": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001", "asin": "B0EXAMPLE2"},
+    {"author": "Brandon Sanderson", "authors": "Brandon Sanderson", "series": "Mistborn", "seq": "2", "title": "The Well of Ascension", "narrator": "Michael Kramer", "year": "2007", "pubyear": "2007", "asin": "B0EXAMPLE1"},
+    {"author": "Terry Pratchett", "authors": "Terry Pratchett", "series": "Discworld", "seq": "", "title": "The Last Hero", "narrator": "Stephen Briggs", "year": "2001", "pubyear": "2001", "asin": "B0EXAMPLE2"},
 ]
-SINGLE_SAMPLE = {"author": "Andy Weir", "title": "Project Hail Mary", "narrator": "Ray Porter", "year": "2021", "asin": "B0EXAMPLE3"}
+SINGLE_SAMPLE = {"author": "Yuval Noah Harari", "authors": "Yuval Noah Harari", "title": "Sapiens: A Brief History of Humankind",
+                 "narrator": "Derek Perkins", "year": "2015", "pubyear": "2015", "asin": "B0EXAMPLE3"}
 
 
-def preview(series: str, single: str) -> dict:
+# Zeigt die Ersetzungen, sobald welche eingetragen sind
+REPLACE_SAMPLE = {"author": "Robert Arthur", "authors": "Robert Arthur", "series": "Die drei ???", "seq": "1",
+                  "title": "Die drei ??? und der Super-Papagei", "narrator": "Oliver Rohrbeck", "year": "2005", "pubyear": "1968",
+                  "asin": "B0EXAMPLE4"}
+
+
+def preview(series: str, single: str, safe: bool | None = None, replace: str | None = None) -> dict:
     err = problem(series) or problem(single, single=True)
     if err:
         return {"ok": False, "text": err, "examples": []}
-    ex = ["/".join(p for p in render(series, s) if p) for s in SAMPLES]
-    ex.append("/".join(p for p in render(single, SINGLE_SAMPLE) if p))
+    rules = replacements(replace) if replace is not None else None
+    ex = ["/".join(p for p in render(series, s, safe, rules) if p) for s in SAMPLES]
+    if rules if rules is not None else replacements():
+        ex.append("/".join(p for p in render(series, REPLACE_SAMPLE, safe, rules) if p))
+    ex.append("/".join(p for p in render(single, SINGLE_SAMPLE, safe, rules) if p))
     return {"ok": True, "text": "", "examples": ex}

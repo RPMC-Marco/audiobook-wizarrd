@@ -52,6 +52,33 @@ def test_folders_suggest_and_start(tmp_path, monkeypatch):
         c.execute("DELETE FROM manual_hidden")
 
 
+def test_ohne_usenet_ziel_in_eigenen_zwischenordner(tmp_path, monkeypatch):
+    """Nur Torrent eingerichtet: der Handimport kopiert in den Zwischenordner im Datenordner (GitHub #30)."""
+    from abw import importer
+    db.init()
+    c = db.conn()
+    torrent, staging = tmp_path / "torrent", tmp_path / "data" / "handimport"
+    _audio(torrent / "Fremder Download")
+    monkeypatch.setattr(config, "IMPORT_ROOT", tmp_path / "fehlt", raising=False)
+    monkeypatch.setattr(config, "USENET_COMPLETE_ROOT", tmp_path / "kein-usenet")
+    monkeypatch.setattr(config, "TORRENT_COMPLETE_ROOT", torrent)
+    monkeypatch.setattr(config, "MANUAL_STAGING_ROOT", staging)
+    bid = c.execute("INSERT INTO book(lang, title, author, owned) VALUES('en', 'Zwischenordner Test', 'A', 0)").lastrowid
+    try:
+        manual.start(str(torrent / "Fremder Download"), bid)
+        for _ in range(50):
+            if not manual._jobs[str(torrent / "Fremder Download")]["running"]:
+                break
+            time.sleep(0.05)
+        row = c.execute("SELECT * FROM download WHERE book_id=?", (bid,)).fetchone()
+        assert row["state"] == "arrived" and row["source"] == "manual"
+        assert (importer.source_dir(dict(row)) / "01.mp3").is_file() and importer.source_dir(dict(row)).parent == staging
+        assert (torrent / "Fremder Download" / "01.mp3").is_file()  # Quelle bleibt
+    finally:
+        c.execute("DELETE FROM download WHERE book_id=?", (bid,))
+        c.execute("DELETE FROM book WHERE id=?", (bid,))
+
+
 def test_asin_im_ordnernamen_geht_vor():
     books = [{"id": 1, "title": "Other Book", "author": "X", "sequence": None, "lang": "en", "owned": 0, "asin": "B0EXAMPLE1",
               "series": None, "series_id": None, "_t": {"other"}, "_s": set(), "_a": set()},
@@ -60,3 +87,32 @@ def test_asin_im_ordnernamen_geht_vor():
     # Libation legt «<title short> [<asin>]» ab: die ASIN entscheidet, auch wenn der Titel zu einem anderen Buch passt
     assert manual.suggest("The Well of Ascension [B0EXAMPLE1]", books)[0]["book_id"] == 1
     assert manual.suggest("The Well of Ascension", books)[0]["book_id"] == 2
+
+
+def _book(i, title, seq, owned=0, files=None, size=None, narrator=None, series="S"):
+    return {"id": i, "title": title, "author": "A", "narrator": narrator, "sequence": seq, "lang": "de", "owned": owned, "asin": None,
+            "num_files": files, "size": size, "runtime_min": None, "series": series, "series_id": 1,
+            "_t": manual.scoring.significant(title), "_s": manual.scoring.significant(series), "_a": set()}
+
+
+def test_band_mit_v_vor_der_nummer():
+    books = [_book(i, f"Dungeon Girls Vol. {i}", str(i)) for i in (7, 9, 11, 17)]
+    assert manual.suggest("Dungeon Girls v09 (Audiobook) [Troglodyte]", books)[0]["book_id"] == 9
+
+
+def test_kopie_des_bestands_wird_erkannt():
+    books = [_book(1, "Harry Potter und der Stein der Weisen", "1", 1, 18, 570_000_000, "Rufus Beck", "Harry Potter - Rufus Beck"),
+             _book(2, "Harry Potter und der Stein der Weisen", "1", 1, 109, 619_000_000, "Felix von Manteuffel", "Harry Potter")]
+    found = manual.suggest("Harry_Potter_1-Harry_Potter_und_der_Stein_der_Weisen", books, n=12)
+    assert {s["narrator"] for s in found} == {"Rufus Beck", "Felix von Manteuffel"}
+    assert manual.twin(619_500_000, 109, found)["book_id"] == 2
+    assert manual.twin(619_500_000, 106, found) is None  # andere Dateien: keine Kopie
+    assert manual.twin(700_000_000, 109, found) is None
+
+
+def test_kopie_im_unterordner_ueber_den_elternordner():
+    books = [_book(5, "Harry Potter and the Sorcerer's Stone, Book 1", "1", 1, 17, 1_200_000_000, "Jim Dale", "Harry Potter")]
+    assert manual.suggest("1. The Sorcerer's Stone", books, n=12) == []
+    text = "Harry.Potter.by.J.K.Rowling.(Immersive.SFX.Audio).read.by.Jim.Dale 1. The Sorcerer's Stone"
+    assert manual.twin(1_200_100_000, 17, [], books, text)["book_id"] == 5
+    assert manual.twin(1_200_100_000, 17, [], books, "1. Ganz anderes Buch") is None

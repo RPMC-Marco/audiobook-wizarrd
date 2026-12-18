@@ -15,3 +15,10 @@ def _spracherkennung_wie_im_image(monkeypatch):
     """Die Tests prüfen die Ansage mit nachgebildetem Whisper; ob faster-whisper hier installiert ist, spielt keine Rolle."""
     from abw import verify
     monkeypatch.setattr(verify, "speech_available", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def _keine_audible_suche_in_der_pruefung(monkeypatch):
+    """Die Ankunftsprüfung fragt bei abweichendem Sprecher Audible nach anderen Ausgaben; Tests laufen ohne Netz."""
+    from abw import verify
+    monkeypatch.setattr(verify, "other_edition", lambda book, minutes, text: None)

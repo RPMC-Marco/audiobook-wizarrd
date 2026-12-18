@@ -1,6 +1,8 @@
 """Umwandlung an echten kleinen Tondateien: M4B entsteht, Originale landen im Papierkorb, nichts geht verloren."""
+import os
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -42,3 +44,43 @@ def test_single_file_or_existing_m4b_is_refused(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         convert.convert(book)
     assert len(list(folder.glob("*.mp3"))) == 2 and not trash.exists()
+
+
+def test_lots_of_ffmpeg_errors_do_not_hang(tmp_path, monkeypatch):
+    book, folder, trash = make_book(tmp_path, monkeypatch)
+    # ein ffmpeg davor, das beim Zusammenfügen mehr auf stderr schreibt als in eine Pipe passt (wie bei beschädigten MP3)
+    shim = tmp_path / "bin" / "ffmpeg"
+    shim.parent.mkdir()
+    shim.write_text('#!/bin/sh\ncase "$*" in *concat*) head -c 1000000 /dev/zero >&2 ;; esac\n'
+                    f'exec {shutil.which("ffmpeg")} "$@"\n')
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    result = []
+    worker = threading.Thread(target=lambda: result.append(convert.convert(book)), daemon=True)
+    worker.start()
+    worker.join(timeout=60)
+    assert not worker.is_alive(), "convert() hängt"
+    assert result[0]["files"] == 3
+
+
+def test_auto_waits_while_busy_or_cpu_high(monkeypatch):
+    from abw import db, tasks
+    db.init()
+    db.set_setting("auto_convert", "1")
+    monkeypatch.setattr(convert, "pending_sql", lambda: "SELECT 1 AS id")
+    ran = []
+    monkeypatch.setattr(convert, "run_job", lambda book_id: ran.append(book_id))
+    monkeypatch.setitem(tasks._state["verify"], "running", True)
+    monkeypatch.setattr(convert, "cpu_usage", lambda: pytest.fail("misst trotz laufender Prüfung"))
+    assert "Ankunftsprüfung" in convert.auto()
+    monkeypatch.setitem(tasks._state["verify"], "running", False)
+    monkeypatch.setattr(convert, "cpu_usage", lambda: 60.0)
+    assert "60 % CPU" in convert.auto()
+    assert not ran
+
+
+def test_cpu_usage_counts_iowait_as_idle(monkeypatch):
+    reads = iter([(1000, 800), (2000, 1700)])
+    monkeypatch.setattr(convert, "_cpu_times", lambda: next(reads))
+    monkeypatch.setattr(convert.time, "sleep", lambda s: None)
+    assert convert.cpu_usage() == 10.0

@@ -14,7 +14,7 @@ import shutil
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audible, bundle, config, db, libraries, scoring, verify
+from . import audible, bundle, config, db, libraries, restructure, scoring, verify
 
 HINT = re.compile(r"publisher'?s pack|box(?:ed)? ?set|omnibus|sammelband|coffret", re.I)  # nur im Titel; Bandbereiche erkennt span_of
 VOLUME = re.compile(r"\b(?:book|volume|vol|band|buch|tome|livre)\.?\s*0*(\d{1,3})\b", re.I)
@@ -232,15 +232,37 @@ def run_one(book: dict) -> str:
     if not res["children"]:
         _job(c, book, "skipped", f"Nicht aufgeteilt: {', '.join(res['skipped'])}. Der Sammelband bleibt im Bestand.")
         return "skipped"
-    parent = c.execute("INSERT INTO download(book_id, source, release_title, marker, state, progress, auto, created, updated, bundle, checks)"
-                       " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                       (book["id"], "library", f"Bestand: {book['rel_path']}", f"abw-lib-{book['id']}-{secrets.token_hex(4)}", "split", 1, 1,
-                        _now(), _now(), json.dumps([p["lo"], p["hi"]]),
-                        json.dumps([{"name": "Aufteilen", "status": "ok", "text": text}]))).lastrowid
-    for ch in res["children"]:
-        c.execute("INSERT INTO download(book_id, source, release_title, marker, state, progress, auto, created, updated, parent_id, replaces)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,0)",
-                  (ch["book_id"], "library", f"Aus Sammelband: {book['title']}", ch["marker"], "arrived", 1, 1, _now(), _now(), parent))
+    # Buchzeilen prüfen und Downloads eintragen in einem Zug: Während des Schneidens kann ein Serienabgleich
+    # eine eben angelegte Zeile ohne Download gelöscht haben, danach hält der Download sie fest.
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        children = []
+        for ch in res["children"]:
+            if not c.execute("SELECT 1 FROM book WHERE id=?", (ch["book_id"],)).fetchone():
+                part = next(x for x in p["parts"] if x["seq"] == ch["seq"])
+                ch["book_id"], why = _band_row(c, book, part, p["bands"][part["seq"]])
+                if ch["book_id"] is None:
+                    shutil.rmtree(config.USENET_COMPLETE_ROOT / ch["marker"], ignore_errors=True)
+                    text += f"; Band {ch['seq']} {why}"
+                    continue
+            children.append(ch)
+        if not children:
+            c.execute("COMMIT")
+            _job(c, book, "skipped", f"Nicht aufgeteilt: {text}. Der Sammelband bleibt im Bestand.")
+            return "skipped"
+        parent = c.execute("INSERT INTO download(book_id, source, release_title, marker, state, progress, auto, created, updated, bundle, checks)"
+                           " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                           (book["id"], "library", f"Bestand: {book['rel_path']}", f"abw-lib-{book['id']}-{secrets.token_hex(4)}", "split", 1, 1,
+                            _now(), _now(), json.dumps([p["lo"], p["hi"]]),
+                            json.dumps([{"name": "Aufteilen", "status": "ok", "text": text}]))).lastrowid
+        for ch in children:
+            c.execute("INSERT INTO download(book_id, source, release_title, marker, state, progress, auto, created, updated, parent_id, replaces)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?,0)",
+                      (ch["book_id"], "library", f"Aus Sammelband: {book['title']}", ch["marker"], "arrived", 1, 1, _now(), _now(), parent))
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+        raise
     _job(c, book, "split", text, parent)
     return "split"
 
@@ -293,6 +315,8 @@ def finish(progress=lambda msg: None) -> int:
 
 def auto(progress=lambda msg: None) -> str:
     """Zyklische Aufgabe: abschliessen, dann höchstens drei neue Sammelbände planen und, wenn sicher, aufteilen."""
+    if restructure.busy():
+        return "Wartet, bis der Sammelumzug fertig ist"
     moved = finish(progress)
     todo = candidates()
     res = {"split": 0, "unsafe": 0, "skipped": 0, "error": 0}

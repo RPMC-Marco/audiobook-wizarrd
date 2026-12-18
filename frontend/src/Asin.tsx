@@ -35,7 +35,7 @@ export function AsinPanel() {
   const checked = Object.values(data.counts).reduce((a, b) => a + b, 0)
   const items = show === 'report' ? data.report : data.set
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div>
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={show === 'report'} onClick={() => setShow('report')} count={data.report.length}>{t('Zu prüfen')}</Chip>
         <Chip active={show === 'set'} onClick={() => setShow('set')} count={data.counts.set ?? 0}>{t('Selbst gesetzt')}</Chip>
@@ -45,7 +45,7 @@ export function AsinPanel() {
         {show === 'report'
           ? t('Eine andere Audible-Ausgabe passt besser zu den Dateien als die eingetragene, oder für ein Buch ohne ASIN gibt es einen Vorschlag, der nicht ganz sicher ist. «Übernehmen» setzt die ASIN und holt die Angaben von Audible; die Serie bleibt, wie sie ist.')
           : t('Diese ASINs hat ABW selbst gesetzt, weil sie fehlten und der Treffer sicher war. Geändert wurde nur die ASIN.')}
-        {!data.enabled && ' ' + t('Der Abgleich ist ausgeschaltet; einschalten unter «Automatik».')}
+        {!data.enabled && ' ' + t('Der Abgleich ist ausgeschaltet; einschalten mit dem Schalter dieser Karte.')}
       </p>
       {msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
       {items.length === 0

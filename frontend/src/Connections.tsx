@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, CircleAlert, Loader2, Plus, PlugZap, Save, X } from 'lucide-react'
 import { api, contentLangs, guessLibLang, langName, type ContentLang, type Lang } from './api'
 import { Button } from './ui'
+import { SaveBar, saved } from './settings/blocks'
 import { t } from './i18n'
 import { FolderForm } from './Folders'
 import { SourceOrderForm } from './SourceOrder'
+import { PlacementRules } from './PlacementRules'
 
 export interface CfgField { name: string; kind: string; group: string; source: 'db' | 'env' | 'default'; value: string; set?: boolean }
 export interface CfgView { fields: Record<string, CfgField>; langs: Lang[]; speech: boolean; plugins: string[]; sources: { key: string; name: string; active: boolean }[] }
@@ -57,16 +59,21 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    // nicht im Wizard: erst sinnvoll mit mehreren Bibliotheken einer Sprache
+    key: 'placement', title: t('Ablageregeln'), text: '', optional: true, later: true, fields: [],
+  },
+  {
     key: 'folders', title: t('Ordnerstruktur'), text: '',
     fields: [{ name: 'FOLDER_SERIES', label: t('Bände einer Serie') }, { name: 'FOLDER_SINGLE', label: t('Einzelbücher') }],
   },
   {
-    key: 'prowlarr', title: t('Prowlarr'), test: 'prowlarr', optional: true, text: t('Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über qBittorrent.'),
+    key: 'prowlarr', title: t('Prowlarr'), test: 'prowlarr', optional: true, text: t('Suche nach Hörbüchern und E-Books. Usenet-Indexer laden über SABnzbd, Torrent-Indexer über den Torrent-Client.'),
     fields: [
       { name: 'PROWLARR_URL', label: t('Adresse'), hint: t('z. B. http://prowlarr:9696') },
       { name: 'PROWLARR_API_KEY', label: t('API-Schlüssel'), type: 'password' },
       { name: 'USENET_INDEXER_IDS', label: t('Usenet-Indexer (IDs)'), hint: t('Nach dem Test auswählen oder Zahlen mit Komma') },
       { name: 'TORRENT_INDEXER_IDS', label: t('Torrent-Indexer für Hörbücher (IDs)') },
+      { name: 'TORRENT_PACED_IDS', label: t('Gedrosselte Torrent-Indexer (IDs)'), hint: t('Für Seiten, die bei vielen Abrufen die IP sperren: höchstens 60 Suchen pro Stunde, 5 Sekunden Abstand') },
       { name: 'EBOOK_TORRENT_INDEXER_IDS', label: t('Torrent-Indexer für E-Books (IDs)') },
     ],
   },
@@ -209,20 +216,25 @@ function NewznabIndexers({ value, onChange }: { value: string; onChange: (v: str
 }
 const isPath = (name: string) => /^LIBRARY_[A-Z]+_ROOT$/.test(name) || ['LIBRARY_TRASH', 'USENET_COMPLETE_ROOT', 'TORRENT_COMPLETE_ROOT'].includes(name)
 
-type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }
+/** bar: Speichern über die feste Leiste (Verwaltung) statt über den Knopf (Assistent); bare: ohne eigenen Rahmen, etwa in einer Karte oder einem Blatt;
+ *  omit: Felder, die an anderer Stelle stehen. */
+type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string; bar?: boolean; bare?: boolean; omit?: string[] }
 
 /** Ein Abschnitt Verbindungen; Ordnerstruktur und Reihenfolge der Quellen haben eigene Formulare. */
 export function GroupForm(props: FormProps) {
-  if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
-  if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
+  if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} bar={props.bar} bare={props.bare} />
+  if (props.group.key === 'placement') return <PlacementRules bar={props.bar} bare={props.bare} />
+  if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} bar={props.bar} bare={props.bare} />
   return <ServiceForm {...props} />
 }
 
 /** Felder, Test, Speichern. onSaved bekommt den neuen Stand. */
-function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormProps) {
-  const fields = groupFields(group)
+function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern'), bar, bare, omit = [] }: FormProps) {
+  const fields = groupFields(group).filter(f => !omit.includes(f.name))
   const start = Object.fromEntries(fields.map(f => [f.name, cfg.fields[f.name]?.value ?? '']))
   const [vals, setVals] = useState<Record<string, string>>(start)
+  const [base, setBase] = useState<Record<string, string>>(start)
+  const dirty = fields.some(f => (vals[f.name] ?? '') !== (base[f.name] ?? ''))
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<TestResult | null>(null)
   const [paths, setPaths] = useState<Record<string, TestResult>>({})
@@ -258,14 +270,16 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
     setBusy('save'); setMsg(null)
     try {
       const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: vals }) })
-      setMsg({ ok: true, text: t('Gespeichert') }); onSaved(c)
-      setVals(v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, c.fields[k]?.kind === 'secret' ? '' : c.fields[k]?.kind === 'newznab' ? c.fields[k].value : x])))
+      setMsg(bar ? null : { ok: true, text: t('Gespeichert') }); onSaved(c)
+      if (bar) saved()
+      const next = Object.fromEntries(Object.entries(vals).map(([k, x]) => [k, c.fields[k]?.kind === 'secret' ? '' : c.fields[k]?.kind === 'newznab' ? c.fields[k].value : x]))
+      setVals(next); setBase(next)
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
-      <p className="mb-4 text-sm text-muted">{group.text}</p>
+    <div className={bare ? '' : 'rounded-xl border border-line bg-surface p-4'}>
+      {group.text && <p className="mb-4 text-sm text-muted">{group.text}</p>}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {fields.filter(f => !f.when || f.when(vals)).map(f => {
           const meta = cfg.fields[f.name]
@@ -322,7 +336,7 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
       {result?.indexers && result.indexers.length > 0 && (
         <div className="mt-4 overflow-x-auto text-sm">
           <table className="w-full text-left">
-            <thead className="text-xs text-faint"><tr><th className="py-1 pr-3">{t('Indexer')}</th><th className="py-1 pr-3">{t('Art')}</th><th className="py-1 pr-3">{t('Hörbücher')}</th><th className="py-1">{t('E-Books (Torrent)')}</th></tr></thead>
+            <thead className="text-xs text-faint"><tr><th className="py-1 pr-3">{t('Indexer')}</th><th className="py-1 pr-3">{t('Art')}</th><th className="py-1 pr-3">{t('Hörbücher')}</th><th className="py-1 pr-3">{t('Gedrosselt')}</th><th className="py-1">{t('E-Books (Torrent)')}</th></tr></thead>
             <tbody>
               {result.indexers.map(ix => {
                 const key = ix.protocol === 'torrent' ? 'TORRENT_INDEXER_IDS' : 'USENET_INDEXER_IDS'
@@ -331,6 +345,7 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
                     <td className="py-1.5 pr-3">{ix.name}{!ix.enabled && <span className="text-xs text-muted"> {t('(aus)')}</span>}</td>
                     <td className="py-1.5 pr-3 text-muted">{ix.protocol === 'torrent' ? t('Torrent') : t('Usenet')}</td>
                     <td className="py-1.5 pr-3"><input type="checkbox" aria-label={t('{{v0}} für Hörbücher', { v0: ix.name })} checked={ids(key).has(String(ix.id))} onChange={() => toggle(key, ix.id)} className="h-4 w-4" /></td>
+                    <td className="py-1.5 pr-3">{ix.protocol === 'torrent' && <input type="checkbox" aria-label={t('{{v0}} gedrosselt', { v0: ix.name })} checked={ids('TORRENT_PACED_IDS').has(String(ix.id))} onChange={() => toggle('TORRENT_PACED_IDS', ix.id)} className="h-4 w-4" />}</td>
                     <td className="py-1.5">{ix.protocol === 'torrent' && <input type="checkbox" aria-label={t('{{v0}} für E-Books', { v0: ix.name })} checked={ids('EBOOK_TORRENT_INDEXER_IDS').has(String(ix.id))} onChange={() => toggle('EBOOK_TORRENT_INDEXER_IDS', ix.id)} className="h-4 w-4" />}</td>
                   </tr>
                 )
@@ -341,10 +356,11 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {group.test && <Button onClick={test} disabled={busy !== null}>{busy === 'test' ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <PlugZap size={15} aria-hidden />}{t('Verbindung testen')}</Button>}
-        <Button variant="primary" onClick={save} disabled={busy !== null}><Save size={15} aria-hidden />{saveLabel}</Button>
+        {!bar && <Button variant="primary" onClick={save} disabled={busy !== null}><Save size={15} aria-hidden />{saveLabel}</Button>}
         {result && <span role="status" className={`inline-flex items-center gap-1.5 text-sm ${result.ok ? '' : 'text-bad'}`}>{result.ok ? <CheckCircle2 size={15} style={{ color: 'var(--ok)' }} aria-hidden /> : <CircleAlert size={15} aria-hidden />}{result.text}</span>}
-        {msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
+        {!bar && msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
       </div>
+      {bar && <SaveBar dirty={dirty} busy={busy === 'save'} msg={msg} onSave={save} onReset={() => { setVals(base); setMsg(null) }} />}
     </div>
   )
 }

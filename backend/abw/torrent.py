@@ -1,18 +1,33 @@
-"""Quelle AudioBookBay: Suche über Prowlarr (Torrent-Indexer), Download über qBittorrent in einen eigenen Ordner."""
+"""Torrent-Quelle: Suche über Prowlarr (Torrent-Indexer), Download über den gewählten Torrent-Client in einen eigenen Ordner.
+Die Kennung der Quelle bleibt «audiobookbay» (gespeicherte Downloads, Suchen und Reihenfolge), angezeigt wird «Torrent»."""
 import base64
 import hashlib
+import logging
 import re
+import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
 from . import config
 
+log = logging.getLogger("abw.torrent")
+
 _releases: dict[str, tuple[float, dict]] = {}
 META_TIMEOUT_MIN = 20     # ohne Metadaten gilt ein Torrent als tot
 STALL_TIMEOUT_H = 12      # so lange ohne Fortschritt, dann aufgeben
 TAG = re.compile(r"abw-(?:ebook-|lib-)?\d+-[0-9a-f]{8}")  # Etikett eines Downloads, gleich dem Ordnernamen
+# Manche Seiten sperren die IP nach vielen Abrufen in kurzer Zeit (Massensuche über eine lange Serie: über 100 Suchen
+# in einer Stunde). Die Indexer in TORRENT_PACED_IDS fragt ABW darum mit Abstand und höchstens SEARCH_PER_HOUR Mal
+# pro Stunde, für alle Suchen zusammen; die übrigen ohne Wartezeit.
+SEARCH_PACE_S = 5
+SEARCH_PER_HOUR = 60
+_pace = threading.Lock()
+_asked: list[float] = []  # Zeitpunkte der gedrosselten Suchen der letzten Stunde
+_locks: tuple[float, dict[int, datetime]] = (0.0, {})  # (Zeit der Abfrage, Indexer -> Ende der Sperre in Prowlarr)
+_names: tuple[float, dict[int, str]] = (0.0, {})  # (Zeit der Abfrage, Indexer -> Name in Prowlarr)
 
 
 def client_ready() -> bool:
@@ -30,28 +45,127 @@ def configured() -> bool:
     return bool(config.PROWLARR_URL and config.secret("PROWLARR_API_KEY") and config.TORRENT_INDEXER_IDS and client_ready())
 
 
-def search(queries: list[str]) -> tuple[list[dict], list[str]]:
+def _prowlarr(path: str):
+    return httpx.get(config.PROWLARR_URL + path, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}, timeout=20).raise_for_status().json()
+
+
+def _slot() -> str | None:
+    """Platz für eine gedrosselte Suche nehmen, im Abstand SEARCH_PACE_S. None, wenn gesucht werden darf, sonst die
+    Uhrzeit, ab der wieder Platz ist."""
+    with _pace:
+        now = time.time()
+        _asked[:] = [t for t in _asked if now - t < 3600]
+        if len(_asked) >= SEARCH_PER_HOUR:
+            return datetime.fromtimestamp(_asked[0] + 3600).strftime("%H:%M")
+        if _asked and now - _asked[-1] < SEARCH_PACE_S:
+            time.sleep(SEARCH_PACE_S - (now - _asked[-1]))
+        _asked.append(time.time())
+        return None
+
+
+class IndexerLocked(ValueError):
+    """Prowlarr lässt gerade keine Downloads vom Indexer des Treffers zu. until: Ende der Sperre, falls bekannt."""
+
+    def __init__(self, msg: str, until: datetime | None = None):
+        super().__init__(msg)
+        self.until = until
+
+
+def _when(end: datetime) -> str:
+    end = end.astimezone()
+    return end.strftime("%H:%M" if end.date() == datetime.now().date() else "%d.%m. %H:%M")
+
+
+def locks() -> dict[int, datetime]:
+    """Torrent-Indexer, die Prowlarr nach Fehlern gesperrt hat, mit dem Ende der Sperre. Prowlarr lässt gesperrte
+    Indexer bei der Suche stillschweigend weg und beantwortet Downloads mit 429. Eine Minute zwischengespeichert;
+    ist Prowlarr nicht erreichbar, gilt nichts als gesperrt."""
+    global _locks
+    if time.time() - _locks[0] < 60:
+        return _locks[1]
+    out: dict[int, datetime] = {}
+    try:
+        now = datetime.now(timezone.utc)
+        for s in _prowlarr("/api/v1/indexerstatus"):
+            if s.get("indexerId") in config.TORRENT_INDEXER_IDS and s.get("disabledTill"):
+                end = datetime.fromisoformat(s["disabledTill"].replace("Z", "+00:00"))
+                if end > now:
+                    out[s["indexerId"]] = end
+    except Exception:
+        out = {}
+    _locks = (time.time(), out)
+    return out
+
+
+def locked_until() -> str | None:
+    """Ende der Sperre (als «HH:MM» oder «TT.MM. HH:MM»), wenn alle Torrent-Indexer gesperrt sind, sonst None."""
+    ends = locks()
+    if config.TORRENT_INDEXER_IDS and all(i in ends for i in config.TORRENT_INDEXER_IDS):
+        return _when(min(ends.values()))
+    return None
+
+
+def name(indexer_id: int) -> str:
+    """Name des Indexers in Prowlarr, eine Stunde zwischengespeichert."""
+    global _names
+    if time.time() - _names[0] > 3600:
+        try:
+            _names = (time.time(), {i["id"]: i["name"] for i in _prowlarr("/api/v1/indexer")})
+        except Exception:
+            _names = (time.time() - 3000, _names[1])  # in zehn Minuten erneut versuchen
+    return _names[1].get(indexer_id) or f"Indexer {indexer_id}"
+
+
+def search(queries: list[str], enough=None) -> tuple[list[dict], list[str]]:
+    """enough(treffer) -> bool wie bei usenet.search: True beendet die Suche vor dem nächsten Suchbegriff.
+    Alle Torrent-Indexer bekommen dieselben Suchbegriffe; ein sicherer Treffer irgendwo erspart weitere Abrufe."""
     found: dict[str, dict] = {}
     errors: list[str] = []
-    with httpx.Client(timeout=90, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
-        for q in queries[:3]:  # die Seite ist langsam; drei Anfragen genügen
-            try:
-                r = http.get(config.PROWLARR_URL + "/api/v1/search",
-                             params={"query": q, "indexerIds": config.TORRENT_INDEXER_IDS, "categories": [3030]})
-                r.raise_for_status()
-                rows = r.json()
-            except Exception as exc:
-                errors.append(f"AudioBookBay «{q}»: {type(exc).__name__}")
-                continue
-            for raw in rows:
-                if raw.get("protocol") != "torrent" or not raw.get("guid"):
+    ends = locks()
+    errors += [f"{name(i)} ist in Prowlarr bis {_when(ends[i])} gesperrt" for i in config.TORRENT_INDEXER_IDS if i in ends]
+    ids = [i for i in config.TORRENT_INDEXER_IDS if i not in ends]
+    paced = [i for i in ids if i in config.TORRENT_PACED_IDS]
+    free = [i for i in ids if i not in paced]
+    # Ein langsamer Indexer (AudioBookBay braucht bei Störungen über 100 s je Anfrage) darf die Suche nicht über die
+    # Wartezeit eines vorgeschalteten Proxys ziehen: nach einer Zeitüberschreitung fragt die Suche seine Gruppe nicht mehr
+    with httpx.Client(timeout=45, headers={"X-Api-Key": config.secret("PROWLARR_API_KEY")}) as http:
+        for q in queries[:3]:  # manche Seiten sind langsam; drei Anfragen genügen
+            if enough and found and enough(list(found.values())):
+                break
+            groups = [free] if free else []
+            if paced:
+                full = _slot()
+                if full:
+                    errors.append(f"{', '.join(map(name, paced))}: höchstens {SEARCH_PER_HOUR} Suchen pro Stunde, wieder ab {full}")
+                    paced = []
+                else:
+                    groups.append(paced)
+            if not groups:
+                break
+            for group in groups:
+                try:
+                    r = http.get(config.PROWLARR_URL + "/api/v1/search", params={"query": q, "indexerIds": group, "categories": [3030]})
+                    r.raise_for_status()
+                    rows = r.json()
+                except httpx.TimeoutException:
+                    errors.append(f"{', '.join(map(name, group))}: keine Antwort, für diese Suche übersprungen")
+                    if group is paced:
+                        paced = []
+                    else:
+                        free = []
                     continue
-                _releases[raw["guid"]] = (time.time(), raw)
-                found.setdefault(raw["guid"], {
-                    "guid": raw["guid"], "source": "audiobookbay", "title": raw["title"], "indexer": raw.get("indexer"),
-                    "size": raw.get("size"), "age_days": raw.get("age"), "grabs": raw.get("grabs"),
-                    "seeders": raw.get("seeders"), "info_url": raw.get("infoUrl"),
-                })
+                except Exception as exc:
+                    errors.append(f"Torrent «{q}»: {type(exc).__name__}")
+                    continue
+                for raw in rows:
+                    if raw.get("protocol") != "torrent" or not raw.get("guid"):
+                        continue
+                    _releases[raw["guid"]] = (time.time(), raw)
+                    found.setdefault(raw["guid"], {
+                        "guid": raw["guid"], "source": "audiobookbay", "title": raw["title"], "indexer": raw.get("indexer"),
+                        "size": raw.get("size"), "age_days": raw.get("age"), "grabs": raw.get("grabs"),
+                        "seeders": raw.get("seeders"), "info_url": raw.get("infoUrl"),
+                    })
     for g in [g for g, (t, _) in _releases.items() if time.time() - t > 3600]:
         _releases.pop(g, None)
     return list(found.values()), errors
@@ -63,12 +177,23 @@ def remember(raw: dict) -> None:
 
 
 def known(guid: str) -> bool:
-    return guid in _releases
+    return _hit(guid) is not None
+
+def _hit(guid: str) -> tuple[float, dict] | None:
+    """Roh-Treffer aus dem Speicher, sonst aus der Datenbank (gespeicherte Treffer, ohne Schlüssel)."""
+    hit = _releases.get(guid)
+    if not hit:
+        from . import links
+        raw = links.load("torrent", guid)
+        if raw:
+            hit = _releases[guid] = (time.time(), raw)
+    return hit
+
 
 
 def fetch(guid: str) -> dict:
     """Magnet-Link oder Torrent-Datei zum Treffer holen: {'magnet': ...} oder {'file': bytes}."""
-    hit = _releases.get(guid)
+    hit = _hit(guid)
     if not hit:
         raise LookupError("Der Treffer ist nicht mehr im Zwischenspeicher. Bitte neu suchen.")
     raw = hit[1]
@@ -88,6 +213,10 @@ def fetch(guid: str) -> dict:
         if loc.startswith("magnet:"):
             return {"magnet": loc}
         raise ValueError("Unerwartete Weiterleitung beim Abruf des Torrents")
+    if r.status_code == 429:
+        end = locks().get(raw.get("indexerId"))
+        raise IndexerLocked(f"{raw.get('indexer') or 'Der Indexer'} ist in Prowlarr bis {_when(end)} gesperrt. Bitte danach erneut versuchen." if end else
+                            "Prowlarr lässt gerade keine Downloads von diesem Indexer zu (zu viele Anfragen). Bitte später erneut versuchen.", end)
     r.raise_for_status()
     if not r.content.startswith(b"d"):
         raise ValueError("Die Antwort ist keine Torrent-Datei")
@@ -276,7 +405,11 @@ def status_generic(rows: list[dict], client) -> dict[int, dict]:
     out: dict[int, dict] = {}
     now = time.time()
     for r in rows:
-        t = client.get(r["client_id"], r["marker"])
+        try:
+            t = client.get(r["client_id"], r["marker"])
+        except Exception as exc:  # noqa: BLE001 - ein Fehler bei einem Download hält die anderen nicht auf
+            log.warning("Stand von %s nicht abgefragt: %s", r["marker"], exc)
+            continue
         if not t:
             out[r["id"]] = {"state": "failed", "error": "Der Torrent ist im Download-Client nicht mehr vorhanden"}
             continue

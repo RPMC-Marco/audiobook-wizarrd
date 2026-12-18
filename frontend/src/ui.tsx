@@ -118,10 +118,21 @@ export function Chip({ active, onClick, children, count }: { active: boolean; on
 
 /** Zähler-Abzeichen, überall gleich (Leiste, Seitenleiste, Register). */
 /** Zähler-Abzeichen; «user» färbt es, wenn etwas davon Bücher betrifft, die Benutzer hinzugefügt haben. */
-export function Count({ n, label, tone }: { n: number; label?: string; tone?: 'user' }) {
+const shortN = (n: number) => n > 99 ? '99+' : String(n)
+
+/** Zähler in drei Farben: grau = nur zur Info, Akzent = wartet auf eine Entscheidung, violett = Entscheidung zu einem Benutzerwunsch.
+ *  Gehört nur ein Teil Benutzern (users), zeigt eine geteilte Pille beide Zahlen. */
+export function Count({ n, users = 0, tone = 'decide', label }: { n: number; users?: number; tone?: 'decide' | 'info'; label?: string }) {
   if (n <= 0) return null
-  return <span className={`tabular min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-on-accent ${tone === 'user' ? 'bg-user-strong' : 'bg-accent-strong'}`}
-    aria-label={label}>{n > 99 ? '99+' : n}</span>
+  const base = 'tabular min-w-5 px-1.5 text-center text-[11px] font-bold leading-5'
+  if (tone === 'info') return <span className={`${base} rounded-full bg-surface-2 text-muted`} aria-label={label}>{shortN(n)}</span>
+  const own = Math.min(users, n)
+  if (own <= 0 || own >= n) return <span className={`${base} rounded-full text-on-accent ${own > 0 ? 'bg-user-strong' : 'bg-accent-strong'}`} aria-label={label}>{shortN(n)}</span>
+  return (
+    <span className="inline-flex overflow-hidden rounded-full text-on-accent" aria-label={label}>
+      <span className={`${base} bg-user-strong`}>{shortN(own)}</span><span className={`${base} bg-accent-strong`}>{shortN(n - own)}</span>
+    </span>
+  )
 }
 
 /** Kleines Schild «Für Bea, Kurt» an Büchern, die Benutzer hinzugefügt haben. */
@@ -133,21 +144,21 @@ export function UserTag({ users }: { users?: string[] }) {
 
 /** Register mit Unterstrich. Chips bleiben für Filter, Register wechseln die Ansicht (Regel seit 20.11.). */
 export function Tabs<T extends string>({ value, onChange, items, label }: {
-  value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; tone?: 'user' }[]; label: string
+  value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; users?: number; tone?: 'decide' | 'info' }[]; label: string
 }) {
   return (
-    <div role="tablist" aria-label={label} className="mb-5 flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]">
+    <div role="tablist" aria-label={label} className="tab-strip mb-5 flex gap-5">
       {items.map(i => (
         <button key={i.key} type="button" role="tab" aria-selected={value === i.key} onClick={() => onChange(i.key)} className={tabClass(value === i.key)}>
           {i.label}
-          {i.count !== undefined && i.count > 0 && <span className={`tabular rounded-full px-1.5 text-xs leading-5 ${i.tone === 'user' ? 'bg-user-strong font-semibold text-on-accent' : 'bg-surface-2 text-muted'}`}>{i.count}</span>}
+          {i.count !== undefined && <Count n={i.count} users={i.users} tone={i.tone ?? 'info'} />}
         </button>
       ))}
     </div>
   )
 }
 
-export const tabClass = (active: boolean) => `-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors duration-150 ${
+export const tabClass = (active: boolean) => `inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors duration-150 ${
   active ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'}`
 
 export function Button({ children, onClick, variant = 'ghost', disabled, title, type = 'button', autoFocus }: {
@@ -215,7 +226,7 @@ export function Section({ title, hint, children }: { title: string; hint?: React
 // ---------- Rückfragen und Hinweise ----------
 // Eigene Dialoge statt confirm()/alert() des Browsers: die erscheinen in manchen Umgebungen (eingebettete Ansicht,
 // App-Fenster) gar nicht, und der Knopf tut dann scheinbar nichts.
-interface Ask { text: string; confirm: string; info: boolean; resolve: (ok: boolean) => void; input?: (value: string) => void }
+interface Ask { text: string; confirm: string; info: boolean; resolve: (ok: boolean) => void; input?: (value: string) => void; choices?: { value: string; label: string }[]; initial?: string }
 let openDialog: ((a: Ask) => void) | null = null
 
 /** Rückfrage mit «Abbrechen» und Bestätigung. Liefert true, wenn bestätigt wurde. */
@@ -237,6 +248,15 @@ export function prompt(text: string, confirm = t('Speichern')): Promise<string |
   })
 }
 
+/** Auswahl aus mehreren Möglichkeiten. Liefert den gewählten Wert oder null bei Abbruch. */
+export function choose(text: string, choices: { value: string; label: string }[], initial?: string, confirm = t('Übernehmen')): Promise<string | null> {
+  return new Promise(resolve => {
+    let value = initial ?? choices[0]?.value ?? ''
+    if (!openDialog) { resolve(null); return }
+    openDialog({ text, confirm, info: false, choices, initial: value, input: v => { value = v }, resolve: ok => resolve(ok ? value : null) })
+  })
+}
+
 export function DialogHost() {
   const [a, setA] = useState<Ask | null>(null)
   useEffect(() => { openDialog = setA; return () => { openDialog = null } }, [])
@@ -253,15 +273,30 @@ export function DialogHost() {
       <div role="alertdialog" aria-modal="true" aria-describedby="abw-dialog-text" onClick={e => e.stopPropagation()}
         className="anim-rise w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
         <p id="abw-dialog-text" className="whitespace-pre-line break-words text-sm leading-relaxed">{a.text}</p>
-        {a.input && (
+        {a.choices && a.input && <Choices a={a} />}
+        {a.input && !a.choices && (
           <input type="text" autoFocus autoComplete="off" aria-label={t('Eingabe')} onChange={e => a.input!(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') close(true) }} className="mt-3 h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm" />
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           {!a.info && <Button onClick={() => close(false)}>{t('Abbrechen')}</Button>}
-          <Button variant="primary" autoFocus={!a.input} onClick={() => close(true)}>{a.confirm}</Button>
+          <Button variant="primary" autoFocus={!a.input || !!a.choices} onClick={() => close(true)}>{a.confirm}</Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function Choices({ a }: { a: Ask }) {
+  const [v, setV] = useState(a.initial ?? '')
+  return (
+    <div role="radiogroup" className="mt-3 space-y-1.5">
+      {a.choices!.map(c => (
+        <label key={c.value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${v === c.value ? 'border-accent text-accent' : 'border-line'}`}>
+          <input type="radio" name="abw-choice" value={c.value} checked={v === c.value} onChange={() => { setV(c.value); a.input!(c.value) }} />
+          {c.label}
+        </label>
+      ))}
     </div>
   )
 }

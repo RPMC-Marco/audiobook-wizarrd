@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, Play, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
 import { api, fmtDate, fmtRuntime, langName, langWord, useData, type Book, type CanMark, type Candidate, type Edition, type Lang, type SeriesDetail } from '../api'
 import { Badge, Button, Cover, ErrorBox, LangTag, Page, Section, ask, shownFlags, tell } from '../ui'
@@ -10,6 +10,7 @@ import { audibleUrl, useAdmin, useFeature } from '../session'
 import { AuthorLink } from '../ui'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
+import { pickLibrary } from '../Watch'
 import { locale, t } from '../i18n'
 import { play } from '../player/store'
 import { openPlayer } from '../player/host'
@@ -29,7 +30,7 @@ async function convertBook(b: Book) {
   if (p.problems.length) { await tell(t('Umwandlung nicht möglich: {{v0}}', { v0: p.problems.join('; ') })); return }
   if (!await ask(t('«{{v0}}» umwandeln?\n\n{{v1}} Dateien ({{v2}} MB) werden zu «{{v3}}» zusammengefasst. Die M4B wird gegen die Originale geprüft; erst danach gehen die Originale in den Papierkorb.', { v0: b.title, v1: p.files, v2: Math.round(p.bytes / 1e6), v3: p.target }), t('Umwandeln'))) return
   await api(`/books/${b.id}/convert`, { method: 'POST' })
-  await tell(t('Die Umwandlung läuft im Hintergrund. Den Fortschritt siehst du unter Aufgaben, «Umwandlung und Kapitel».'))
+  await tell(t('Die Umwandlung läuft im Hintergrund. Den Fortschritt siehst du unter Verwaltung › Bestand pflegen, «MP3 zu M4B umwandeln».'))
 }
 
 /** EPUB zum vorhandenen Hörbuch: Kennzeichen, laufender Download oder Knopf für die Suche auf Usenet. */
@@ -130,7 +131,7 @@ function BookRating({ b, onChange }: { b: Book; onChange: () => void }) {
 }
 
 /** Ein Band mit Status und Knöpfen; auch auf der Seite «Autor – Einzelbücher» (note = Zeile wie «Hinzugefügt von …»). */
-export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }: { b: Book; absUrl: string; lang: Lang; canMark?: CanMark; onSearch: (id: number) => void; onChange: () => void; note?: string }) {
+export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, ownToRead }: { b: Book; absUrl: string; lang: Lang; canMark?: CanMark; onSearch: (id: number) => void; onChange: () => void; note?: string; ownToRead?: boolean }) {
   const listen = useFeature('listen')
   const label = b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Angekündigt, Termin offen')) : undefined
   const admin = useAdmin()
@@ -198,7 +199,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note }:
             <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted"><Headphones size={12} aria-hidden />{Math.round((b.progress ?? 0) * 100)} {t('% gehört')}</span>
           )}
           <ListenedButton b={b} canMark={canMark} onChange={onChange} />
-          {!b.sequence && !b.finished && <ToReadButton kind="book" id={b.id} title={b.title} />}
+          {(!b.sequence || ownToRead) && !b.finished && <ToReadButton kind="book" id={b.id} title={b.title} />}
           {SEARCHABLE.includes(b.state) && (admin ? (
             <button type="button" onClick={() => onSearch(b.id)}
               className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
@@ -249,6 +250,8 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
   const [filter, setFilter] = useState<'all' | 'open'>('all')
   const books = (e.books ?? []).filter(b => filter === 'all' || b.state !== 'owned')
   const ignored = (e.books ?? []).filter(b => b.state === 'ignored').length
+  // To Read für die ganze Fassung nur mit einzeln nummerierten Bänden; nur Sammelbände («1-3») bekommen je einen eigenen Knopf
+  const numbered = (e.books ?? []).some(b => b.sequence && !/[-–]/.test(b.sequence))
   const toggle = async () => {
     setBusy(true)
     try { await api(`/series/${sid}/monitor`, { method: 'POST', body: JSON.stringify({ edition_id: e.id, monitored: !e.monitored }) }); onChange() } finally { setBusy(false) }
@@ -272,7 +275,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
         {shownFlags(e.flags).map(f => <Badge key={f} status={f} />)}
         {e.link_source === 'auto-titel' && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted" title={t('ABW hat diese Fassung trotz anderem Titel selbst zugeordnet: einzige offene Serie des Autors, erster Band ähnlich lang. Falsch? Dann «Trennen».')}>{t('automatisch zugeordnet')}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
-          {(e.books ?? []).some(b => b.sequence && !/[-–]/.test(b.sequence)) && <ToReadButton kind="edition" id={e.id} title={e.name} />}
+          {numbered && <ToReadButton kind="edition" id={e.id} title={e.name} />}
           <Button onClick={() => setFilter(filter === 'all' ? 'open' : 'all')}>
             <ListFilter size={15} aria-hidden />{filter === 'all' ? t('Nur offene Bände') : t('Alle Bände')}
           </Button>
@@ -293,7 +296,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
       )}
       {books.length === 0
         ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{filter === 'open' ? t('Alle Bände dieser Fassung sind vorhanden.') : t('Zu dieser Fassung sind noch keine Bände bekannt.')}</p>
-        : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{books.map(b => <BookCard key={b.id} b={b} absUrl={absUrl} lang={e.lang} canMark={canMark} onSearch={onSearch} onChange={onChange} />)}</ul>}
+        : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{books.map(b => <BookCard key={b.id} b={b} absUrl={absUrl} lang={e.lang} canMark={canMark} onSearch={onSearch} onChange={onChange} ownToRead={!numbered} />)}</ul>}
     </section>
   )
 }
@@ -316,7 +319,7 @@ function Candidates({ lang, items, sid, onChange }: { lang: Lang; items: Candida
         <>
           <p className="mb-3 text-sm text-muted">{t('Übersetzte Serien heissen oft anders. Wähle die passende Serie desselben Autors, dann erscheint sie hier als zweite Sprache.')}</p>
           {err && <p role="alert" className="mb-3 text-sm" style={{ color: 'var(--bad)' }}>{err}</p>}
-          <ul className="flex gap-3 overflow-x-auto pb-2">
+          <ul className="scroll-x flex gap-3 pb-2">
             {items.map(c => (
               <li key={c.series_asin} className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
                 <Cover src={c.cover_url} alt={c.series_title} />
@@ -375,6 +378,29 @@ function AutoPanel({ state, onClose, onPick, canPick }: { state: AutoState; onCl
   )
 }
 
+interface LibChoice { lang: Lang; library: string | null; name: string | null; locked: boolean; multi: boolean; options: { id: string; name: string }[] }
+
+/** Bibliothek je Sprachfassung; wählbar, solange noch kein Band im Bestand liegt und der Benutzer mehrere Bibliotheken sieht */
+function SeriesLibrary({ sid, title }: { sid: number; title: string }) {
+  const { data, reload } = useData<LibChoice[]>(`/series/${sid}/library`)
+  const change = async (x: LibChoice) => {
+    try {
+      await pickLibrary({ lang: x.lang, series_id: sid, book_id: null, current: x.library, matched: [], options: x.options }, title, t('In welche Bibliothek soll «{{v0}}»?', { v0: title }))
+      reload()
+    } catch (e) { await tell((e as Error).message) }
+  }
+  return <>{(data ?? []).filter(x => x.multi).map(x => (
+    <div key={x.lang}>
+      <dt className="text-faint">{t('Bibliothek')}{data!.length > 1 ? ` · ${langName(x.lang)}` : ''}</dt>
+      <dd className="font-semibold">
+        {x.options.length
+          ? <button type="button" onClick={() => change(x)} className="underline decoration-dotted underline-offset-4 hover:text-accent" title={t('Bibliothek ändern, solange noch kein Band geladen ist')}>{x.name ?? '?'}</button>
+          : <span title={x.locked ? t('Bände liegen schon in dieser Bibliothek') : undefined}>{x.name ?? '?'}</span>}
+      </dd>
+    </div>
+  ))}</>
+}
+
 export default function SeriesDetailPage() {
   const { id } = useParams()
   const { data: s, error, reload } = useData<SeriesDetail>(`/series/${id}`, 30000)
@@ -384,6 +410,7 @@ export default function SeriesDetailPage() {
   const [params] = useSearchParams()
   const [searchBook, setSearchBook] = useState<number | null>(() => Number(params.get('suche')) || null)
   const admin = useAdmin()
+  const navigate = useNavigate()
   const [autoOpen, setAutoOpen] = useState(false)
   const auto = useData<AutoState>(autoOpen ? `/series/${id}/autosearch` : null, 2000)
   if (error && !s) return <Page title={t('Serie')}><ErrorBox message={error} onRetry={reload} /></Page>
@@ -395,6 +422,10 @@ export default function SeriesDetailPage() {
       const r = await api<{ total: number }>(`/series/${s.id}/ebooks`, { method: 'POST' })
       setEbookMsg(r.total ? t('EPUB-Suche läuft im Hintergrund für {{v0}} {{v1}}. Sichere Treffer werden geladen, geprüft und in den Buchordner gelegt.', { v0: r.total, v1: r.total === 1 ? t('Band') : t('Bände') }) : t('Alle vorhandenen Bände haben schon ein EPUB oder es lädt gerade.'))
     } catch (e) { setEbookMsg((e as Error).message) }
+  }
+  const remove = async () => {
+    if (!await ask(t('Serie «{{v0}}» entfernen? Alle fehlenden Bände verschwinden aus ABW.', { v0: s.name }), t('Entfernen'))) return
+    try { await api(`/series/${s.id}/remove`, { method: 'POST' }); navigate('/') } catch (e) { await tell((e as Error).message) }
   }
   const refresh = async () => { setRefreshing(true); try { await api(`/series/${s.id}/refresh`, { method: 'POST' }); reload() } finally { setRefreshing(false) } }
   return (
@@ -414,6 +445,7 @@ export default function SeriesDetailPage() {
               {s.editions.map(e => (
                 <div key={e.id}><dt className="text-faint">{langName(e.lang)}{e.variant ? t(' · {{v0}}', { v0: t(e.variant) }) : ''}</dt><dd className="tabular font-semibold">{e.owned} {t('von')}{' '}{e.audible_asin ? e.total : '?'} {t('Bänden')}</dd></div>
               ))}
+              <SeriesLibrary sid={s.id} title={s.name} />
               <div><dt className="text-faint">{t('Laufzeit im Bestand')}</dt><dd className="tabular font-semibold">{s.hours} {t('Stunden')}{s.hours_editions && s.hours_editions > 1 ? <span className="font-normal text-muted"> {t('(Mittel aus')}{' '}{s.hours_editions} {t('Fassungen)')}</span> : null}</dd></div>
               <div><dt className="text-faint">{t('Gehört')}</dt><dd className="tabular font-semibold">{s.listened} {t('von')}{' '}{s.owned}</dd></div>
               {s.next_release && <div><dt className="text-faint">{t('Nächster Band')}</dt><dd className="tabular font-semibold">{fmtDate(s.next_release)}</dd></div>}
@@ -432,6 +464,7 @@ export default function SeriesDetailPage() {
               {admin && <Button onClick={refresh} disabled={refreshing}><RefreshCw size={15} aria-hidden className={refreshing ? 'animate-spin' : ''} />{refreshing ? t('Prüft Audible…') : t('Bei Audible neu prüfen')}</Button>}
               {admin && <Button onClick={findEbooks} title={t('Sucht für alle vorhandenen Bände ohne EPUB das E-Book: Usenet, sonst EBookBay und Internet Archive')}><BookOpen size={15} aria-hidden />{t('EPUBs suchen')}</Button>}
               <FollowButton kind="series" id={s.id} />
+              {admin && s.editions.every(e => e.owned === 0) && <Button onClick={remove}><X size={15} aria-hidden />{t('Serie entfernen')}</Button>}
               <span className="text-xs text-muted">{open.length} {open.length === 1 ? t('Band fehlt') : t('Bände fehlen')}{t('. Durchsucht werden alle eingerichteten Quellen.')}</span>
               {ebookMsg && <p role="status" className="basis-full text-sm text-muted">{ebookMsg}</p>}
             </div>
@@ -441,7 +474,7 @@ export default function SeriesDetailPage() {
       {admin && <div className="mt-4 rounded-xl border border-line bg-surface p-4">
         <Switch on={s.auto} label={t('Automatik für diese Serie')}
           onChange={async v => { await api(`/series/${s.id}/auto`, { method: 'POST', body: JSON.stringify({ auto: v }) }); reload() }}
-          hint={t('Ist die automatische Suche unter Aufgaben eingeschaltet, sucht und lädt ABW fehlende Bände dieser Serie selbständig. Hier lässt sich das für diese eine Serie abschalten.')} />
+          hint={t('Ist die automatische Suche unter Verwaltung › Suchen & Laden eingeschaltet, sucht und lädt ABW fehlende Bände dieser Serie selbständig. Hier lässt sich das für diese eine Serie abschalten.')} />
         <div className="mt-3 border-t border-line pt-3">
           <Switch on={!!s.ended} label={t('Serie ist vom Autor beendet')}
             onChange={async v => { await api(`/series/${s.id}/ended`, { method: 'POST', body: JSON.stringify({ ended: v }) }); reload() }}

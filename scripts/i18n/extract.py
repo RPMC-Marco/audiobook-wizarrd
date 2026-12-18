@@ -88,6 +88,8 @@ def variants(node) -> list[str]:
             return [n.value.replace("{", "{{").replace("}", "}}")]
         if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
             return [x + y for x in raw(n.left) for y in raw(n.right)]
+        if isinstance(n, ast.IfExp) and all(isinstance(x, (ast.Constant, ast.JoinedStr)) for x in (n.body, n.orelse)):
+            return raw(n.body) + raw(n.orelse)  # «f"{n} gematcht" + (f", {k} ohne Treffer" if k else "")»: mit und ohne Zusatz
         if isinstance(n, ast.JoinedStr):
             outs = [""]
             for v in n.values:
@@ -129,7 +131,7 @@ def ui_text(s: str | None) -> bool:
 
 WORDS = {"Dateien", "Laufzeit", "Tags", "Ansage", "Sprecher", "Sammelband", "Kapitel", "Sprache", "Vergleich mit Bestand", "Titel", "Autor",
          "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag", "Aufräumen", "Ankunftsprüfung", "Benachrichtigungen",
-         "Unbekannt", "Qualitäts-Upgrade", "Handimport"}
+         "Unbekannt", "Qualitäts-Upgrade", "Handimport", "Aufteilen", "Usenet-Ziel", "Torrent-Ziel", "gestartet"}
 for f in (repo / "backend/abw").glob("*.py"):
     tree = ast.parse(f.read_text(encoding="utf-8"))
     for node in ast.walk(tree):

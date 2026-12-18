@@ -8,7 +8,7 @@ import { t } from './i18n'
 
 interface State { features: Features; hint: boolean }
 
-const FEATURE_TEXT: Record<Feature, { label: string; hint: string }> = {
+export const FEATURE_TEXT: Record<Feature, { label: string; hint: string }> = {
   authors: { label: t('Autoren'), hint: t('Autorenseiten mit allen Serien und Büchern eines Autors.') },
   listen: { label: t('Hören'), hint: t('Eigener Player im Browser und in der Android-App, To Read und Weiterempfehlen.') },
   discover: { label: t('Entdecken'), hint: t('Vorschläge «Für dich», weitere Serien deiner Autoren und Audible-Toplisten. Holt dafür Genres von Goodreads.') },
@@ -17,10 +17,10 @@ const FEATURE_TEXT: Record<Feature, { label: string; hint: string }> = {
   stats: { label: t('Statistik'), hint: t('Zahlen zu Bestand, Downloads, Autoren und Sprechern.') },
   users: { label: t('Benutzer & Einladungen'), hint: t('Weitere Konten und Einladungen; setzt in Audiobookshelf den Tag «Gewünscht von».') },
 }
-const KEYS = Object.keys(FEATURE_TEXT) as Feature[]
+export const KEYS = Object.keys(FEATURE_TEXT) as Feature[]
 const NONE = Object.fromEntries(KEYS.map(k => [k, false])) as Features
 
-async function save(body: { features?: Partial<Features>; hint?: boolean }): Promise<State> {
+export async function saveFeatures(body: { features?: Partial<Features>; hint?: boolean }): Promise<State> {
   const r = await api<State>('/features', { method: 'POST', body: JSON.stringify(body) })
   window.dispatchEvent(new Event('abw-features'))  // App liest die Funktionen neu, Navigation passt sich an
   return r
@@ -30,27 +30,6 @@ function Switches({ f, onChange, disabled }: { f: Features; onChange: (k: Featur
   return (
     <div className="space-y-3">
       {KEYS.map(k => <Switch key={k} on={f[k]} onChange={v => onChange(k, v)} label={FEATURE_TEXT[k].label} hint={FEATURE_TEXT[k].hint} disabled={disabled} />)}
-    </div>
-  )
-}
-
-/** Verwaltung: Funktionen einzeln zu- und abschalten. */
-export function FeaturePanel() {
-  const { data, error, reload } = useData<State>('/features')
-  const [over, setOver] = useState<Features | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const f = over ?? data?.features
-  if (error && !data) return <p role="alert" className="text-sm text-bad">{error}</p>
-  if (!f) return <div className="skeleton h-64 rounded-xl" />
-  const change = async (k: Feature, on: boolean) => {
-    setErr(null)
-    try { setOver((await save({ features: { [k]: on }, hint: false })).features); reload() } catch (e) { setErr((e as Error).message) }
-  }
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted">{t('Immer dabei sind Serien, Fehlend, Kalender, Meldungen und die Verwaltung. Was du abschaltest, verschwindet für alle Benutzer aus der Navigation, und die zugehörigen Hintergrundaufgaben ruhen. Gespeicherte Daten bleiben erhalten.')}</p>
-      <Switches f={f} onChange={change} />
-      {err && <p role="alert" className="text-sm text-bad">{err}</p>}
     </div>
   )
 }
@@ -67,7 +46,7 @@ export function FeatureStep() {
   const preset: Preset = own?.preset ?? (KEYS.every(k => f[k]) ? 'full' : KEYS.every(k => !f[k]) ? 'essential' : 'custom')
   const apply = async (next: Features, p: Preset) => {
     setErr(null); setOwn({ f: next, preset: p })
-    try { await save({ features: next, hint: false }) } catch (e) { setErr((e as Error).message) }
+    try { await saveFeatures({ features: next, hint: false }) } catch (e) { setErr((e as Error).message) }
   }
   const cards: { key: Preset; title: string; text: string; set: Features }[] = [
     { key: 'essential', title: t('Essential'), text: t('Bibliothek, fehlende Bände, Kalender und Downloads. Kein Player, keine weiteren Benutzer, kein Entdecken.'), set: NONE },
@@ -77,7 +56,7 @@ export function FeatureStep() {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-lg font-semibold">{t('Umfang')}</h2>
-      <p className="text-sm text-muted">{t('Du kannst das jederzeit unter Einstellungen, Funktionen ändern. Gespeicherte Daten bleiben beim Abschalten erhalten.')}</p>
+      <p className="text-sm text-muted">{t('Du kannst das jederzeit unter Verwaltung › System › Funktionen ändern. Gespeicherte Daten bleiben beim Abschalten erhalten.')}</p>
       <div role="radiogroup" aria-label={t('Umfang')} className="grid gap-3 sm:grid-cols-3">
         {cards.map(c => (
           <button key={c.key} type="button" role="radio" aria-checked={preset === c.key} onClick={() => apply(c.set, c.key)}
@@ -101,11 +80,11 @@ export function FeatureStep() {
 export function FeatureHint() {
   const { data, reload } = useData<State>('/features')
   if (!data?.hint) return null
-  const close = async () => { await save({ hint: false }); reload() }
+  const close = async () => { await saveFeatures({ hint: false }); reload() }
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm">
-      <p className="min-w-0 flex-1">{t('Neu: Funktionen, die du nicht brauchst (Hören, Entdecken, Bewertungen, Hörverlauf, Statistik, Benutzer), lassen sich unter Einstellungen, Funktionen abschalten.')}</p>
-      <Link to="/einstellungen/funktionen" className="font-semibold text-accent hover:underline">{t('Ansehen')}</Link>
+      <p className="min-w-0 flex-1">{t('Neu: Funktionen, die du nicht brauchst (Hören, Entdecken, Bewertungen, Hörverlauf, Statistik, Benutzer), lassen sich unter Verwaltung › System › Funktionen abschalten.')}</p>
+      <Link to="/verwaltung/system#funktionen" className="font-semibold text-accent hover:underline">{t('Ansehen')}</Link>
       <button type="button" onClick={close} className="min-h-9 rounded-lg px-3 text-muted hover:text-text">{t('Ausblenden')}</button>
     </div>
   )

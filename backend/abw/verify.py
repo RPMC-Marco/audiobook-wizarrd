@@ -1,12 +1,15 @@
 """Ankunftsprüfung: Ist das heruntergeladene Hörbuch das richtige, vollständig und in der richtigen Sprache?"""
 import json
+import os
 import re
+import sqlite3
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config, scoring
+from . import config, db, scoring
 
 PARALLEL = 6  # gleichzeitige ffprobe-Aufrufe
 FILE_PART = re.compile(r"[(\[]\s*(?:teil|part|partie|piste|track|cd|disc|kapitel|chapter|chapitre)\s*\d+\s*[)\]]", re.I)
@@ -38,11 +41,17 @@ FORMAT = {".m4b": "M4B", ".m4a": "M4B", ".aac": "M4B", ".mp4": "M4B", ".mp3": "M
 
 def duplicate_sets(files: list[Path], seconds=None) -> dict | None:
     """Liegt dasselbe Buch in zwei Formaten im Ordner (z. B. 3 M4B und 28 MP3, beide 15 h)? Dann zählt nur eine Fassung,
-    bevorzugt M4B. Liefert {'keep', 'drop', 'text'} oder None. seconds: Datei -> Dauer."""
+    bevorzugt M4B. Auch zweimal M4B, einmal AAC-LC und einmal xHE-AAC (Loopbreaker 15.12.): xHE-AAC spielen ffmpeg und viele
+    Player nicht ab, es bleibt die AAC-LC-Fassung. Liefert {'keep', 'drop', 'text'} oder None. seconds: Datei -> Dauer."""
     seconds = seconds or (lambda f: probe(f)["duration"])
     groups: dict[str, list[Path]] = {}
     for f in files:
-        groups.setdefault(FORMAT.get(f.suffix.lower(), f.suffix.lower()), []).append(f)
+        kind = FORMAT.get(f.suffix.lower(), f.suffix.lower())
+        try:
+            kind += " xHE-AAC" if probe(f).get("profile") == "xHE-AAC" else ""
+        except Exception:
+            pass  # unlesbare Datei: das meldet die Prüfung selbst
+        groups.setdefault(kind, []).append(f)
     if len(groups) < 2:
         return None
     dur = {}
@@ -63,51 +72,134 @@ def duplicate_sets(files: list[Path], seconds=None) -> dict | None:
 
 
 _probed: dict[tuple, dict] = {}  # (Pfad, Grösse, Änderungszeit) -> Ergebnis; Sammelband-Erkennung und Prüfung messen jede Datei nur einmal
+PROBE_KEEP_DAYS = 180  # gespeicherte Ergebnisse, die so lange nicht neu gemessen wurden, fallen weg
+_pruned = False
 
 
 def probe(path: Path) -> dict:
+    """ffprobe-Ergebnis, zuerst aus dem Speicher, dann aus der Datenbank. Ohne die Datenbank misst nach jedem Neustart die
+    erste Downloadliste alle Dateien wartender Downloads neu, auf einem Netzlaufwerk dauerte das bis 30 s (GitHub #43)."""
     st = path.stat()
     key = (str(path), st.st_size, st.st_mtime_ns)
     if key not in _probed:
         if len(_probed) > 20000:
             _probed.clear()
-        _probed[key] = _probe(path)
+        _probed[key] = _stored(key) or _store(key, _probe(path))
     return _probed[key]
 
 
+def _stored(key: tuple) -> dict | None:
+    try:
+        row = db.conn().execute("SELECT data FROM probe WHERE path=? AND size=? AND mtime_ns=?", key).fetchone()
+        return json.loads(row[0]) if row else None
+    except (sqlite3.Error, ValueError):
+        return None  # Tabelle fehlt (Datenbank noch nicht eingerichtet) oder Eintrag kaputt: neu messen
+
+
+def _store(key: tuple, result: dict) -> dict:
+    global _pruned
+    try:
+        c = db.conn()
+        now = datetime.now(timezone.utc)
+        if not _pruned:
+            _pruned = True
+            c.execute("DELETE FROM probe WHERE at < ?", ((now - timedelta(days=PROBE_KEEP_DAYS)).isoformat(),))
+        c.execute("INSERT OR REPLACE INTO probe(path, size, mtime_ns, data, at) VALUES(?,?,?,?,?)",
+                  (*key, json.dumps(result), now.isoformat()))
+    except sqlite3.Error:
+        pass  # nur ein Zwischenspeicher
+    return result
+
+
 def _probe(path: Path) -> dict:
-    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(path)],
+    out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-select_streams", "a:0", str(path)],
                          capture_output=True, text=True, timeout=120)
     if out.returncode != 0:
         raise ValueError(out.stderr.strip()[:200] or "nicht lesbar")
-    fmt = json.loads(out.stdout).get("format", {})
-    return {"duration": float(fmt.get("duration") or 0), "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}}
+    data = json.loads(out.stdout)
+    fmt = data.get("format", {})
+    duration = float(fmt.get("duration") or 0)
+    stream = (data.get("streams") or [{}])[0]
+    lies = implausible(duration, path.stat().st_size, stream.get("bit_rate"))
+    if lies:
+        duration = decoded_seconds(path) or duration
+    return {"duration": duration, "tags": {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}, "header_lies": lies,
+            "profile": stream.get("profile") or ""}
+
+
+def implausible(duration: float, size: int, bit_rate) -> bool:
+    """Länge aus dem Kopf passt nicht zur Dateigrösse: Rad der Zeit 9 (14.12.) hatte MP3s mit 10 min Ton,
+    deren Kopf 5 h 50 min nannte (128 kbit/s, 9,6 MB). Das Release galt als 37 h statt 19 h."""
+    try:
+        rate = float(bit_rate)
+    except (TypeError, ValueError):
+        return False
+    return rate > 0 and size > 0 and duration > 1.5 * size * 8 / rate
+
+
+def remux(src: Path, dst: Path) -> bool:
+    """Datei verlustfrei neu verpacken (ffmpeg -c copy): schreibt einen Kopf mit der richtigen Länge, Ton und Tags bleiben.
+    Audiobookshelf liest die Länge aus dem Kopf und zeigte Rad der Zeit 9 sonst mit 37 h statt 19 h (14.12.)."""
+    tmp = dst.with_name(dst.name + ".abw-neu.mp3")
+    try:
+        out = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0", "-c", "copy", "-map_metadata", "0",
+                              "-id3v2_version", "3", str(tmp)], capture_output=True, timeout=600)
+        if out.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 0.9 * src.stat().st_size:
+            raise ValueError("ffmpeg")
+        os.replace(tmp, dst)
+        return True
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        tmp.unlink(missing_ok=True)
+        return False
+
+
+def decoded_seconds(path: Path) -> float | None:
+    """Echte Länge durch Dekodieren (schnell, ohne Ausgabe); nur für Dateien mit unglaubwürdigem Kopf."""
+    try:
+        out = subprocess.run(["ffmpeg", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return None
+    hits = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", out.stderr)
+    if not hits:
+        return None
+    h, m, sec = hits[-1]
+    return int(h) * 3600 + int(m) * 60 + float(sec)
+
+
+# Meldungen über kaputte ID3-Felder (Jahr, Kommentar, Zeichensatz): betreffen die Tags, nicht den Ton
+TAG_NOISE = re.compile(r"Cannot read BOM value|Incorrect BOM value|Error reading (?:comment )?frame|Discarding ID3 tags", re.I)
+
+
+PCM_RATE = 8000  # Dekodieren nach 8 kHz mono, 16 Bit: 16000 Byte je Sekunde Ton
+BAD_FRAMES = 6  # so viele Fehlermeldungen in 30 s gelten noch als einzelne ungültige Rahmen (oft direkt nach dem ID3-Tag)
 
 
 def decodes(path: Path, from_end: bool) -> bool:
-    """30 Sekunden vom Anfang oder Ende dekodieren: findet abgeschnittene und defekte Dateien."""
+    """30 Sekunden vom Anfang oder Ende dekodieren: findet abgeschnittene und defekte Dateien. Ein paar ungültige Rahmen
+    (Header missing) sind kein Schaden, solange der Ton im Fenster trotzdem vollständig herauskommt: Die drei ??? (21.11.)
+    und viele MP3-Hörbücher (14.12.) wurden sonst verworfen, obwohl sie sich ganz abspielen liessen."""
     pos = ["-sseof", "-30"] if from_end else ["-t", "30"]
-    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", "-progress", "pipe:1", *pos, "-i", str(path), "-f", "null", "-"],
-                         capture_output=True, text=True, timeout=300)
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", *pos, "-i", str(path), "-ac", "1", "-ar", str(PCM_RATE), "-f", "s16le", "-"],
+                         capture_output=True, timeout=300)
     if out.returncode != 0:
         return False
-    if "Error" not in out.stderr:
+    errors = [l for l in out.stderr.decode(errors="replace").splitlines() if l.strip() and not TAG_NOISE.search(l)]
+    if not any("Error" in l or "missing" in l for l in errors):
         return True
-    return from_end and _last_frame_only(out.stdout, out.stderr, path)
-
-
-def _last_frame_only(progress: str, errors: str, path: Path) -> bool:
-    """Nur ein unvollständiger Rest-Frame ganz am Ende (oft vor dem ID3v1-Tag): kein abgeschnittener Download.
-    Die drei ??? (VOLDiES, OMA, MOD) wurden deswegen verworfen, obwohl bis auf 0,03 s alles dekodierte (21.11.)."""
-    lines = [l for l in errors.splitlines() if l.strip()]
-    if not lines or len(lines) > 2 or not all("Header missing" in l or "Invalid data found" in l for l in lines):
+    if len(errors) > BAD_FRAMES or any("Not yet implemented" in l for l in errors):
         return False
-    done = [int(v) for k, _, v in (l.partition("=") for l in progress.splitlines()) if k == "out_time_us" and v.isdigit()]
     try:
         whole = probe(path)["duration"]
     except Exception:
         return False
-    return bool(done) and done[-1] / 1e6 >= min(30.0, whole) - 0.5
+    return len(out.stdout) / (2 * PCM_RATE) >= min(30.0, whole) - 1
+
+
+def codec_gap(path: Path) -> bool:
+    """ffmpeg kennt den Codec nicht ganz (xHE-AAC von Audible): Die Datei ist meist in Ordnung, nur hier nicht prüfbar."""
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostats", "-t", "5", "-i", str(path), "-f", "null", "-"],
+                         capture_output=True, text=True, timeout=120)
+    return "Not yet implemented" in out.stderr
 
 
 def speech_available() -> bool:
@@ -169,15 +261,20 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
             else:
                 total += info["duration"]
                 tags = tags or info["tags"]
+    dup = None if broken else duplicate_sets(files)
+    play = dup["keep"] if dup else files  # die doppelte Fassung wird weder gezählt noch abgelegt
     if broken:
         add("Dateien", "fail", f"{len(broken)} von {len(files)} Dateien sind nicht lesbar ({broken[0][:120]})")
-    elif not decodes(files[0], False) or not decodes(files[-1], True):
-        add("Dateien", "fail", "Anfang oder Ende lässt sich nicht abspielen, die Datei ist beschädigt oder abgeschnitten")
+    elif not decodes(play[0], False) or not decodes(play[-1], True):
+        if codec_gap(play[0]):
+            add("Dateien", "warn", "ffmpeg kann diesen Codec (meist xHE-AAC) nicht dekodieren, Anfang und Ende sind darum ungeprüft. Bitte kurz anhören")
+        else:
+            add("Dateien", "fail", "Anfang oder Ende lässt sich nicht abspielen, die Datei ist beschädigt oder abgeschnitten")
     elif holes := _holes(files):
         add("Dateien", "fail", f"{holes} enthält Lücken aus Null-Bytes, der Download ist unvollständig")
     else:
         add("Dateien", "ok", f"{len(files)} {'Datei' if len(files) == 1 else 'Dateien'}, alle lesbar")
-    if not broken and (dup := duplicate_sets(files)):
+    if dup:
         total = sum(probe(f)["duration"] for f in dup["keep"])
         add("Doppelt", "warn", dup["text"])
 
@@ -237,7 +334,8 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
             heard = set(scoring.words(sp["text"]))
             named = scoring.coverage(title, heard) >= 0.6 or bool(surnames & heard)
             quote = sp["text"].strip()[:140]
-            if lang != wanted and sp["probability"] >= 0.8:
+            sure = sp["probability"] >= 0.8 or spoken_lang(sp["text"]) == lang
+            if lang != wanted and sure:
                 add("Ansage", "fail", f"Gesprochen wird {LANG_NAME.get(lang, lang)}, gesucht ist {LANG_NAME[wanted]}. Gehört: «{quote}»")
             elif lang != wanted:
                 add("Ansage", "warn", f"Sprache unsicher erkannt ({LANG_NAME.get(lang, lang)}). Gehört: «{quote}»")
@@ -247,6 +345,9 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
                 add("Ansage", "ok", f"{LANG_NAME[wanted]}; Titel wird in den ersten 75 Sekunden nicht genannt. Gehört: «{quote}»")
         except Exception as exc:
             add("Ansage", "warn", f"Spracherkennung nicht möglich: {str(exc)[:120]}")
+    if (sib := other_volume(book, checks, minutes, " ".join((tags.get("title", ""), tags.get("album", ""), heard_text)))):
+        add("Anderer Band", "fail", f"Laufzeit und Titel passen zu Band {sib[0]} der Serie («{sib[1][:60]}», {sib[2]} min bei Audible)")
+        checks[-1]["kind"] = "band"
     # Falscher Band im Tag, aber Ansage nennt den gesuchten Band und die Laufzeit passt: der Tag irrt
     # («Judicator Jane 5» mit Album-Tag «Judicator Jane 4», Ansage «Book 5», Laufzeit auf die Minute, 20.11.)
     tag_fail = next((c for c in checks if c["name"] == "Tags" and c.get("kind") == "band"), None)
@@ -261,7 +362,61 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     tagged_narr = " ".join(tags.get(k, "") for k in ("artist", "album_artist", "composer", "comment", "description", "narrator", "performer"))
     if (nf := variants.narrator_check(book, [("Ansage", heard_text), ("Tags", tagged_narr), ("Releasename", release)])):
         add("Sprecher", nf["status"], nf["text"])
+    # Anderer Sprecher oder andere Laufzeit, aber Audible führt eine Ausgabe desselben Buches, zu der beides passt: kein
+    # Zweifelsfall, abgelegt wird mit deren ASIN und Sprecher. Nicht bei einer Fassung, die an einen Sprecher gebunden ist.
+    off = any(c["name"] == "Laufzeit" and c.get("kind") in ("close", "other", "short") or c["name"] == "Sprecher" and c["status"] == "warn"
+              for c in checks)
+    if off and not broken and not book.get("want_narr") and (alt := other_edition(book, minutes, " ".join((heard_text, tagged_narr, release)))):
+        use_edition(checks, alt, minutes)
     return _result(checks, len(files), minutes)
+
+
+def spoken_lang(text: str) -> str | None:
+    """Sprache, die eine typische Wendung der Ansage nennt («gelesen von», «read by»); None ohne oder bei mehreren."""
+    from . import langs
+    p = scoring.plain(text)
+    hits = {x.code for x in langs.LANGS if any(f in p for f in x.spoken)}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def other_volume(book: dict, checks: list[dict], minutes: int, heard: str) -> tuple[str, str, int] | None:
+    """Download ist ein anderer Band derselben Serie: Laufzeit weicht vom gesuchten ab, trifft aber einen anderen Band auf
+    wenige Minuten, und Tags oder Ansage nennen dessen Titel («Star Wars: Thrawn» statt «Thrawn Ascendancy: Lesser Evil»,
+    «Book Two» statt Band 1). Die Laufzeit allein reicht nicht: in grossen Serien liegen viele Bände nahe beieinander."""
+    if not any(c["name"] == "Laufzeit" and c.get("kind") in ("short", "other", "long_unnamed") for c in checks):
+        return None
+    own_seq = scoring.seq_key(book.get("sequence"))
+    have = set(scoring.words(heard)) | set(scoring.words(" ".join(SPOKEN.get(w, w) for w in scoring.words(heard))))
+    import re
+    own = scoring.significant(re.split(r"[:(]| - ", book["title"])[0]) | scoring.significant(book["title"])
+    titles = book.get("seq_titles") or {}
+    for seq, rt in (book.get("seq_runtimes") or {}).items():
+        if seq == own_seq or seq not in titles or abs(rt - minutes) > max(3, rt * 0.005):
+            continue
+        key = scoring.significant(re.split(r"[:(]| - ", titles[seq])[0])
+        # Name des anderen Bandes vollständig gehört, und er ist mehr als der eigene oder der eigene fehlt weitgehend
+        if key and key <= have and (key - own or scoring.coverage(own, have) < 0.8):
+            return seq, titles[seq], rt
+    return None
+
+
+def other_edition(book: dict, minutes: int, text: str) -> dict | None:
+    from . import asinmatch
+    return asinmatch.other_edition(book, minutes, text)
+
+
+def use_edition(checks: list[dict], alt: dict, minutes: int) -> None:
+    """Prüfpunkte auf die gefundene Ausgabe umstellen; der Punkt «Ausgabe» trägt ASIN und Sprecher für die Ablage."""
+    from .diagnose import hm
+    narr = ", ".join(alt["narrators"][:3]) or "?"
+    for c in checks:
+        if c["name"] == "Laufzeit":
+            c.update(status="ok", kind="ok", text=f"{hm(minutes)}, die Ausgabe von {narr} bei Audible dauert {hm(alt['minutes'])}")
+        elif c["name"] == "Sprecher" and c["status"] == "warn":
+            c.update(status="ok", text=f"Sprecher passt zur Audible-Ausgabe {alt['asin']} ({narr})")
+    checks.append({"name": "Ausgabe", "status": "ok", "kind": "edition", "asin": alt["asin"], "narrator": ", ".join(alt["narrators"]),
+                   "minutes": alt["minutes"], "year": alt["year"], "text": f"Andere Audible-Ausgabe: {', '.join(x for x in (narr, alt['publisher'], alt['year']) if x)} ({alt['asin']}). "
+                   "Abgelegt wird mit ihrer ASIN und ihrem Sprecher"})
 
 
 SPOKEN = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "

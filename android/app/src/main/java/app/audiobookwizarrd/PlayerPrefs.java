@@ -3,6 +3,8 @@ package app.audiobookwizarrd;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.media3.session.CommandButton;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -36,6 +38,17 @@ final class PlayerPrefs {
         return s.repeat && endedAt > 0 && now - endedAt >= 0 && now - endedAt < REPEAT_MS;
     }
 
+    /** Symbol mit Sekundenzahl für die Medienbenachrichtigung; Android kennt nur 5, 10, 15 und 30 s, sonst ohne Zahl. */
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    static int skipIcon(int seconds, boolean forward) {
+        switch (seconds) {
+            case 5: return forward ? CommandButton.ICON_SKIP_FORWARD_5 : CommandButton.ICON_SKIP_BACK_5;
+            case 10: return forward ? CommandButton.ICON_SKIP_FORWARD_10 : CommandButton.ICON_SKIP_BACK_10;
+            case 15: return forward ? CommandButton.ICON_SKIP_FORWARD_15 : CommandButton.ICON_SKIP_BACK_15;
+            case 30: return forward ? CommandButton.ICON_SKIP_FORWARD_30 : CommandButton.ICON_SKIP_BACK_30;
+            default: return forward ? CommandButton.ICON_SKIP_FORWARD : CommandButton.ICON_SKIP_BACK;
+        }
+    }
     private static int bounded(JSONObject o, String key, int fallback, int min, int max) {
         int v = o.optInt(key, fallback);
         return Math.max(min, Math.min(max, v));

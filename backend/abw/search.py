@@ -1,5 +1,6 @@
 """Geführte und automatische Suche, Start von Downloads und deren Verfolgung."""
 import hashlib
+import logging
 import json
 import secrets
 import threading
@@ -9,9 +10,11 @@ from pathlib import Path
 
 import httpx
 
-from . import bundle, config, db, importer, integrity, plugins, scoring, torrent, usenet, verify
+from . import bundle, config, db, importer, integrity, links, plugins, scoring, torrent, unpack, usenet, verify
 
-BUILTIN = {"usenet": "Usenet", "audiobookbay": "AudioBookBay"}
+log = logging.getLogger("abw.search")
+
+BUILTIN = {"usenet": "Usenet", "audiobookbay": "Torrent"}
 
 
 def source_order() -> list[str]:
@@ -41,14 +44,9 @@ def _rank(r: dict) -> tuple:
 
 
 def can_start() -> bool:
-    """Mindestens eine Quelle kann suchen und den Download ihrem Client übergeben.
-
-    Ein eingerichteter Client allein genügt nicht. Usenet braucht Indexer und SABnzbd oder NZBGet,
-    AudioBookBay braucht Prowlarr-Indexer und den Torrent-Client, eine Erweiterung braucht beides:
-    configured() und can_start().
-    """
-    plugin_ready = any(s.configured() and s.can_start() for s in plugins.sources())
-    return (usenet.configured() and usenet.sab_configured()) or torrent.configured() or plugin_ready
+    """Mindestens eine Quelle kann suchen und den Treffer ihrem Client übergeben (Usenet braucht Indexer und Client)."""
+    return ((usenet.configured() and usenet.sab_configured()) or torrent.configured()
+            or any(s.configured() and s.can_start() for s in plugins.sources()))
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 BLOCKING = ("failed", "rejected")  # diese Releases werden nicht noch einmal angeboten
@@ -62,6 +60,9 @@ HIDE_DAYS = 30  # «1 Monat ausblenden»: so lange fehlt ein Treffer in der Ausw
 PACK_SPLIT_TEXT = ". Die Länge je Band passt zu Audible; aufgeteilt wird nach Bandnummer, Titel oder Laufzeit."  # aus diagnose.runtime_finding
 PACK_UNSPLIT_TEXT = (". Die Länge je Band passt zu Audible, aber welche Bände er enthält, liess sich nicht bestimmen: nicht aufgeteilt."
                      " Wird nicht als einzelner Band abgelegt; verwerfen oder später neu prüfen.")
+# Laufzeit-Befunde aus diagnose.runtime_finding, die auf eine andere Fassung desselben Bandes deuten können
+OTHER_VERSION = {"other", "short"}
+OTHER_VERSION_TEXT = ". Sonst passt alles: vielleicht eine andere Fassung. Ablegen, wenn sie dir recht ist, sonst verwerfen."
 _auto: dict[int, dict] = {}  # Serien-ID -> Stand der automatischen Suche
 
 
@@ -92,7 +93,35 @@ def book_ctx(book_id: int) -> tuple[dict, list[str]]:
         book["same_title_other_lang"] = head(b["title"]) in {head(o["title"]) for o in others}
         from . import variants
         book.update(variants.book_context(c, b))  # Sprecher-Fassung: gewünschter und andere Sprecher
+        book.update(series_context(c, b))
+        # Untertitel der anderen Bände: manche tragen ihren Namen nur dort («Star Wars: Thrawn Ascendancy» = «Chaos Rising»)
+        book["sib_subtitles"] = {r["title"]: f"{r['title']} {r['subtitle']}" for r in c.execute(
+            "SELECT title, subtitle FROM book WHERE edition_id=? AND id<>? AND subtitle IS NOT NULL AND title<>?", (b["edition_id"], book_id, b["title"]))}
     return book, siblings
+
+
+def series_context(c, b) -> dict:
+    """Teilreihen und andere Reihen des Autors für die Bewertung von Gesamtausgaben. «Lesser Evil» ist Band 17 von «Star Wars»
+    und Band 3 der «Ascendancy Trilogy»: ein Paket «Thrawn Ascendancy Trilogy» enthält es, «The Hand of Thrawn Duology» nicht.
+    series_more: Teilreihen des Buches mit Name, Nummer und Zuordnung ihrer Nummern zu den Bänden dieser Fassung.
+    other_series: Namen der übrigen Reihen desselben Autors bei Audible."""
+    ed = c.execute("SELECT audible_asin, name FROM edition WHERE id=?", (b["edition_id"],)).fetchone()
+    mine = json.loads(b["series_all"] or "[]")
+    more = []
+    for asin, name, seq in mine:
+        if asin == ed["audible_asin"] or db.norm(name) == db.norm(ed["name"]):
+            continue
+        mapping = {}
+        for r in c.execute("SELECT sequence, series_all FROM book WHERE edition_id=? AND series_all LIKE ?", (b["edition_id"], f'%"{asin}"%')):
+            sub = next((x[2] for x in json.loads(r["series_all"]) if x[0] == asin), None)
+            if (k := scoring.seq_key(sub)) and (u := scoring.seq_key(r["sequence"])):
+                mapping.setdefault(k, u)
+        more.append({"name": name, "seq": seq, "map": mapping})
+    own = {db.norm(ed["name"])} | {db.norm(x[1]) for x in mine}
+    keys = {db.norm(a) for a in (b["author"] or "").split(",") if a.strip()}
+    other = sorted({r["series_title"] for k in keys for r in c.execute(
+        "SELECT series_title FROM author_catalog WHERE author_norm=? AND lang=?", (k, b["lang"]))} - {None}, key=str)
+    return {"series_more": more, "other_series": [n for n in other if db.norm(n) not in own]}
 
 
 def book_info(book: dict) -> dict:
@@ -291,6 +320,75 @@ def _sure_single(book: dict, siblings: list[str], results: list[dict], blocked: 
     return False
 
 
+def _sources(book: dict) -> list[dict]:
+    """Quellen in Suchreihenfolge; active = wird für diesen Band gefragt (eingerichtet, Erweiterung passt zur Sprache)."""
+    return [{"key": x["key"], "name": x["name"],
+             "active": plugins.active_for(plugins.get(x["key"]), book) if x["key"] not in BUILTIN else x["active"]}
+            for x in sources_view()]
+
+
+def _ask(key: str, book: dict, enough=None, slow: list[str] | None = None) -> tuple[list[dict], list[str], list]:
+    """Eine Quelle fragen: (Treffer ohne Bewertung, Fehlermeldungen, von Prowlarr gesperrte Indexer)."""
+    if key == "usenet":
+        more, errs = usenet.search(book, enough=enough)
+        return more, errs, usenet.paused()
+    if key == "audiobookbay":
+        more, errs = torrent.search(usenet.abb_queries(book), enough=enough)
+        return more, errs, []
+    src = plugins.get(key)
+    try:
+        more, errs = src.search(plugins.queries_for(src, book, slow if slow is not None else usenet.slow_queries(book)))
+    except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
+        more, errs = [], [f"{src.name}: {exc}"]
+    return more, errs, []
+
+
+def guided_plan(book_id: int) -> dict:
+    """Start der Suche von Hand: Band, Quellen in Reihenfolge und die zuletzt gespeicherten Treffer, ohne eine Quelle zu fragen.
+    Danach fragt die Oberfläche die Quellen einzeln mit guided_source."""
+    book, siblings = book_ctx(book_id)
+    row = db.conn().execute("SELECT searched_at, payload FROM book_result WHERE book_id=?", (book_id,)).fetchone()
+    out = {"results": [], "errors": [], "queries": usenet.queries(book), "paused": []}
+    if row:
+        out = json.loads(row["payload"])
+        for r in out["results"]:
+            r.update(scoring.score(book, r, siblings))
+        _mark_blocked(book_id, out["results"])
+        out["results"].sort(key=_rank)
+    return {**out, "book": book_info(book), "sources": _sources(book), "searched_at": row["searched_at"] if row else None,
+            "cached": bool(row), "listed": _listed(book_id), "can_start": can_start(), "stop_score": config.SEARCH_STOP_SCORE}
+
+
+def guided_source(book_id: int, key: str, final: bool = False) -> dict:
+    """Eine Quelle für die Suche von Hand fragen. Ihre Treffer ersetzen in der gespeicherten Suche die alten derselben
+    Quelle, die übrigen bleiben. final=True: letzte Quelle einer Runde, in der alle gefragt wurden."""
+    book, siblings = book_ctx(book_id)
+    src = next((s for s in _sources(book) if s["key"] == key), None)
+    if not src:
+        raise LookupError(f"Unbekannte Quelle {key}")
+    if not src["active"]:
+        return {"results": [], "errors": [], "paused": [], "skipped": True, "searched_at": _now()}
+    more, errs, paused = _ask(key, book)
+    for r in more:
+        r.update(scoring.score(book, r, siblings))
+    _mark_blocked(book_id, more)
+    more.sort(key=_rank)
+    links.save_results(more)
+    c = db.conn()
+    row = c.execute("SELECT payload FROM book_result WHERE book_id=?", (book_id,)).fetchone()
+    old = json.loads(row["payload"]) if row else {"results": [], "paused": []}
+    merged = sorted([r for r in old["results"] if r.get("source") != key] + more, key=_rank)
+    out = {"book": book_info(book), "results": merged, "errors": errs, "sources": _sources(book), "queries": usenet.queries(book),
+           "paused": paused if key == "usenet" else old.get("paused", [])}
+    c.execute("INSERT OR REPLACE INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)", (book_id, _now(), json.dumps(out)))
+    unsure = open_unsure(merged)
+    if unsure:
+        c.execute("UPDATE book_search SET unsure=? WHERE book_id=? AND last_result='unsure'", (unsure, book_id))
+    elif final and not errs:
+        c.execute("UPDATE book_search SET last_result='none', unsure=0 WHERE book_id=? AND last_result='unsure'", (book_id,))
+    return {"results": more, "errors": errs, "paused": paused, "skipped": False, "searched_at": _now(), "listed": _listed(book_id)}
+
+
 def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
     """Alle Treffer der eingeschalteten Quellen mit Punktzahl und Begründung, beste zuerst.
 
@@ -310,9 +408,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
             out["results"].sort(key=_rank)
             return {**out, "book": book_info(book), "searched_at": row["searched_at"], "cached": True, "listed": _listed(book_id),
                     "can_start": can_start()}
-    sources = [{"key": x["key"], "name": x["name"],
-                "active": plugins.active_for(plugins.get(x["key"]), book) if x["key"] not in BUILTIN else x["active"]}
-               for x in sources_view()]
+    sources = _sources(book)
     enough = None
     if early_stop:
         blocked = (
@@ -337,21 +433,16 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
                 continue
             if enough and results and enough(results):
                 continue
-            more, errs = usenet.search(book, enough=enough)
-            paused = usenet.paused()
+            more, errs, paused = _ask(key, book, enough)
         elif key == "audiobookbay":
             if not torrent.configured() or (enough and enough(results)):
                 continue
-            more, errs = torrent.search(usenet.abb_queries(book))
+            more, errs, _ = _ask(key, book, enough)
         else:
-            src = plugins.get(key)
-            if not plugins.active_for(src, book) or sure():
+            if not plugins.active_for(plugins.get(key), book) or sure():
                 continue
             slow = slow or usenet.slow_queries(book)
-            try:
-                more, errs = src.search(slow)
-            except Exception as exc:  # noqa: BLE001 - eine Erweiterung darf die Suche nicht abbrechen
-                more, errs = [], [f"{src.name}: {exc}"]
+            more, errs, _ = _ask(key, book, slow=slow)
         results += more
         errors += errs
     for r in results:
@@ -362,6 +453,7 @@ def guided(book_id: int, fresh: bool = True, early_stop: bool = False) -> dict:
            "results": results, "errors": errors, "sources": sources, "queries": usenet.queries(book), "paused": paused}
     # Treffer aufbewahren (ohne Download-Adressen), damit sie später sofort wieder da sind
     c.execute("INSERT OR REPLACE INTO book_result(book_id, searched_at, payload) VALUES(?,?,?)", (book_id, _now(), json.dumps(out)))
+    links.save_results(results)  # Download-Adressen dazu, damit «Download» auch Tage später ohne neue Suche geht
     # Liste «Treffer wählen» nachführen: zeigt die frische Suche keinen unsicheren Treffer mehr, fällt der Band heraus
     unsure = open_unsure(results)
     if unsure:
@@ -393,7 +485,11 @@ def active_download(book_id: int):
     return db.conn().execute(f"SELECT * FROM download WHERE book_id=? AND state IN ({q})", (book_id, *ACTIVE)).fetchone()
 
 
-def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False) -> int:
+class AlreadyRejected(ValueError):
+    """Der Treffer wurde schon geladen und verworfen; von Hand darf man ihn trotzdem nochmals laden."""
+
+
+def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False, retry: bool = False) -> int:
     book, _ = book_ctx(book_id)
     # Ersatz für ein beschädigtes Buch im Bestand, oder Qualitäts-Upgrade: wird nach der Prüfung mit dem Bestand verglichen
     damaged = bool(book["owned"]) and (upgrade or integrity.is_damaged(book_id))
@@ -406,8 +502,8 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False)
         raise ValueError(f"Dieses Hörbuch liegt schon im Bestand ({where}). Audible führt es doppelt.")
     if active_download(book_id) or db.conn().execute(f"SELECT 1 FROM ({db.BUSY_TWIN}) WHERE id=?", (book_id,)).fetchone():
         raise ValueError("Für dieses Buch läuft schon ein Download")
-    if release.get("guid") and (why := rejected_reasons(book_id).get(release["guid"])):
-        raise ValueError(f"Dieser Treffer wurde schon geladen und bei der Prüfung verworfen, ein zweiter Download bringt dasselbe: {why[:300]}")
+    if not retry and release.get("guid") and (why := rejected_reasons(book_id).get(release["guid"])):
+        raise AlreadyRejected(f"Dieser Treffer wurde schon geladen und bei der Prüfung verworfen, ein zweiter Download bringt dasselbe: {why[:300]}")
     if auto and release.get("guid") and (why := technical_failure_reasons(book_id).get(release["guid"])):
         raise ValueError(f"Dieser Treffer ist beim Abruf gescheitert; die Automatik startet ihn nicht erneut: {why[:300]}")
     # Ein Sammelband passt auf mehrere Bände: derselbe Treffer wird nur einmal geladen und dann aufgeteilt
@@ -454,12 +550,19 @@ def track(progress=lambda msg: None) -> str:
         return "Keine laufenden Downloads"
     st: dict = {}
     nzb = [r for r in rows if r["source"] == "usenet"]
+    # Jede Quelle für sich: fällt ein Client aus, werden die übrigen Downloads trotzdem nachgeführt
     if nzb and usenet.sab_configured():
-        by_id = usenet.status({r["client_id"] for r in nzb})
-        st.update({r["id"]: by_id[r["client_id"]] for r in nzb if r["client_id"] in by_id})
+        try:
+            by_id = usenet.status({r["client_id"] for r in nzb})
+            st.update({r["id"]: by_id[r["client_id"]] for r in nzb if r["client_id"] in by_id})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Usenet-Stand nicht abgefragt: %s", exc)
     tor = [dict(r) for r in rows if r["source"] == "audiobookbay"]
     if tor and torrent.configured():
-        st.update(torrent.status(tor))
+        try:
+            st.update(torrent.status(tor))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Torrent-Stand nicht abgefragt: %s", exc)
     for src in plugins.sources():
         own = [dict(r) for r in rows if r["source"] == src.key]
         if own and src.configured():
@@ -479,10 +582,16 @@ def track(progress=lambda msg: None) -> str:
     return f"{len(rows)} laufende Downloads, {done} angekommen, {failed} fehlgeschlagen"
 
 
-def downloads(limit: int = 100) -> list[dict]:
+OPEN_STATES = ("verified", "review", "queued", "downloading", "arrived", "imported")
+
+
+def downloads(limit: int = 100, keep_open: bool = False) -> list[dict]:
+    """Neueste Downloads. Mit keep_open zusätzlich alle offenen, auch wenn sie älter als die Grenze sind."""
+    where = f"WHERE d.id IN (SELECT id FROM download ORDER BY id DESC LIMIT ?) OR d.state IN ({','.join('?' * len(OPEN_STATES))})" if keep_open else ""
     rows = db.conn().execute(
         "SELECT d.*, b.title book_title, b.sequence, b.lang, b.owned, e.name series, e.series_id FROM download d JOIN book b ON b.id=d.book_id"
-        " LEFT JOIN edition e ON e.id=b.edition_id ORDER BY d.id DESC LIMIT ?", (limit,)).fetchall()
+        f" LEFT JOIN edition e ON e.id=b.edition_id {where} ORDER BY d.id DESC" + ("" if keep_open else " LIMIT ?"),
+        (limit, *OPEN_STATES) if keep_open else (limit,)).fetchall()
     out = []
     for r in rows:
         d = {**dict(r), "reasons": json.loads(r["reasons"] or "[]"), "checks": json.loads(r["checks"] or "[]"), "plan": None,
@@ -552,6 +661,10 @@ def verify_arrived(progress=lambda msg: None) -> str:
     rows = c.execute("SELECT * FROM download WHERE state='arrived'").fetchall()
     res = {"passed": 0, "review": 0, "rejected": 0}
     for r in rows:
+        if r["source"] != "usenet" and r["parent_id"] is None:  # SABnzbd entpackt selbst
+            progress(f"Entpackt «{r['release_title'][:60]}»")
+            for err in unpack.unpack(importer.source_dir(dict(r))):
+                log.warning("Download %s: %s", r["id"], err)
         # Sammelband-Erkennung je Download direkt vor seiner Prüfung, nicht vorab für alle: sonst wartet das erste Buch,
         # bis jeder angekommene Download gemessen ist. Die Laufzeiten bleiben für die Prüfung zwischengespeichert.
         if r["bundle"] is None and r["parent_id"] is None:
@@ -575,6 +688,13 @@ def verify_arrived(progress=lambda msg: None) -> str:
             # nicht still verwerfen, sondern unter «Entscheiden» zeigen. Als einzelner Band ablegen lässt er sich nicht.
             pack["text"] = pack["text"].removesuffix(PACK_SPLIT_TEXT) + PACK_UNSPLIT_TEXT
             v["verdict"] = "review"
+        fails = [x for x in v["checks"] if x["status"] == "fail"]
+        if v["verdict"] == "rejected" and not r["replaces"] and fails and all(x.get("kind") in OTHER_VERSION for x in fails):
+            # Nur die Laufzeit weicht ab, alles andere passt: oft eine andere Aufnahme desselben Buches (anderer Sprecher,
+            # andere Ausgabe). Nicht still verwerfen, sondern unter «Entscheiden» zeigen; abgelegt wird nur von Hand.
+            for x in fails:
+                x["status"], x["text"] = "warn", x["text"] + OTHER_VERSION_TEXT
+            v["verdict"] = "review"
         state = {"passed": "verified", "review": "review", "rejected": "rejected"}[v["verdict"]]
         error = next((x["text"] for x in v["checks"] if x["status"] == "fail"), None)
         if r["replaces"] and v["verdict"] != "rejected":
@@ -588,9 +708,9 @@ def verify_arrived(progress=lambda msg: None) -> str:
             v["checks"].append({"name": "Vergleich mit Bestand", "status": "warn" if cmp["better"] else "fail", "text": cmp["text"]})
             state, error = ("review", None) if cmp["better"] else ("rejected", cmp["text"])
             v["verdict"] = "review" if cmp["better"] else "rejected"
-        elif r["misfit"]:
+        elif r["misfit"] and not r["replaces"]:
             # Aus einem Sammelband nach Titel herausgelöst, obwohl die Laufzeit nicht passt: nie automatisch ablegen oder verwerfen,
-            # sondern einzeln unter «Entscheiden»
+            # sondern einzeln unter «Entscheiden». Liegt der Band schon im Bestand, bleibt der und der Download ist verworfen.
             v["checks"].append({"name": "Sammelband", "status": "warn", "text": "Nach Titel aus dem Sammelband herausgelöst, die Laufzeit passt "
                                 "nicht zu Audible. Bitte von Hand ablegen oder verwerfen."})
             state, v["verdict"] = "review", "review"
@@ -740,8 +860,16 @@ def import_download(download_id: int, overwrite: bool = False) -> str:
     if d.get("replaces"):
         raise ValueError("Dieses Buch liegt schon im Bestand; möglich ist nur «Bestand ersetzen»")
     book, _ = book_ctx(d["book_id"])
+    # Die Prüfung hat eine andere Audible-Ausgabe erkannt: mit deren ASIN und Sprecher ablegen und im Katalog führen
+    alt = next((x for x in json.loads(d.get("checks") or "[]") if x.get("kind") == "edition"), None)
+    if alt:
+        book = {**book, "asin": alt["asin"], "narrator": alt["narrator"] or book.get("narrator"),
+                **({"release_date": f"{alt['year']}-01-01"} if alt.get("year") else {})}
     target = importer.execute(book, d, overwrite=overwrite)
     db.conn().execute("UPDATE download SET state='imported', imported_to=?, updated=? WHERE id=?", (target, _now(), download_id))
+    if alt:
+        db.conn().execute("UPDATE book SET asin=?, narrator=?, audible_min=? WHERE id=?",
+                          (book["asin"], book["narrator"], alt.get("minutes"), book["id"]))
     try:
         abs_mod.scan(book["lang"], target)
     except Exception:
@@ -916,8 +1044,13 @@ def auto_run(progress=lambda msg: None) -> str:
             unsure = open_unsure(found["results"])
             best = best_sure(found["results"])
             if best:
-                grab(b["id"], best, auto=True)
-                result = "started"
+                try:
+                    grab(b["id"], best, auto=True)
+                    result = "started"
+                except torrent.IndexerLocked as exc:
+                    # Prowlarr hat den Indexer zwischen Suche und Download gesperrt: nach der Sperre wie unten neu suchen
+                    result = "error"
+                    until = (exc.until or datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
             else:
                 result = "unsure" if unsure else "none"
                 if found["errors"] and not hits:
@@ -1038,7 +1171,7 @@ def auto_overview() -> dict:
             "auto_cleanup": db.stored("auto_cleanup") == "1", "auto_ebook": db.stored("auto_ebook") == "1",
             "auto_ebook_upcoming": db.stored("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.stored("auto_ebook_listening") == "1", "notify_ebook": db.stored("notify_ebook") == "1", "auto_author_series": db.stored("auto_author_series") == "1",
             "auto_integrity": db.stored("auto_integrity") == "1", "integrity": integrity.stats(),
-            "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1", "auto_asin": db.stored("auto_asin") == "1", "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),
+            "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1", "auto_asin": db.stored("auto_asin") == "1", "update_check": db.stored("update_check") == "1", "update": __import__("abw.updates", fromlist=["status"]).status(), "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),
             "min_free_gb": float(db.stored("min_free_gb") or 0), "space": __import__("abw.space", fromlist=["status"]).status(),
             "paused": db.stored("auto_paused") == "1", "batch": int(db.stored("auto_batch")), "open": total, "due": due, "never": never, "unsure": unsure,
             "import_enabled": config.IMPORT_ENABLED}

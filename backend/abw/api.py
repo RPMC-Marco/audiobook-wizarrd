@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, newznab, notifications, notify, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -32,6 +32,7 @@ def startup() -> None:
                            "'mkdir -p data && sudo chown 1000:1000 data'.")
     db.init()
     config.reload(db.conn())  # in der Oberfläche gespeicherte Einstellungen
+    restructure.resume()  # Neustart mitten in «alle verschieben»: Pause wie vorher
     try:
         if name := auth.admin_from_env():
             print(f"ABW: administrator '{name}' created from ABW_ADMIN_USER", flush=True)
@@ -75,6 +76,11 @@ def cover_of(b) -> str | None:
     if not b:
         return None
     return f"/api/cover/{b['abs_item_id']}" if b["abs_item_id"] else b["cover_url"]
+
+
+def _started(p) -> bool:
+    """Angehört oder fertig: Fortschritt über 1 % (wie die Anzeige «% gehört»)."""
+    return bool(p) and (p[1] or (p[0] or 0) > 0.01)
 
 
 def progress_of(user_id: int | None) -> dict:
@@ -197,6 +203,7 @@ def load(user_id: int | None = None) -> dict:
             "hours": round(_mean_editions(eds) / 60),
             "hours_editions": sum(1 for e in eds if any(b["owned"] and b["runtime_min"] for b in e["_books"])),
             "listened": sum(1 for b in owned_books if prog.get(b["id"], (0, False))[1]), "owned": len(owned_books),
+            "started": sum(1 for b in owned_books if _started(prog.get(b["id"]))),
             "auto": series_auto.get(s["id"], True), "ended": s["id"] in series_ended,
             "rating": ratings.summary([x for b in allb for x in stars_all.get(b["id"], [])], [x for b in allb for x in stars_mine.get(b["id"], [])]),
             "editions": eds,
@@ -296,6 +303,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
             "missing": states["missing"] + states["searching"] + states["failed"],
             "hours": round(sum(b["runtime_min"] or 0 for b in owned) / 60),
             "listened": sum(1 for b in owned if prog.get(b["id"], (0, False))[1]), "owned": len(owned), "total": len(items),
+            "started": sum(1 for b in owned if _started(prog.get(b["id"]))),
             "langs": langs, "titles": [b["title"] for b, _ in items],  # für die Suche der Serienansicht
             "rating": ratings.summary([x for b, _ in items for x in stars_all.get(b["id"], [])], [x for b, _ in items for x in stars_mine.get(b["id"], [])]),
         }
@@ -346,6 +354,77 @@ def series_detail(sid: int, request: Request):
     d["abs_url"] = config.ABS_PUBLIC_URL
     d["can_mark"] = listened.status(request.state.user["id"])
     return d
+
+
+class Place(BaseModel):
+    lang: str
+    library: str
+
+
+@app.get("/api/series/{sid}/library")
+def series_library(sid: int, request: Request):
+    """Bibliothek je Sprachfassung und was ein Administrator wählen darf (nur solange kein Band im Bestand liegt)."""
+    u = me(request)
+    c = db.conn()
+    out = []
+    for e in c.execute("SELECT lang, MAX(library) library, MAX(EXISTS (SELECT 1 FROM book b WHERE b.edition_id=edition.id AND b.owned=1)) owned"
+                       " FROM edition WHERE series_id=? GROUP BY lang", (sid,)):
+        lib = e["library"] or config.main_lib(e["lang"])
+        opts = placement.options(u, e["lang"]) if not e["owned"] and u.get("role") == "admin" else []
+        out.append({"lang": e["lang"], "library": lib, "name": placement.lib_name(lib) if lib else None, "locked": bool(e["owned"]),
+                    "multi": len(placement.ranked(e["lang"])) > 1, "options": opts if len(opts) > 1 else []})
+    return out
+
+
+@app.post("/api/series/{sid}/library")
+def series_library_set(sid: int, body: Place, request: Request):
+    return _place(request, body, series_id=sid)
+
+
+@app.post("/api/books/{bid}/library")
+def book_library_set(bid: int, body: Place, request: Request):
+    return _place(request, body, book_id=bid)
+
+
+def _place(request: Request, body: Place, **ref):
+    try:
+        placement.choose(me(request), body.lang, body.library, **ref)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc))
+    return {"ok": True}
+
+
+@app.get("/api/placement")
+def placement_get():
+    """Ablageregeln mit den Bibliotheken und den Werten zum Anklicken."""
+    rules = placement.load()
+    libs = [{"id": x, "name": placement.lib_name(x), "lang": config.LIBS[x]["lang"], "main": config.LIBS[x]["main"]}
+            for lang in config.LANGS for x in placement.ranked(lang, rules)]
+    return {"libs": libs, "rules": rules["rules"], "values": placement.values()}
+
+
+class Rules(BaseModel):
+    order: list[str] = []
+    rules: dict[str, list[dict]] = {}
+
+
+@app.put("/api/placement")
+def placement_put(body: Rules):
+    return placement.save(body.model_dump())
+
+
+class Preview(BaseModel):
+    lang: str
+    conds: list[dict] = []
+
+
+@app.post("/api/placement/preview")
+def placement_preview(body: Preview):
+    return {"count": placement.preview(body.lang, placement.clean_conds(body.conds))}
 
 
 class Monitor(BaseModel):
@@ -399,6 +478,43 @@ def unlink(sid: int, edition_id: int):
 class Pair(BaseModel):
     de: int  # übersetzte Fassung (Deutsch oder Französisch); der Name bleibt für bestehende Clients
     en: int  # englisches Original
+
+@app.post("/api/series/{sid}/remove")
+def remove_series(sid: int):
+    c = db.conn()
+    if not c.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
+        raise HTTPException(404, "Serie nicht gefunden")
+    editions = "SELECT id FROM edition WHERE series_id=?"
+    books = f"SELECT id FROM book WHERE edition_id IN ({editions})"
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if c.execute(f"SELECT 1 FROM book WHERE owned=1 AND edition_id IN ({editions})", (sid,)).fetchone():
+            raise HTTPException(409, "Von dieser Serie liegen Bücher im Bestand")
+        if c.execute(f"SELECT 1 FROM download WHERE book_id IN ({books})"
+                     " AND state IN ('queued','downloading','arrived','verified','review','imported')", (sid,)).fetchone():
+            raise HTTPException(409, "Für diese Serie läuft noch ein Download")
+        # Automatik «Serien des Autors» soll die Serie nicht wieder anlegen
+        c.execute("INSERT OR IGNORE INTO author_auto(lang, series_asin, author_norm, created)"
+                  " SELECT lang, audible_asin, '', ? FROM edition WHERE series_id=? AND audible_asin IS NOT NULL",
+                  (datetime.now(timezone.utc).isoformat(), sid))
+        for table in ("toread", "toread_rec"):
+            c.execute(f"DELETE FROM {table} WHERE (kind='edition' AND ref_id IN ({editions}))"
+                      f" OR (kind='book' AND ref_id IN ({books}))", (sid, sid))
+        for table in ("toread_dismiss", "toread_skip", "edition_alias"):
+            c.execute(f"DELETE FROM {table} WHERE edition_id IN ({editions})", (sid,))
+        for table in ("book_search", "ebook_job", "user_progress"):
+            c.execute(f"DELETE FROM {table} WHERE book_id IN ({books})", (sid,))
+        for table in ("follow", "follow_mute"):
+            c.execute(f"DELETE FROM {table} WHERE kind='series' AND key=?", (str(sid),))
+        c.execute("DELETE FROM watchlist WHERE series_id=?", (sid,))
+        c.execute(f"DELETE FROM book WHERE edition_id IN ({editions})", (sid,))
+        c.execute("DELETE FROM edition WHERE series_id=?", (sid,))
+        c.execute("DELETE FROM series WHERE id=?", (sid,))
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+        raise
+    return {"ok": True}
 
 
 @app.get("/api/pairs")
@@ -461,10 +577,11 @@ def external(request: Request) -> bool:
 
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
-# anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
-USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
+# anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
+METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
+USER_READ = re.compile(r"^/api/(news|wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+USER_WRITE = re.compile(r"^/api/(news/seen|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
@@ -479,7 +596,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
 TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
-                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*)$")
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*|system/env)$")
 
 
 # Bücher und Serien aus Bibliotheken, die ein Benutzer in Audiobookshelf nicht sieht, gibt es für ihn auch in ABW nicht.
@@ -488,6 +605,14 @@ BOOK_PATH = re.compile(r"^/api/(?:player/book|books|ratings/book|toread/book)/(\
 SERIES_PATH = re.compile(r"^/api/series/(\d+)(?:/|$)")
 EDITION_PATH = re.compile(r"^/api/(?:ratings/edition|toread/edition|toread/suggest)/(\d+)(?:/|$)")
 ACCESS = ((BOOK_PATH, libraries.book_visible), (SERIES_PATH, libraries.series_visible), (EDITION_PATH, libraries.edition_visible))
+
+
+@app.middleware("http")
+async def server_version(request: Request, call_next):
+    """Version in jeder Antwort: eine schon offene Oberfläche erkennt daran ein Update und lädt neu."""
+    response = await call_next(request)
+    response.headers["X-ABW-Version"] = __version__
+    return response
 
 
 @app.middleware("http")
@@ -543,18 +668,25 @@ async def guard(request: Request, call_next):
             return JSONResponse({"detail": i18n.tr(NO_PASSWORD)}, status_code=403)
         api_key = request.headers.get("x-api-key") or (request.headers.get("authorization", "")[7:]
                                                         if request.headers.get("authorization", "").lower().startswith("bearer abw_") else "")
+        # Kennzahlen auch mit ?key=…: viele Prometheus-Einrichtungen können je Ziel keinen Header senden
+        api_key = api_key or (request.query_params.get("key", "") if path in METRICS_PATHS else "")
         if api_key:
             # API-Schlüssel: dieselben Rechte wie der Benutzer, auch wenn ABW ohne Passwort läuft
             user = auth.token_user(api_key, "api")
             if not user:
                 return JSONResponse({"detail": i18n.tr("API-Schlüssel ungültig.")}, status_code=401)
             request.state.user = user
+            if user.get("scope") == "metrics" and path not in METRICS_PATHS:
+                return JSONResponse({"detail": i18n.tr("Dieser Schlüssel gilt nur für die Kennzahlen.")}, status_code=403)
             if user["role"] != "admin" and not (USER_READ if request.method in ("GET", "HEAD") else USER_WRITE).match(path):
                 return JSONResponse({"detail": i18n.tr("Das darf nur ein Administrator.")}, status_code=403)
             return await call_next(request)
         if on:
             user = auth.session_user(request.cookies.get(auth.COOKIE))
             request.state.user = user
+            app_version = (request.headers.get("x-abw-app") or "").strip()
+            if user and player.APP_VERSION.fullmatch(app_version):
+                auth.seen_app(user["id"], app_version)
             if not path.startswith("/api/auth/"):
                 if not user:
                     return JSONResponse({"detail": i18n.tr("Bitte anmelden.")}, status_code=401)
@@ -673,8 +805,8 @@ def auth_password(body: Password, request: Request, response: Response):
                 raise HTTPException(401, "Bitte anmelden.")
             if auth.blocked(_ip(request)):
                 raise HTTPException(403, "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.")
-            if not auth.has_password(u["id"]):
-                raise HTTPException(400, "Du meldest dich mit deinem Audiobookshelf-Passwort an. Ändern kannst du es in Audiobookshelf.")
+            if not auth.has_password(u["id"]) and not auth.linked(auth.get(u["id"])):
+                raise HTTPException(400, "Für dieses Konto gibt es kein Passwort")
             if not auth.password_ok(u["name"], body.current):
                 auth.fail(_ip(request))
                 raise HTTPException(403, "Das bisherige Passwort stimmt nicht")
@@ -750,6 +882,8 @@ def user_edit(user_id: int, body: EditUser):
         raise HTTPException(404, str(exc))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except ConnectionError as exc:
+        raise HTTPException(503, str(exc))
     return {"ok": True}
 
 
@@ -818,6 +952,7 @@ def abs_user_import(body: AbsImport):
 
 class AbsLink(BaseModel):
     abs_user_id: str | None = None  # ohne Angabe: Verknüpfung trennen
+    password: str | None = None  # beim Trennen: eigenes ABW-Passwort für Konten, die bisher das aus Audiobookshelf nutzten
 
 
 @app.post("/api/users/{user_id}/abs")
@@ -828,6 +963,8 @@ def user_abs_link(user_id: int, body: AbsLink):
             a = next((x for x in _abs_users() if x["id"] == body.abs_user_id), None)
             if not a:
                 raise HTTPException(404, "Dieses Konto gibt es in Audiobookshelf nicht")
+        elif body.password:
+            auth.set_password(user_id, body.password, local=True)
         auth.link_abs(user_id, a)
     except LookupError as exc:
         raise HTTPException(404, str(exc))
@@ -838,6 +975,23 @@ def user_abs_link(user_id: int, body: AbsLink):
 
 
 # ---------- Eigenes Konto: Goodreads, Markierungen, Benachrichtigungen ----------
+
+@app.get("/api/news")
+def news_state(request: Request):
+    """«Was ist neu»: welche Neuerungen der Benutzer noch nicht gesehen hat (Texte in der Oberfläche)."""
+    return news.state(me(request)["id"])
+
+
+class NewsSeen(BaseModel):
+    server: str | None = None
+    app: str | None = None
+
+
+@app.post("/api/news/seen")
+def news_seen(body: NewsSeen, request: Request):
+    news.seen(me(request)["id"], body.server, body.app)
+    return {"ok": True}
+
 
 @app.get("/api/me")
 def me_info(request: Request):
@@ -1201,6 +1355,8 @@ def config_put(body: ConfigSave):
                 value = newznab.with_keys(value, config.raw(name))
                 if err := newznab.problem(value):
                     raise HTTPException(400, err)
+            if f.kind == "score" and value and not (value.isdigit() and 1 <= int(value) <= 100):
+                raise HTTPException(400, f"{name}: eine Zahl von 1 bis 100")
             if f.kind == "region" and value and value.lower() not in config.REGIONS:
                 raise HTTPException(400, f"{name}: unbekannter Audible-Store")
             if f.kind == "scheme" and (err := folders.problem(value, single=name == "FOLDER_SINGLE")):
@@ -1219,12 +1375,14 @@ def config_put(body: ConfigSave):
 class FolderPreview(BaseModel):
     series: str
     single: str
+    safe: bool | None = None
+    replace: str | None = None  # Ersetzungen wie FOLDER_REPLACE, noch nicht gespeichert
 
 
 @app.post("/api/config/folders")
 def config_folders(body: FolderPreview):
     """Beispiele zum Ordnerschema, ohne zu speichern; dazu die Vorlagen."""
-    r = folders.preview(body.series, body.single)
+    r = folders.preview(body.series, body.single, body.safe, body.replace)
     return {**r, "text": i18n.tr(r["text"]), "presets": {k: {"series": a, "single": b} for k, (a, b) in folders.PRESETS.items()}}
 
 
@@ -1265,23 +1423,42 @@ TORRENT_NAMES = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "
 
 @app.get("/api/settings")
 def settings():
-    src = lambda name, ok, hint: {"name": name, "ok": bool(ok), "hint": hint}
+    # key: feste Kennung für die Verwaltung (welche Karte den Dienst zeigt); Namen und Hinweise werden übersetzt
+    src = lambda key, name, ok, hint: {"key": key, "name": name, "ok": bool(ok), "hint": hint}
     return {
         "users": auth.users(),
         "sources": [
-            src("Audiobookshelf", config.abs_token(), "Bestand, Nutzer, Hörfortschritt, Cover"),
-            src("Usenet (Prowlarr)", usenet.prowlarr_ready(), "Suche nach Hörbüchern und E-Books"),
-            *([src("Usenet (Newznab)", True, f"{len(config.NEWZNAB_INDEXERS)} Indexer ohne Prowlarr")] if config.NEWZNAB_INDEXERS else []),
-            src("NZBGet" if config.USENET_CLIENT == "nzbget" else "SABnzbd", usenet.sab_configured(), "Download aus dem Usenet"),
-            src(f"AudioBookBay ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
-            src("EBookBay, Internet Archive", ebook.torrent_ready(), "E-Books als Torrent"),
-            *[src(*d) for s in plugins.sources() for d in (s.diagnose() if hasattr(s, "diagnose") else [(s.name, s.configured(), "Erweiterung")])],
-            *[src("Erweiterung", False, e) for e in plugins.errors],
-            src("ntfy", notify.configured() and config.secret("NTFY_TOKEN"), "Meldungen aufs Handy" if notify.configured() and config.secret("NTFY_TOKEN") else "Adresse, Thema oder Schlüssel fehlt"),
-            src("Webhook", notify.webhook_configured(), "Meldungen an Discord, Slack, Teams oder eigenen Empfänger" if notify.webhook_configured() else "Keine Webhook-Adresse"),
-            src("Ablage in die Bibliothek", config.IMPORT_ENABLED, "ABW darf Bücher in die Bibliothek legen"),
+            src("abs", "Audiobookshelf", config.abs_token(), "Bestand, Nutzer, Hörfortschritt, Cover"),
+            src("prowlarr", "Usenet (Prowlarr)", usenet.prowlarr_ready(), "Suche nach Hörbüchern und E-Books"),
+            *([src("newznab", "Usenet (Newznab)", True, f"{len(config.NEWZNAB_INDEXERS)} Indexer ohne Prowlarr")] if config.NEWZNAB_INDEXERS else []),
+            src("usenet", "NZBGet" if config.USENET_CLIENT == "nzbget" else "SABnzbd", usenet.sab_configured(), "Download aus dem Usenet"),
+            src("torrent", f"Torrent ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
+            src("ebook_torrent", "E-Book-Torrents", ebook.torrent_ready(), "E-Books als Torrent"),
+            *[src("plugin", *d) for s in plugins.sources() for d in (s.diagnose() if hasattr(s, "diagnose") else [(s.name, s.configured(), "Erweiterung")])],
+            *[src("plugin", "Erweiterung", False, e) for e in plugins.errors],
+            src("ntfy", "ntfy", notify.configured() and config.secret("NTFY_TOKEN"), "Meldungen aufs Handy" if notify.configured() and config.secret("NTFY_TOKEN") else "Adresse, Thema oder Schlüssel fehlt"),
+            src("webhook", "Webhook", notify.webhook_configured(), "Meldungen an Discord, Slack, Teams oder eigenen Empfänger" if notify.webhook_configured() else "Keine Webhook-Adresse"),
+            src("import", "Ablage in die Bibliothek", config.IMPORT_ENABLED, "ABW darf Bücher in die Bibliothek legen"),
         ],
     }
+
+
+@app.get("/api/system/env")
+def system_env():
+    """Werte, die nur in der Datei .env oder beim Bau des Images gesetzt werden: zum Nachsehen in der Verwaltung, ohne Geheimnisse."""
+    admin_pw = bool(os.environ.get("ABW_ADMIN_PASSWORD") or os.environ.get("ABW_ADMIN_PASSWORD_FILE"))
+    user = os.environ.get("ABW_ADMIN_USER", "").strip()
+    # value: Pfad oder Name, bleibt wie er ist; text: Zustand in Worten, wird übersetzt
+    item = lambda env, label, hint, value=None, text=None: {"env": env, "label": label, "hint": hint, "value": value, "text": text}
+    return [
+        item("ABW_ADMIN_USER", "Erster Administrator ohne Browser",
+             "Wirkt nur, solange es noch keinen Benutzer gibt" + ("" if not user else " · Passwort gesetzt" if admin_pw else " · Passwort fehlt"),
+             value=user or None, text=None if user else "nicht gesetzt"),
+        item("ABW_DATA_DIR", "Datenordner", "Datenbank, Sicherungen und Zwischenspeicher", value=str(config.DATA_DIR)),
+        item("ABW_PLUGINS_DIR", "Ordner der Erweiterungen", f"{len(plugins.sources())} geladen", value=os.environ.get("ABW_PLUGINS_DIR", "/plugins")),
+        item("ABW_WHISPER", "Spracherkennung der Ansage", "Beim Bau des Images mit ABW_WHISPER=1",
+             text="im Image enthalten" if verify.speech_available() else "nicht im Image"),
+    ]
 
 
 # ---------- Suche und Downloads ----------
@@ -1295,6 +1472,23 @@ def book_search(book_id: int, fresh: int = 0):
         raise HTTPException(404, str(exc))
 
 
+@app.get("/api/books/{book_id}/search/plan")
+def book_search_plan(book_id: int):
+    """Suche von Hand: Quellen und gespeicherte Treffer; danach fragt die Oberfläche jede Quelle einzeln."""
+    try:
+        return search.guided_plan(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/search/source/{key}")
+def book_search_source(book_id: int, key: str, final: int = 0):
+    try:
+        return search.guided_source(book_id, key, final=bool(final))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
 class Grab(BaseModel):
     source: str = "usenet"
     guid: str
@@ -1303,16 +1497,24 @@ class Grab(BaseModel):
     size: int | None = None
     score: int | None = None
     reasons: list = []
+    retry: bool = False  # schon verworfenen Treffer trotzdem nochmals laden
 
 
 @app.post("/api/books/{book_id}/grab")
 def book_grab(book_id: int, body: Grab):
     try:
-        return {"download_id": search.grab(book_id, body.model_dump())}
-    except (ValueError, LookupError) as exc:
+        return {"download_id": search.grab(book_id, body.model_dump(exclude={"retry"}), retry=body.retry)}
+    # X-ABW-Code sagt der Oberfläche, welchen zweiten Schritt sie anbieten kann
+    except search.AlreadyRejected as exc:
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "rejected"})
+    except LookupError as exc:  # Treffer nicht mehr abrufbar: neu suchen
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "gone"})
+    except torrent.IndexerLocked as exc:  # die neue Suche lässt den gesperrten Indexer weg
+        raise HTTPException(409, str(exc), headers={"X-ABW-Code": "locked"})
+    except ValueError as exc:
         raise HTTPException(409, str(exc))
-    except Exception as exc:
-        raise HTTPException(502, f"Der Download liess sich nicht starten: {exc}")
+    except Exception as exc:  # Indexer, Client oder Verbindung gestört: oft nur vorübergehend
+        raise HTTPException(502, f"Der Download liess sich nicht starten: {exc}", headers={"X-ABW-Code": "retry"})
 
 
 class HideHit(BaseModel):
@@ -1363,7 +1565,8 @@ def review():
     covers = {r["id"]: cover_of(r) for r in c.execute(
         "SELECT id, abs_item_id, cover_url FROM book WHERE id IN (SELECT book_id FROM download UNION SELECT book_id FROM book_search)")}
     decide, active, history = [], [], []
-    for d in search.downloads(300):
+    # Offene Fälle immer laden, sonst fehlen ältere unter «Entscheiden», obwohl das Abzeichen sie zählt
+    for d in search.downloads(300, keep_open=True):
         d["cover"] = covers.get(d["book_id"])
         if d["state"] in ("verified", "review"):
             # Ein anderer Sprecher erklärt meist auch die übrigen Abweichungen, darum zuerst
@@ -1526,7 +1729,7 @@ def admin_overview():
         " ORDER BY d.updated DESC LIMIT 8")]
     return {"metrics": metrics.collect(), "paused": db.stored("auto_paused") == "1",
             "done_week": c.execute("SELECT COUNT(*) FROM download WHERE state='done' AND updated>=?", (week,)).fetchone()[0],
-            "failed_tasks": failed, "recent": recent}
+            "failed_tasks": failed, "recent": recent, "update": updates.status()}
 
 
 @app.get("/api/automation")
@@ -1550,8 +1753,10 @@ class Automation(BaseModel):
     auto_embed: bool | None = None
     auto_upgrade: bool | None = None
     auto_asin: bool | None = None
+    update_check: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
+    batch: int | None = None  # Bände je Lauf der automatischen Suche
 
 
 @app.post("/api/automation")
@@ -1562,7 +1767,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "update_check"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
@@ -1575,11 +1780,32 @@ def automation_set(body: Automation):
         if not 0 <= body.min_free_gb <= 10000:
             raise HTTPException(400, "Ungültige Grenze")
         db.set_setting("min_free_gb", f"{body.min_free_gb:g}")
+    if body.batch is not None:
+        if not 1 <= body.batch <= 100:
+            raise HTTPException(400, "Ungültige Anzahl")
+        db.set_setting("auto_batch", str(body.batch))
     if body.auto_upgrade:
         tasks.request("upgrade")
     if body.auto_asin:
         tasks.request("asin")
+    if body.update_check:
+        tasks.request("updates")
     return search.auto_overview()
+
+
+class UpdateSkip(BaseModel):
+    version: str
+    skip: bool = True
+
+
+@app.post("/api/updates/skip")
+def updates_skip(body: UpdateSkip):
+    """Neue Version überspringen (Hinweis weg, bis eine neuere erscheint) oder wieder anzeigen."""
+    try:
+        updates.skip(body.version, body.skip)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return updates.status()
 
 
 @app.get("/api/manual")
@@ -1609,6 +1835,30 @@ def manual_start(body: ManualStart):
         raise HTTPException(400, str(exc)) from exc
 
 
+class ManualCreate(BaseModel):
+    path: str
+    asin: str
+    lang: str | None = None
+    title: str | None = None
+    author: str | None = None
+    series: str | None = None
+    cover_url: str | None = None
+
+
+@app.post("/api/manual/create")
+def manual_create(body: ManualCreate, request: Request):
+    """Buch aus Audible anlegen und den Ordner gleich dafür übernehmen."""
+    item = body.model_dump()
+    try:
+        return manual.create(item.pop("path"), item, me(request)["id"])
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, f"Audible ist gerade nicht erreichbar: {exc}"[:300]) from exc
+
+
 class ManualHide(BaseModel):
     path: str
 
@@ -1627,6 +1877,11 @@ def asin_overview():
 @app.get("/api/folders/check")
 def folders_check():
     return restructure.overview()
+
+
+@app.get("/api/folders/check/summary")
+def folders_summary():
+    return restructure.summary()
 
 
 @app.get("/api/folders/check/job")
@@ -1650,6 +1905,31 @@ def folders_move(body: FolderMoves):
         raise HTTPException(404, str(exc))
     except (ValueError, OSError, httpx.HTTPError) as exc:
         raise HTTPException(409, str(exc))
+
+
+class FolderMoveAll(BaseModel):
+    kind: str
+
+
+@app.post("/api/folders/check/move-all")
+def folders_move_all(body: FolderMoveAll):
+    try:
+        return restructure.move_all(body.kind)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/folders/check/ignore/{book_id}")
+def folders_ignore(book_id: int):
+    try:
+        return restructure.ignore(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.delete("/api/folders/check/ignore/{book_id}")
+def folders_unignore(book_id: int):
+    return restructure.unignore(book_id)
 
 
 @app.post("/api/folders/check/undo/{move_id}")
@@ -1746,10 +2026,26 @@ def ebook_search(book_id: int):
         raise HTTPException(404, str(exc))
 
 
+@app.get("/api/books/{book_id}/ebook/search/plan")
+def ebook_search_plan(book_id: int):
+    try:
+        return ebook.guided_plan(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/books/{book_id}/ebook/search/source/{key}")
+def ebook_search_source(book_id: int, key: str, final: int = 0):
+    try:
+        return ebook.guided_source(book_id, key, final=bool(final))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
 @app.post("/api/books/{book_id}/ebook/grab")
 def ebook_grab(book_id: int, body: Grab):
     try:
-        return ebook.grab(book_id, body.model_dump())
+        return ebook.grab(book_id, body.model_dump(exclude={"retry"}))
     except (ValueError, LookupError) as exc:
         raise HTTPException(409, str(exc))
     except Exception as exc:
@@ -1814,7 +2110,24 @@ def notify_test():
 
 @app.get("/api/cleanup")
 def cleanup_overview():
-    return {"candidates": cleanup.candidates(), "trash": cleanup.trash(), "keep_days": 14}
+    return {"candidates": cleanup.candidates(), "trash": cleanup.trash(), "keep_days": cleanup.keep_days(),
+            "max_keep_days": cleanup.MAX_KEEP_DAYS, "auto_purge": db.stored("auto_trash_purge") == "1"}
+
+
+class CleanupSettings(BaseModel):
+    keep_days: int | None = None
+    auto_purge: bool | None = None
+
+
+@app.post("/api/cleanup/settings")
+def cleanup_settings(body: CleanupSettings):
+    if body.keep_days is not None:
+        if not 0 <= body.keep_days <= cleanup.MAX_KEEP_DAYS:
+            raise HTTPException(400, "Ungültige Frist")
+        db.set_setting("trash_keep_days", str(body.keep_days))
+    if body.auto_purge is not None:
+        db.set_setting("auto_trash_purge", "1" if body.auto_purge else "0")
+    return cleanup_overview()
 
 
 class CleanupRun(BaseModel):
@@ -1829,10 +2142,15 @@ def cleanup_run(body: CleanupRun):
         raise HTTPException(409, f"Verschieben nicht möglich: {exc}")
 
 
+class CleanupPurge(BaseModel):
+    all: bool = False
+
+
 @app.post("/api/cleanup/purge")
-def cleanup_purge():
+def cleanup_purge(body: CleanupPurge | None = None):
+    """Ohne Angabe nur, was älter als die Frist ist; mit «all» den ganzen Papierkorb."""
     try:
-        return cleanup.purge(14)
+        return cleanup.purge(0 if body and body.all else cleanup.keep_days())
     except OSError as exc:
         raise HTTPException(409, f"Löschen nicht möglich: {exc}")
 
@@ -2051,7 +2369,7 @@ def player_start(body: PlayerStart, request: Request):
     if not libraries.book_visible(libraries.allowed(me(request)), body.book_id):
         raise HTTPException(404, "Nicht gefunden")
     try:
-        return player.start(me(request)["id"], body.book_id)
+        return player.start(me(request)["id"], body.book_id, request.headers)
     except listened.NeedLogin as exc:
         raise HTTPException(409, str(exc)) from exc
     except (ConnectionError, httpx.HTTPError) as exc:
@@ -2161,6 +2479,12 @@ def player_sessions(book_id: int, request: Request):
     return {"sessions": _abs_call(player.sessions, me(request)["id"], book_id)}
 
 
+@app.get("/api/player/shelf")
+def player_shelf(request: Request):
+    """Listen für Android Auto in der App: Weiterhören und Als Nächstes."""
+    return player.shelf(me(request)["id"])
+
+
 @app.get("/api/player/book/{book_id}/queue")
 def player_queue(book_id: int, request: Request):
     """«Als Nächstes» im Player: weitere Bände derselben Serie, danach die anderen Serien von «To Read»."""
@@ -2253,7 +2577,7 @@ def player_file(book_id: int, index: int, request: Request):
 @app.post("/api/player/book/{book_id}/offline")
 def player_offline(book_id: int, body: PlayerOffline, request: Request):
     """Offline gehörte Zeit und Position nachtragen, sobald die App wieder Netz hat."""
-    _abs_call(player.offline_progress, me(request)["id"], book_id, body.model_dump())
+    _abs_call(player.offline_progress, me(request)["id"], book_id, body.model_dump(), request.headers)
     return {"ok": True}
 
 
@@ -2494,7 +2818,7 @@ def watchlist(request: Request):
 def watch_add(w: Watch, request: Request):
     """Hinzufügen: als fehlend in die Bibliothek aufnehmen und mit Vorrang suchen."""
     try:
-        return library.add(w.model_dump(), me(request)["id"])
+        return library.add(w.model_dump(), me(request)["id"], ask=True)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
@@ -2541,9 +2865,9 @@ def toread_discover(body: Watch, request: Request):
 
 
 @app.get("/api/calendar.ics")
-def calendar_ics(request: Request, lang: str = "all", scope: str = "followed"):
+def calendar_ics(request: Request, lang: str = "all", scope: str = "followed", past: int = icsfeed.PAST_DEFAULT):
     try:
-        entries = icsfeed.select(calendar(me(request)["id"]), me(request)["id"], lang, scope)
+        entries = icsfeed.select(calendar(me(request)["id"], past=past), me(request)["id"], lang, scope)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     ui = i18n.pick(request.query_params.get("ui"))
@@ -2679,11 +3003,15 @@ def apikey_list(request: Request):
 
 class ApiKeyNew(BaseModel):
     name: str = ""
+    scope: str | None = None  # «metrics»: nur Kennzahlen (nur Administratoren, die Kennzahlen sind ihnen vorbehalten)
 
 
 @app.post("/api/me/apikeys")
 def apikey_create(body: ApiKeyNew, request: Request):
-    return {"key": auth.create_api_key(me(request)["id"], body.name), "keys": auth.api_keys(me(request)["id"])}
+    user = me(request)
+    if body.scope and (body.scope not in auth.SCOPES or user["role"] != "admin"):
+        raise HTTPException(403, "Das darf nur ein Administrator.")
+    return {"key": auth.create_api_key(user["id"], body.name, body.scope), "keys": auth.api_keys(user["id"])}
 
 
 @app.delete("/api/me/apikeys/{key_id}")
@@ -2694,20 +3022,25 @@ def apikey_delete(key_id: int, request: Request):
 
 
 @app.get("/api/calendar")
-def calendar_view(request: Request):
-    return calendar(me(request)["id"])
+def calendar_view(request: Request, past: int = 0):
+    return calendar(me(request)["id"], past=past)
 
 
-def calendar(user_id: int | None = None) -> list[dict]:
-    """Angekündigte Bände, früheste zuerst. Mit Benutzer nur aus den Bibliotheken, die er sieht."""
+def calendar(user_id: int | None = None, past: int = 0) -> list[dict]:
+    """Angekündigte Bände, früheste zuerst. Mit Benutzer nur aus den Bibliotheken, die er sieht.
+    past: zusätzlich die in so vielen Tagen davor erschienenen Bände (state sagt, ob im Bestand, fehlend oder unterwegs),
+    damit ein Termin nach dem Erscheinen nicht aus Kalender und Abo verschwindet; negativ heisst alle."""
+    since = "" if past < 0 else (date.today() - timedelta(days=past)).isoformat() if past else None
+    today = date.today().isoformat()
     out = []
     for s in load(user_id).values():
         for e in s["editions"]:
             for b, st in zip(e["_books"], e["_states"]):
-                if st == "upcoming":
+                released = since is not None and st != "ignored" and since <= (b["release_date"] or "") <= today
+                if st == "upcoming" or released:
                     out.append({"series_id": s["id"], "series": e["name"], "lang": e["lang"], "monitored": e["monitored"],
                                 "title": titles.display(b["title"], e["name"]), "sequence": b["sequence"],
-                                "release_date": None if open_date(b["release_date"]) else b["release_date"],
+                                "release_date": None if open_date(b["release_date"]) else b["release_date"], "state": st,
                                 "cover": cover_of(b), "author": abs_mod.primary_author(b["author"]), "asin": b["asin"]})
     return sorted(out, key=lambda x: x["release_date"] or "9999")
 
@@ -2921,4 +3254,5 @@ def spa(path: str):
     index = config.STATIC_DIR / "index.html"
     if not index.exists():
         raise HTTPException(503, "Oberfläche ist nicht gebaut")
-    return FileResponse(index)
+    # Ohne Cache-Control hält der Browser oder WebView die Seite nach Gutdünken für frisch und lädt nach einem Update die alte Fassung
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

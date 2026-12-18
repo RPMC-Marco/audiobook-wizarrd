@@ -30,8 +30,8 @@ final class Updater {
 
     static final class Release {
         final int code;
-        final String name, apk, sha256;
-        Release(int code, String name, String apk, String sha256) { this.code = code; this.name = name; this.apk = apk; this.sha256 = sha256; }
+        final String name, apk, sha256, notes;
+        Release(int code, String name, String apk, String sha256, String notes) { this.code = code; this.name = name; this.apk = apk; this.sha256 = sha256; this.notes = notes; }
     }
 
     interface Progress { void update(int percent); }
@@ -61,8 +61,40 @@ final class Updater {
         return enabled() && System.currentTimeMillis() - prefs(c).getLong("checked", 0) > CHECK_EVERY_MS;
     }
 
+    /** Keine automatische Prüfung, solange gehört wird, der Schlaf-Timer läuft oder er die Wiedergabe beendet hat
+     *  und seitdem nichts lief: ein Dialog am Morgen verdeckt sonst den Player (GitHub #32). */
+    static boolean quiet(boolean playing, String sleepMode, boolean stoppedBySleep) {
+        return playing || (sleepMode != null && !"off".equals(sleepMode)) || stoppedBySleep;
+    }
+
+    /** Link zu den Release Notes, nur auf die Releases des eigenen Repos. */
+    static boolean validNotes(String repo, String url) {
+        return url != null && url.startsWith("https://github.com/" + repo + "/releases/tag/") && !url.contains("..");
+    }
+
+    /** Gefundene neue Version merken, damit die Oberfläche sie nach «Später» weiter anbietet. */
+    static void remember(Context c, Release r) {
+        prefs(c).edit().putInt("availableCode", r.code).putString("availableName", r.name).putString("availableNotes", r.notes).apply();
+    }
+
+    /** Gemerkte neuere Version für die Oberfläche ({name, notes}), oder null. */
+    static JSONObject available(Context c) {
+        SharedPreferences p = prefs(c);
+        int code = p.getInt("availableCode", 0);
+        try {
+            if (code <= installedCode(c)) return null;
+            JSONObject o = new JSONObject().put("name", p.getString("availableName", ""));
+            String notes = p.getString("availableNotes", "");
+            if (validNotes(BuildConfig.UPDATE_REPO, notes)) o.put("notes", notes);
+            return o;
+        } catch (Exception e) { return null; }
+    }
+
+    private static int installed = -1;
     static int installedCode(Context c) throws Exception {
-        return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+        if (installed >= 0) return installed;
+        installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+        return installed;
     }
 
     /** Neuestes App-Release, oder null. Läuft im Hintergrund-Thread. */
@@ -84,7 +116,11 @@ final class Updater {
             }
             if (info == null || apk == null) continue;
             JSONObject meta = new JSONObject(fetch(info, 8192));
-            return new Release(meta.getInt("versionCode"), meta.optString("versionName", "neu"), apk, meta.getString("sha256").toLowerCase());
+            String notes = r.optString("html_url");
+            Release release = new Release(meta.getInt("versionCode"), meta.optString("versionName", "neu"), apk, meta.getString("sha256").toLowerCase(),
+                validNotes(repo, notes) ? notes : "");
+            if (release.code > installedCode(c)) remember(c, release);
+            return release;
         }
         return null;
     }
