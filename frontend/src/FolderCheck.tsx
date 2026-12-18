@@ -85,7 +85,7 @@ export function FolderCheckPanel() {
       run('every', '/folders/check/move-all', { kind: show })
   }
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div>
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={show === 'name'} onClick={() => setShow('name')} count={data.kinds.name}>{t('Buchordner')}</Chip>
         <Chip active={show === 'group'} onClick={() => setShow('group')} count={data.kinds.group}>{t('Serie oder Autor')}</Chip>
@@ -100,7 +100,7 @@ export function FolderCheckPanel() {
         {show === 'blocked' && t('Diese Bücher lassen sich nicht mit einem Klick verschieben.')}
         {show === 'ignored' && t('Diese Vorschläge hast du ausgeblendet. Ändert sich das Ziel, etwa durch ein anderes Schema, erscheinen sie wieder.')}
         {show === 'moved' && t('Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.')}
-        {show !== 'moved' && show !== 'ignored' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Schema unter Einstellungen › Ordner.')}
+        {show !== 'moved' && show !== 'ignored' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Das Schema steht oben in dieser Karte.')}
       </p>
       {running
         ? (

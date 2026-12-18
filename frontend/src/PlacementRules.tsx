@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, Plus, Save, X } from 'lucide-react'
 import { api, langName, useData, type Lang } from './api'
 import { Button } from './ui'
+import { SaveBar, saved as savedHint } from './settings/blocks'
 import { t } from './i18n'
 
 type Field = 'genre' | 'tag' | 'author' | 'narrator' | 'text'
@@ -20,14 +21,16 @@ const MODES: { value: Mode; label: string }[] = [
 const input = 'h-10 w-full rounded-lg border border-line bg-bg px-3 text-sm'
 
 /** Ablageregeln: je Bibliothek Bedingungen, dazu die Rangfolge für automatisch Hinzugefügtes. */
-export function PlacementRules() {
+export function PlacementRules({ bar, bare }: { bar?: boolean; bare?: boolean }) {
   const view = useData<View>('/placement')
-  return view.data ? <RulesForm view={view.data} /> : null
+  return view.data ? <RulesForm view={view.data} bar={bar} bare={bare} /> : null
 }
 
-function RulesForm({ view }: { view: View }) {
+function RulesForm({ view, bar, bare }: { view: View; bar?: boolean; bare?: boolean }) {
   const [libs, setLibs] = useState<Lib[]>(view.libs)
   const [rules, setRules] = useState<Record<string, Cond[]>>(view.rules)
+  const [base, setBase] = useState({ libs: view.libs, rules: view.rules })
+  const dirty = JSON.stringify([libs.map(l => l.id), rules]) !== JSON.stringify([base.libs.map(l => l.id), base.rules])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const langs = [...new Set(libs.map(l => l.lang))]
@@ -40,11 +43,13 @@ function RulesForm({ view }: { view: View }) {
     setBusy(true); setMsg(null)
     try {
       await api('/placement', { method: 'PUT', body: JSON.stringify({ order: libs.map(l => l.id), rules }) })
-      setMsg({ ok: true, text: t('Gespeichert') })
+      setBase({ libs, rules })
+      setMsg(bar ? null : { ok: true, text: t('Gespeichert') })
+      if (bar) savedHint()
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
   }
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div className={bare ? '' : 'rounded-xl border border-line bg-surface p-4'}>
       <p className="mb-2 text-sm text-muted">{t('Bestimmt, in welche Bibliothek eine neu hinzugefügte Serie kommt. Eine Bibliothek passt, wenn alle ihre Bedingungen zutreffen; ohne Bedingungen passt sie nie von selbst. Geprüft werden die ersten drei Bände.')}</p>
       <p className="mb-4 text-sm text-muted">{t('Passt genau eine Bibliothek, kommt die Serie dorthin. Passen mehrere, gilt die Rangfolge; passt keine, die Hauptbibliothek der Sprache. In beiden Fällen bekommen die Administratoren die Meldung «Bibliothek prüfen» und können die Bibliothek auf der Serienseite ändern, solange noch kein Band geladen ist. Fügt ein Administrator selbst hinzu, wird er gleich gefragt. Serien mit Bänden im Bestand bleiben, wo sie sind.')}</p>
       {langs.map(lang => {
@@ -61,11 +66,12 @@ function RulesForm({ view }: { view: View }) {
           </div>
         )
       })}
-      <div className="flex flex-wrap items-center gap-3">
+      {bar && <SaveBar dirty={dirty} busy={busy} msg={msg} onSave={save} onReset={() => { setLibs(base.libs); setRules(base.rules) }} />}
+      {!bar && <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" onClick={save} disabled={busy}><Save size={15} aria-hidden />{t('Speichern')}</Button>
         {msg && <span role="status" className={`inline-flex items-center gap-1.5 text-sm ${msg.ok ? 'text-good' : 'text-bad'}`}>
           {msg.ok ? <CheckCircle2 size={15} aria-hidden /> : <CircleAlert size={15} aria-hidden />}{msg.text}</span>}
-      </div>
+      </div>}
     </div>
   )
 }

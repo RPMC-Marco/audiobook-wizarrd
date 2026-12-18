@@ -65,7 +65,7 @@ export default function CalendarPage() {
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-2 text-xs text-muted"><LangTag lang={e.lang} /><span className="truncate">{e.series}{e.sequence ? t(', Band {{v0}}', { v0: e.sequence }) : ''}</span></p>
                       <p className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug">{e.title}</p>
-                      <p className="mt-1 text-xs text-muted">{e.author}</p>
+                      <p className="mt-1 text-xs text-muted">{e.author === 'Unbekannt' ? t('Unbekannt') : e.author}</p>
                     </div>
                     {e.release_date && (
                       <div className="shrink-0 text-right">

@@ -577,10 +577,10 @@ def external(request: Request) -> bool:
 
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
-# anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Prüfen, Aufgaben, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
-USER_READ = re.compile(r"^/api/(wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
+# anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
+USER_READ = re.compile(r"^/api/(news|wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+USER_WRITE = re.compile(r"^/api/(news/seen|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
                         r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
@@ -595,7 +595,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
 TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
-                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*)$")
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*|system/env)$")
 
 
 # Bücher und Serien aus Bibliotheken, die ein Benutzer in Audiobookshelf nicht sieht, gibt es für ihn auch in ABW nicht.
@@ -1417,23 +1417,42 @@ TORRENT_NAMES = {"qbittorrent": "qBittorrent", "transmission": "Transmission", "
 
 @app.get("/api/settings")
 def settings():
-    src = lambda name, ok, hint: {"name": name, "ok": bool(ok), "hint": hint}
+    # key: feste Kennung für die Verwaltung (welche Karte den Dienst zeigt); Namen und Hinweise werden übersetzt
+    src = lambda key, name, ok, hint: {"key": key, "name": name, "ok": bool(ok), "hint": hint}
     return {
         "users": auth.users(),
         "sources": [
-            src("Audiobookshelf", config.abs_token(), "Bestand, Nutzer, Hörfortschritt, Cover"),
-            src("Usenet (Prowlarr)", usenet.prowlarr_ready(), "Suche nach Hörbüchern und E-Books"),
-            *([src("Usenet (Newznab)", True, f"{len(config.NEWZNAB_INDEXERS)} Indexer ohne Prowlarr")] if config.NEWZNAB_INDEXERS else []),
-            src("NZBGet" if config.USENET_CLIENT == "nzbget" else "SABnzbd", usenet.sab_configured(), "Download aus dem Usenet"),
-            src(f"Torrent ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
-            src("E-Book-Torrents", ebook.torrent_ready(), "E-Books als Torrent"),
-            *[src(*d) for s in plugins.sources() for d in (s.diagnose() if hasattr(s, "diagnose") else [(s.name, s.configured(), "Erweiterung")])],
-            *[src("Erweiterung", False, e) for e in plugins.errors],
-            src("ntfy", notify.configured() and config.secret("NTFY_TOKEN"), "Meldungen aufs Handy" if notify.configured() and config.secret("NTFY_TOKEN") else "Adresse, Thema oder Schlüssel fehlt"),
-            src("Webhook", notify.webhook_configured(), "Meldungen an Discord, Slack, Teams oder eigenen Empfänger" if notify.webhook_configured() else "Keine Webhook-Adresse"),
-            src("Ablage in die Bibliothek", config.IMPORT_ENABLED, "ABW darf Bücher in die Bibliothek legen"),
+            src("abs", "Audiobookshelf", config.abs_token(), "Bestand, Nutzer, Hörfortschritt, Cover"),
+            src("prowlarr", "Usenet (Prowlarr)", usenet.prowlarr_ready(), "Suche nach Hörbüchern und E-Books"),
+            *([src("newznab", "Usenet (Newznab)", True, f"{len(config.NEWZNAB_INDEXERS)} Indexer ohne Prowlarr")] if config.NEWZNAB_INDEXERS else []),
+            src("usenet", "NZBGet" if config.USENET_CLIENT == "nzbget" else "SABnzbd", usenet.sab_configured(), "Download aus dem Usenet"),
+            src("torrent", f"Torrent ({TORRENT_NAMES.get(config.TORRENT_CLIENT, 'qBittorrent')})", torrent.configured(), "Torrent-Suche und Download"),
+            src("ebook_torrent", "E-Book-Torrents", ebook.torrent_ready(), "E-Books als Torrent"),
+            *[src("plugin", *d) for s in plugins.sources() for d in (s.diagnose() if hasattr(s, "diagnose") else [(s.name, s.configured(), "Erweiterung")])],
+            *[src("plugin", "Erweiterung", False, e) for e in plugins.errors],
+            src("ntfy", "ntfy", notify.configured() and config.secret("NTFY_TOKEN"), "Meldungen aufs Handy" if notify.configured() and config.secret("NTFY_TOKEN") else "Adresse, Thema oder Schlüssel fehlt"),
+            src("webhook", "Webhook", notify.webhook_configured(), "Meldungen an Discord, Slack, Teams oder eigenen Empfänger" if notify.webhook_configured() else "Keine Webhook-Adresse"),
+            src("import", "Ablage in die Bibliothek", config.IMPORT_ENABLED, "ABW darf Bücher in die Bibliothek legen"),
         ],
     }
+
+
+@app.get("/api/system/env")
+def system_env():
+    """Werte, die nur in der Datei .env oder beim Bau des Images gesetzt werden: zum Nachsehen in der Verwaltung, ohne Geheimnisse."""
+    admin_pw = bool(os.environ.get("ABW_ADMIN_PASSWORD") or os.environ.get("ABW_ADMIN_PASSWORD_FILE"))
+    user = os.environ.get("ABW_ADMIN_USER", "").strip()
+    # value: Pfad oder Name, bleibt wie er ist; text: Zustand in Worten, wird übersetzt
+    item = lambda env, label, hint, value=None, text=None: {"env": env, "label": label, "hint": hint, "value": value, "text": text}
+    return [
+        item("ABW_ADMIN_USER", "Erster Administrator ohne Browser",
+             "Wirkt nur, solange es noch keinen Benutzer gibt" + ("" if not user else " · Passwort gesetzt" if admin_pw else " · Passwort fehlt"),
+             value=user or None, text=None if user else "nicht gesetzt"),
+        item("ABW_DATA_DIR", "Datenordner", "Datenbank, Sicherungen und Zwischenspeicher", value=str(config.DATA_DIR)),
+        item("ABW_PLUGINS_DIR", "Ordner der Erweiterungen", f"{len(plugins.sources())} geladen", value=os.environ.get("ABW_PLUGINS_DIR", "/plugins")),
+        item("ABW_WHISPER", "Spracherkennung der Ansage", "Beim Bau des Images mit ABW_WHISPER=1",
+             text="im Image enthalten" if verify.speech_available() else "nicht im Image"),
+    ]
 
 
 # ---------- Suche und Downloads ----------
@@ -1731,6 +1750,7 @@ class Automation(BaseModel):
     update_check: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
+    batch: int | None = None  # Bände je Lauf der automatischen Suche
 
 
 @app.post("/api/automation")
@@ -1754,6 +1774,10 @@ def automation_set(body: Automation):
         if not 0 <= body.min_free_gb <= 10000:
             raise HTTPException(400, "Ungültige Grenze")
         db.set_setting("min_free_gb", f"{body.min_free_gb:g}")
+    if body.batch is not None:
+        if not 1 <= body.batch <= 100:
+            raise HTTPException(400, "Ungültige Anzahl")
+        db.set_setting("auto_batch", str(body.batch))
     if body.auto_upgrade:
         tasks.request("upgrade")
     if body.auto_asin:

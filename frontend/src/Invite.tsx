@@ -97,10 +97,10 @@ export function InvitesPanel() {
   }
   const copy = async (code: string) => { try { await navigator.clipboard.writeText(link(code)); setCopied(code) } catch { setCopied(null) } }
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div>
       <p className="mb-3 text-sm text-muted">
-        {t('Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Hören und Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es oben. Gültig 30 Tage.')}
-        {!data.abw && <> {t('Tipp: Unter Verbindungen die öffentliche Adresse von ABW eintragen, sonst fehlt der QR-Code dafür.')}</>}
+        {t('Eine Einladung ist eine Seite mit drei Schritten (App, Anmelden, Hören und Wünsche) und QR-Codes. Sie legt kein Konto an: Das Konto legst du in Audiobookshelf an und übernimmst es unter «Konten aus Audiobookshelf». Gültig 30 Tage.')}
+        {!data.abw && <> {t('Tipp: Unter Verwaltung › System, «Meldungen über ntfy und Webhook», die Adresse von ABW für Links eintragen, sonst fehlt der QR-Code dafür.')}</>}
       </p>
       <p className="mb-3 text-sm text-muted">
         {t('Wer schon ein Konto hat und nur die App braucht, bekommt die Anleitung mit Ein-Tipp-Anmeldung:')}{' '}

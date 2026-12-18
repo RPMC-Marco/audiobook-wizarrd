@@ -80,6 +80,17 @@ def test_alle_texte_haben_eine_englische_und_franzoesische_fassung(tmp_path):
         assert missing == [], f"{loc}: {missing[:10]}"
 
 
+def test_stand_der_dienste_auf_englisch():
+    """Verwaltung › Verbindungen: die Hinweise der Dienste sind übersetzt («E-Book-Torrents» stand auf Englisch noch deutsch)."""
+    from fastapi.testclient import TestClient
+    from abw import api
+    client = TestClient(api.app)
+    de = client.get("/api/settings").json()["sources"]
+    en = client.get("/api/settings", headers={"X-ABW-Lang": "en"}).json()["sources"]
+    assert "E-book torrents" in [s["name"] for s in en]
+    assert [d["hint"] for d, e in zip(de, en) if d["hint"] == e["hint"]] == []
+
+
 def test_aufgaben_auf_englisch():
     """Name und Beschreibung jeder Aufgabe sind übersetzt («Bibliothek komplett einlesen» fehlte)."""
     from abw import tasks
@@ -293,3 +304,15 @@ def test_weekly_digest_body_in_device_language():
     assert out["body"] == "Audiobook released (3), New volume announced"
     assert "parts" not in out
     assert push._in_lang(msgs, "de")[0]["body"] == "Hörbuch erschienen (3), Neuer Band angekündigt"
+
+
+def test_zusammengesetzte_meldungen_ganz_uebersetzt():
+    """Aus Teilen gebaute Meldungen (Goodreads-Abgleich, Laufzeit alter Downloads, Sammelband nach Titel) bleiben nicht halb deutsch."""
+    assert i18n.tr("100 Bücher in den Goodreads-Regalen gelesen, 0 bei Audible gesucht, 0 in die Bibliothek aufgenommen", "en") \
+        == "100 books read from the Goodreads shelves, 0 looked up on Audible, 0 added to the library"
+    assert "Abweichung" not in i18n.tr("6 h 00 min, Audible nennt 7 h 46 min (-106 min). Abweichung über 60 Minuten: falsche Ausgabe oder unvollständig", "en")
+    split = i18n.tr("Sammelband Band 1–41 aufgeteilt (nach Titel im Datei- oder Ordnernamen; nicht im Audible-Katalog der Serie, bleibt im Sammelband: Book 18)", "en")
+    assert split.startswith("Omnibus volumes 1–41 split (by title in the file or folder name") and "Sammelband" not in split
+    nested = i18n.tr("Sammelband Band 1–9 aufgeteilt (nach Titel im Datei- oder Ordnernamen; nicht im Audible-Katalog der Serie, bleibt im Sammelband: Book 8; "
+                     "Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band 2, 4); schon im Bestand, wird mit dem Bestand verglichen: Band 1, 3", "en")
+    assert nested.startswith("Omnibus volumes 1–9 split (") and nested.endswith("compared with the library copy: volume 1, 3") and "Sammelband" not in nested

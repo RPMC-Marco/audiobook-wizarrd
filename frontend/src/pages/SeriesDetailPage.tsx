@@ -30,7 +30,7 @@ async function convertBook(b: Book) {
   if (p.problems.length) { await tell(t('Umwandlung nicht möglich: {{v0}}', { v0: p.problems.join('; ') })); return }
   if (!await ask(t('«{{v0}}» umwandeln?\n\n{{v1}} Dateien ({{v2}} MB) werden zu «{{v3}}» zusammengefasst. Die M4B wird gegen die Originale geprüft; erst danach gehen die Originale in den Papierkorb.', { v0: b.title, v1: p.files, v2: Math.round(p.bytes / 1e6), v3: p.target }), t('Umwandeln'))) return
   await api(`/books/${b.id}/convert`, { method: 'POST' })
-  await tell(t('Die Umwandlung läuft im Hintergrund. Den Fortschritt siehst du unter Aufgaben, «Umwandlung und Kapitel».'))
+  await tell(t('Die Umwandlung läuft im Hintergrund. Den Fortschritt siehst du unter Verwaltung › Bestand pflegen, «MP3 zu M4B umwandeln».'))
 }
 
 /** EPUB zum vorhandenen Hörbuch: Kennzeichen, laufender Download oder Knopf für die Suche auf Usenet. */
@@ -474,7 +474,7 @@ export default function SeriesDetailPage() {
       {admin && <div className="mt-4 rounded-xl border border-line bg-surface p-4">
         <Switch on={s.auto} label={t('Automatik für diese Serie')}
           onChange={async v => { await api(`/series/${s.id}/auto`, { method: 'POST', body: JSON.stringify({ auto: v }) }); reload() }}
-          hint={t('Ist die automatische Suche unter Aufgaben eingeschaltet, sucht und lädt ABW fehlende Bände dieser Serie selbständig. Hier lässt sich das für diese eine Serie abschalten.')} />
+          hint={t('Ist die automatische Suche unter Verwaltung › Suchen & Laden eingeschaltet, sucht und lädt ABW fehlende Bände dieser Serie selbständig. Hier lässt sich das für diese eine Serie abschalten.')} />
         <div className="mt-3 border-t border-line pt-3">
           <Switch on={!!s.ended} label={t('Serie ist vom Autor beendet')}
             onChange={async v => { await api(`/series/${s.id}/ended`, { method: 'POST', body: JSON.stringify({ ended: v }) }); reload() }}

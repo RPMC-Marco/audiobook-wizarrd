@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, FolderInput, Info, Link2, Loa
 import { api, fmtDateTime, useData, type Book } from '../api'
 import { SearchDialog } from '../SearchDialog'
 import { ManualImport } from '../ManualImport'
+import { BackToAdmin } from '../settings/blocks'
 import { ask, Badge, Button, Cover, Empty, ErrorBox, LangTag, Page, Tabs, UserTag } from '../ui'
 import { locale, t } from '../i18n'
 
@@ -27,7 +28,7 @@ interface Side { edition_id: number; series_id: number; name: string; lang: stri
 /** de: die übersetzte Fassung (Sprache in de.lang, etwa Deutsch oder Französisch), en: das englische Original; die Schlüssel heissen wie in der API */
 interface Pair { score: number; why: string[]; de: Side; en: Side; rank: number }
 
-const TABS = { decide: t('Entscheiden'), unsure: t('Treffer wählen'), pairs: t('Sprachfassungen'), bundles: t('Sammelbände'), active: t('Unterwegs'), history: t('Verlauf'), manual: t('Handimport') } as const
+const TABS = { decide: t('Entscheiden'), unsure: t('Treffer wählen'), pairs: t('Sprachfassungen'), bundles: t('Sammelbände'), active: t('Unterwegs'), history: t('Downloads'), manual: t('Handimport') } as const
 type Tab = keyof typeof TABS
 
 const STATE: Record<string, { status: 'downloading' | 'review' | 'failed' | 'owned'; label: string }> = {
@@ -307,6 +308,7 @@ export default function ReviewPage() {
   if (!data) return <Page title={t('Prüfen')}><div className="skeleton h-64 rounded-2xl" /></Page>
   return (
     <Page title={t('Prüfen')} subtitle={t('Was deine Entscheidung braucht, steht unter «Entscheiden» und «Treffer wählen». Der Rest läuft von selbst.')}>
+      <BackToAdmin />
       <Tabs label={t('Prüfen')} value={tab} onChange={setTab} items={(Object.keys(TABS) as Tab[]).map(tx => ({ key: tx, label: TABS[tx], count: counts[tx],
         users: tx === 'decide' ? data.decide.filter(d => d.users?.length).length : tx === 'unsure' ? data.unsure.filter(u => u.users?.length).length : 0,
         tone: tx === 'decide' || tx === 'unsure' ? 'decide' as const : 'info' as const }))} />

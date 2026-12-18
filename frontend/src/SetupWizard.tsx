@@ -98,7 +98,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
       {step === 'welcome' && (
         <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
           <p>{t('ABW zeigt deine Hörbuch-Serien aus Audiobookshelf mit allen Bänden laut Audible, sucht fehlende Bände über Prowlarr und legt sie nach einer Prüfung in die Bibliothek.')}</p>
-          <p className="text-muted">{t('Pflicht ist nur Audiobookshelf. Alles andere kannst du überspringen und später unter Einstellungen, Verbindungen nachtragen. Nach der Einrichtung ist die Automatik aus, bis du sie einschaltest.')}</p>
+          <p className="text-muted">{t('Pflicht ist nur Audiobookshelf. Alles andere kannst du überspringen und später in der Verwaltung nachtragen. Nach der Einrichtung ist die Automatik aus, bis du sie einschaltest.')}</p>
           <p className="text-muted">{t('Ordner gibst du so an, wie ABW sie sieht. In Docker müssen sie in der Compose-Datei eingebunden sein.')}</p>
         </div>
       )}
@@ -114,8 +114,8 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
       {step === 'done' && (
         <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
           <p className="font-semibold">{t('Fertig eingerichtet.')}</p>
-          <p className="text-muted">{t('ABW liest jetzt den Bestand aus Audiobookshelf und die Serien bei Audible. Das dauert beim ersten Mal einige Minuten. Suche, Download und Ablage bleiben aus, bis du sie unter Verwaltung, Automatik einschaltest.')}</p>
-          <p className="text-muted">{t('Liegen Bücher nicht nach deinem Ordnerschema, zeigt die Übersicht das nach dem Einlesen unter «Braucht dich». Unter Werkzeuge siehst du jeden Vorschlag und kannst alle auf einmal verschieben; die Automatik pausiert so lange.')}</p>
+          <p className="text-muted">{t('ABW liest jetzt den Bestand aus Audiobookshelf und die Serien bei Audible. Das dauert beim ersten Mal einige Minuten. Suche, Download und Ablage bleiben aus, bis du sie in der Verwaltung einschaltest.')}</p>
+          <p className="text-muted">{t('Liegen Bücher nicht nach deinem Ordnerschema, zeigt die Übersicht das nach dem Einlesen unter «Braucht dich». Unter Bibliothek & Ablage siehst du jeden Vorschlag und kannst alle auf einmal verschieben; die Automatik pausiert so lange.')}</p>
           {err && <p role="alert" className="text-bad">{err}</p>}
         </div>
       )}

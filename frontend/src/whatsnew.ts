@@ -9,6 +9,20 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.17.0', items: [
+      { text: t('Neuer Bereich «Ich»: Hörverlauf, Statistik und Bewertungen stehen zusammen, unten in der Leiste neben «Hören».') },
+      { text: t('Die Einstellungen sind in Konto, Gewohnheiten und Dieses Gerät gegliedert, jeder Bereich zeigt seinen Stand, und die Suche «Wo ist …?» findet jede Einstellung.') },
+      { text: t('Das Profilmenü ist aufgeräumt: Einstellungen, Design, Sprache, Was ist neu und Abmelden.') },
+    ] },
+    { version: '0.16.0', items: [
+      { text: t('Die Verwaltung ist nach Themen geordnet: Bibliothek & Ablage, Suchen & Laden, Bestand pflegen, Bibliothek erweitern, Benutzer & Einladungen und System. Schalter, Zugänge und Listen eines Themas stehen zusammen.'), admin: true },
+      { text: t('Die Übersicht zeigt alle Schalter der Automatik auf einen Blick, und die Suche «Wo ist …?» findet jede Einstellung.'), admin: true },
+      { text: t('Neu einstellbar: Bände je Suchlauf, Abstand zu Audible, Whisper-Cache und Eingangsordner des Handimports. Werte, die nur in .env stehen, zeigt System zum Nachsehen.'), admin: true },
+      { text: t('Funktionen, KI-Rechte, der Standard für Datum und Uhrzeit und «Anmeldung abschalten» stehen jetzt in der Verwaltung statt in den eigenen Einstellungen.'), admin: true },
+    ] },
+    { version: '0.15.44', items: [
+      { text: t('Hinweistexte nennen wieder die richtigen Stellen in der Verwaltung, und unter Einstellungen › Konto steht «Abmelden» nur noch einmal.') },
+    ] },
     { version: '0.15.43', items: [
       { text: t('Hinweis auf neue Versionen: «Überspringen» blendet eine Version aus, bis eine neuere erscheint. Die übersprungenen stehen unter Automatik › Meldungen.'), admin: true },
     ] },

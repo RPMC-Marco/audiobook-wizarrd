@@ -32,7 +32,7 @@ export function CleanupPanel() {
   }
   const purged = (r: { removed?: number; bytes: number }) => t('{{n}} Ordner endgültig gelöscht ({{size}}).', { n: r.removed, size: mb(r.bytes) })
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div>
       {data.candidates.length === 0
         ? <p className="text-sm text-muted">{t('Keine Download-Reste vorhanden.')}</p>
         : (

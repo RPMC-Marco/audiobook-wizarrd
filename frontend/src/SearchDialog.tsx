@@ -397,7 +397,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
             </ol>
             <div className="mt-auto rounded-xl border border-line bg-bg p-3">
               <p className="text-[13px] font-semibold">{t('Halt ab {{v0}} Punkten', { v0: stop })}</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted">{t('Bringt eine Quelle einen Treffer ab {{v0}} Punkten, hält die Suche an. Sonst fragt ABW die nächste. Ändern unter Einstellungen, Reihenfolge der Quellen.', { v0: stop })}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">{t('Bringt eine Quelle einen Treffer ab {{v0}} Punkten, hält die Suche an. Sonst fragt ABW die nächste. Ändern unter Verwaltung › Suchen & Laden › Reihenfolge der Quellen.', { v0: stop })}</p>
             </div>
           </aside>
 

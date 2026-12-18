@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FolderTree, Save } from 'lucide-react'
 import { api } from './api'
 import { Button } from './ui'
+import { SaveBar, saved as savedHint } from './settings/blocks'
 import { t } from './i18n'
 import type { CfgView } from './Connections'
 
@@ -16,7 +17,7 @@ const PRESETS: { key: string; label: string }[] = [
 ]
 
 /** Ordnerstruktur beim Ablegen: Vorlage wählen oder eigenes Schema, mit Beispielen vom Server. */
-export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }) {
+export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern'), bar, bare }: { cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string; bar?: boolean; bare?: boolean }) {
   const [series, setSeries] = useState(cfg.fields.FOLDER_SERIES?.value ?? '')
   const [single, setSingle] = useState(cfg.fields.FOLDER_SINGLE?.value ?? '')
   const [safe, setSafe] = useState(['1', 'true', 'ja', 'yes', 'on'].includes((cfg.fields.FOLDER_SAFE?.value ?? '1').toLowerCase()))
@@ -39,12 +40,13 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
     setBusy(true); setMsg(null)
     try {
       const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: { FOLDER_SERIES: series, FOLDER_SINGLE: single, FOLDER_SAFE: safe ? '1' : '0' } }) })
-      setMsg({ ok: true, text: t('Gespeichert') }); setSaved({ series, single, safe }); onSaved(c)
+      setMsg(bar ? null : { ok: true, text: t('Gespeichert') }); setSaved({ series, single, safe }); onSaved(c)
+      if (bar) savedHint()
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div className={bare ? '' : 'rounded-xl border border-line bg-surface p-4'}>
       <p className="mb-4 text-sm text-muted">{t('So legt ABW neue Bücher in der Bibliothek ab. Gibt es von einer Serie schon Bände, kommen neue in denselben Ordner. Vorhandene Ordner verschiebt ABW nie.')}</p>
       <fieldset className="mb-4">
         <legend className="mb-2 text-sm font-semibold">{t('Vorlage')}</legend>
@@ -78,7 +80,7 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
         <input type="checkbox" checked={safe} onChange={e => setSafe(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
           {t('Windows-sichere Namen: «:» wird zu « - »')}
-          <span className="block text-xs text-muted">{t('Nötig, wenn die Bibliothek über Windows, SMB oder ein exFAT-Laufwerk erreichbar ist. Bestehende Ordner benennt ABW nicht von selbst um; die Ordnerprüfung unter Werkzeuge schlägt es vor.')}</span>
+          <span className="block text-xs text-muted">{t('Nötig, wenn die Bibliothek über Windows, SMB oder ein exFAT-Laufwerk erreichbar ist. Bestehende Ordner benennt ABW nicht von selbst um; die Ordnerprüfung darunter schlägt es vor.')}</span>
         </span>
       </label>
       <div className="mt-4 rounded-lg bg-surface-2 p-3 text-sm" aria-live="polite">
@@ -86,11 +88,14 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern') }: { cfg: 
         {prev && !prev.ok ? <p className="text-bad">{prev.text}</p>
           : <ul className="space-y-0.5 font-mono text-xs">{(prev?.examples ?? []).map(x => <li key={x} className="break-all">{x}/</li>)}</ul>}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={save} disabled={busy || !prev?.ok}><Save size={15} aria-hidden />{saveLabel}</Button>
-        {dirty ? <span role="status" className="text-sm text-warn">{t('Noch nicht gespeichert')}</span>
-          : msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
-      </div>
+      {bar ? <SaveBar dirty={dirty} busy={busy} msg={msg} onSave={save} disabled={!prev?.ok}
+        onReset={() => { setSeries(saved.series); setSingle(saved.single); setSafe(saved.safe); setMsg(null) }} /> : (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={save} disabled={busy || !prev?.ok}><Save size={15} aria-hidden />{saveLabel}</Button>
+          {dirty ? <span role="status" className="text-sm text-warn">{t('Noch nicht gespeichert')}</span>
+            : msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
+        </div>
+      )}
     </div>
   )
 }

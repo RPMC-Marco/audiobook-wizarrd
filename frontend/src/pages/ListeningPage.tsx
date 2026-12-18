@@ -162,7 +162,7 @@ export default function ListeningPage() {
       actions={<Link to="/rueckblick" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent-strong px-4 text-sm font-semibold text-on-accent"><Sparkles size={15} aria-hidden />{t('Jahresrückblick')}</Link>}>
       {controls}
       {!d.users.length && <div className="mt-6"><Empty title={t('Noch keine Hörsitzungen')} text={admin
-        ? t('Die Aufgabe «Hörverlauf abgleichen» liest sie alle 15 Minuten aus Audiobookshelf. Unter Aufgaben lässt sie sich sofort starten.')
+        ? t('Die Aufgabe «Hörverlauf abgleichen» liest sie alle 15 Minuten aus Audiobookshelf. Unter Verwaltung › System › Aufgaben und Läufe lässt sie sich sofort starten.')
         : t('Hier erscheint, was du in Audiobookshelf hörst. Dafür muss dein Konto mit Audiobookshelf verknüpft sein; das richtet ein Administrator ein.')} /></div>}
 
       <Section title={!admin ? t('Dein Rückblick') : one ? t('Rückblick {{v0}}', { v0: one.name }) : t('Rückblick alle Konten')} hint={rangeLabel(d.range)}>

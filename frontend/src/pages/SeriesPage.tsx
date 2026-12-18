@@ -122,7 +122,7 @@ export default function SeriesPage() {
     <Page title={t('Serien')} subtitle={data ? t('{{v0}} von {{v1}} Serien', { v0: list.length, v1: all.length }) : t('Bestand wird geladen')}>
       {setup && !setup.auto_on && (
         <p role="status" className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
-          {t('Die Automatik ist aus: ABW sucht, lädt und legt nichts selbst ab.')}{' '}<Link to="/verwaltung/automatik" className="font-semibold text-accent underline-offset-4 hover:underline">{t('Automatik einschalten')}</Link>
+          {t('Die Automatik ist aus: ABW sucht, lädt und legt nichts selbst ab.')}{' '}<Link to="/verwaltung" className="font-semibold text-accent underline-offset-4 hover:underline">{t('Automatik einschalten')}</Link>
         </p>
       )}
       {data && <SyncHint pending={data.filter(s => s.flags.includes('unknown')).length} onDone={reload} />}

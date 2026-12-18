@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, CircleAlert, Loader2, Plus, PlugZap, Save, X } from 'lucide-react'
 import { api, contentLangs, guessLibLang, langName, type ContentLang, type Lang } from './api'
 import { Button } from './ui'
+import { SaveBar, saved } from './settings/blocks'
 import { t } from './i18n'
 import { FolderForm } from './Folders'
 import { SourceOrderForm } from './SourceOrder'
@@ -215,21 +216,25 @@ function NewznabIndexers({ value, onChange }: { value: string; onChange: (v: str
 }
 const isPath = (name: string) => /^LIBRARY_[A-Z]+_ROOT$/.test(name) || ['LIBRARY_TRASH', 'USENET_COMPLETE_ROOT', 'TORRENT_COMPLETE_ROOT'].includes(name)
 
-type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string }
+/** bar: Speichern über die feste Leiste (Verwaltung) statt über den Knopf (Assistent); bare: ohne eigenen Rahmen, etwa in einer Karte oder einem Blatt;
+ *  omit: Felder, die an anderer Stelle stehen. */
+type FormProps = { group: Group; cfg: CfgView; onSaved: (c: CfgView) => void; saveLabel?: string; bar?: boolean; bare?: boolean; omit?: string[] }
 
 /** Ein Abschnitt Verbindungen; Ordnerstruktur und Reihenfolge der Quellen haben eigene Formulare. */
 export function GroupForm(props: FormProps) {
-  if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
-  if (props.group.key === 'placement') return <PlacementRules />
-  if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} />
+  if (props.group.key === 'folders') return <FolderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} bar={props.bar} bare={props.bare} />
+  if (props.group.key === 'placement') return <PlacementRules bar={props.bar} bare={props.bare} />
+  if (props.group.key === 'sources') return <SourceOrderForm cfg={props.cfg} onSaved={props.onSaved} saveLabel={props.saveLabel} bar={props.bar} bare={props.bare} />
   return <ServiceForm {...props} />
 }
 
 /** Felder, Test, Speichern. onSaved bekommt den neuen Stand. */
-function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormProps) {
-  const fields = groupFields(group)
+function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern'), bar, bare, omit = [] }: FormProps) {
+  const fields = groupFields(group).filter(f => !omit.includes(f.name))
   const start = Object.fromEntries(fields.map(f => [f.name, cfg.fields[f.name]?.value ?? '']))
   const [vals, setVals] = useState<Record<string, string>>(start)
+  const [base, setBase] = useState<Record<string, string>>(start)
+  const dirty = fields.some(f => (vals[f.name] ?? '') !== (base[f.name] ?? ''))
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<TestResult | null>(null)
   const [paths, setPaths] = useState<Record<string, TestResult>>({})
@@ -265,14 +270,16 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
     setBusy('save'); setMsg(null)
     try {
       const c = await api<CfgView>('/config', { method: 'PUT', body: JSON.stringify({ values: vals }) })
-      setMsg({ ok: true, text: t('Gespeichert') }); onSaved(c)
-      setVals(v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, c.fields[k]?.kind === 'secret' ? '' : c.fields[k]?.kind === 'newznab' ? c.fields[k].value : x])))
+      setMsg(bar ? null : { ok: true, text: t('Gespeichert') }); onSaved(c)
+      if (bar) saved()
+      const next = Object.fromEntries(Object.entries(vals).map(([k, x]) => [k, c.fields[k]?.kind === 'secret' ? '' : c.fields[k]?.kind === 'newznab' ? c.fields[k].value : x]))
+      setVals(next); setBase(next)
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
-      <p className="mb-4 text-sm text-muted">{group.text}</p>
+    <div className={bare ? '' : 'rounded-xl border border-line bg-surface p-4'}>
+      {group.text && <p className="mb-4 text-sm text-muted">{group.text}</p>}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {fields.filter(f => !f.when || f.when(vals)).map(f => {
           const meta = cfg.fields[f.name]
@@ -349,10 +356,11 @@ function ServiceForm({ group, cfg, onSaved, saveLabel = t('Speichern') }: FormPr
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {group.test && <Button onClick={test} disabled={busy !== null}>{busy === 'test' ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <PlugZap size={15} aria-hidden />}{t('Verbindung testen')}</Button>}
-        <Button variant="primary" onClick={save} disabled={busy !== null}><Save size={15} aria-hidden />{saveLabel}</Button>
+        {!bar && <Button variant="primary" onClick={save} disabled={busy !== null}><Save size={15} aria-hidden />{saveLabel}</Button>}
         {result && <span role="status" className={`inline-flex items-center gap-1.5 text-sm ${result.ok ? '' : 'text-bad'}`}>{result.ok ? <CheckCircle2 size={15} style={{ color: 'var(--ok)' }} aria-hidden /> : <CircleAlert size={15} aria-hidden />}{result.text}</span>}
-        {msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
+        {!bar && msg && <span role="status" className={`text-sm ${msg.ok ? 'text-muted' : 'text-bad'}`}>{msg.text}</span>}
       </div>
+      {bar && <SaveBar dirty={dirty} busy={busy === 'save'} msg={msg} onSave={save} onReset={() => { setVals(base); setMsg(null) }} />}
     </div>
   )
 }

@@ -44,7 +44,9 @@ def _read(file: Path) -> tuple[dict[str, str], list[tuple[re.Pattern, str]]]:
             patterns.append((re.compile("^" + rx + "$", re.S), to))
         else:
             exact[de] = to
-    patterns.sort(key=lambda x: -len(x[0].pattern))  # genauere Vorlagen zuerst
+    # Vorlagen, die mit festem Text beginnen, zuerst («Sammelband Band {0}–{1} aufgeteilt ({2})» vor «{0}; nicht im Audible-Katalog …»),
+    # die eingesetzten Teile übersetzt _translate danach selbst; sonst die genaueren (längeren) zuerst
+    patterns.sort(key=lambda x: (x[0].pattern.startswith("^(?P<p"), -len(x[0].pattern)))
     return exact, patterns
 
 
@@ -120,14 +122,28 @@ def _fr(text: str) -> str:
     return done if done != text else _en(text)
 
 
+# Wörter, die in einer übersetzten Meldung nur stehen, wenn ein Teil deutsch geblieben ist
+_GERMAN = re.compile(r"\b(?:und|oder|nicht|noch|kein|keine|wird|werden|ist|sind|für|über|unter|mit|nach|beim|zum|zur|Band|Bände|Sammelband|aufgeteilt|Bestand|Laufzeit|passt|gefunden|gesucht|Titel|Ordnernamen)\b")
+
+
 def _translate(text: str, exact: dict[str, str], patterns: list, to: str) -> str:
     if text in exact:
         return exact[text]
+    # Passen mehrere Vorlagen (lange, aus Teilen gebaute Meldungen), gewinnt die mit den wenigsten deutschen Resten;
+    # Buchtitel bleiben in allen Varianten gleich und verschieben den Vergleich nicht. Bei Gleichstand die erste.
+    best = None
     for rx, tpl in patterns:
         m = rx.match(text)
         if m:
             # eingesetzte Teile können selbst Meldungen sein («{0}. Abweichung …» mit «9 h, Audible nennt …»)
-            return re.sub(r"\{(\d+)\}", lambda g: _value(m.group("p" + g.group(1)), to), tpl)
+            done = re.sub(r"\{(\d+)\}", lambda g: _value(m.group("p" + g.group(1)), to), tpl)
+            left = len(_GERMAN.findall(done))
+            if best is None or left < best[0]:
+                best = (left, done)
+            if left == 0:
+                break
+    if best:
+        return best[1]
     # Aus Sätzen zusammengesetzte Meldung («Bestand: … Neu: … Audible nennt …»): Satz für Satz
     parts = re.split(r"(\.\s+|;\s+)", text)
     if len(parts) > 1:

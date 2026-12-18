@@ -8,7 +8,7 @@ export const ALL_FEATURES: Features = { authors: true, listen: true, discover: t
 
 export interface Me { id: number; user: string | null; role: 'admin' | 'user'; langs: Lang[]; features: Features }
 export const MeContext = createContext<Me>({ id: 1, user: null, role: 'admin', langs: ['en', 'de'], features: ALL_FEATURES })
-/** Der angemeldete Benutzer. Benutzer ohne Administratorrolle sehen weder «Prüfen» noch «Aufgaben» und wählen keine Treffer von Hand. */
+/** Der angemeldete Benutzer. Benutzer ohne Administratorrolle sehen die Verwaltung nicht und wählen keine Treffer von Hand. */
 export const useMe = () => useContext(MeContext)
 export const useAdmin = () => useContext(MeContext).role === 'admin'
 /** Sprachen mit eingerichteter Bibliothek; Sprachwahl erscheint nur bei mehreren. */

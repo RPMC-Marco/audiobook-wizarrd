@@ -30,7 +30,7 @@ export function UpgradePanel() {
     try { await api('/upgrade/settings', { method: 'POST', body: JSON.stringify({ kbps: v }) }); reload() } catch (e) { setMsg((e as Error).message) }
   }
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div>
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={show === 'weak'} onClick={() => setShow('weak')} count={data.weak}>{t('Schwache Tonqualität')}</Chip>
         <Chip active={show === 'short'} onClick={() => setShow('short')} count={data.short}>{t('Kürzer als bei Audible')}</Chip>

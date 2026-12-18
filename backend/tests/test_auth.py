@@ -116,3 +116,14 @@ def test_verwaiste_schluessel_beim_start_entfernt(client):
     c.execute("INSERT INTO user_token(user_id, kind, token_hash, created) VALUES(99, 'api', 'verwaist', '2026-01-01')")
     db.init()
     assert c.execute("SELECT COUNT(*) FROM user_token WHERE token_hash='verwaist'").fetchone()[0] == 0
+
+
+def test_benutzer_sehen_was_ist_neu(client):
+    """«Was ist neu» gibt es auch für Benutzer: Abfragen und als gesehen merken (war bis 0.15.44 nur Administratoren erlaubt)."""
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    auth.create("bea", "noch ein langes passwort")
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"user": "bea", "password": "noch ein langes passwort"}).status_code == 200
+    assert client.get("/api/news").status_code == 200
+    assert client.post("/api/news/seen", json={"server": "0.1.0"}).json() == {"ok": True}
+    assert client.get("/api/review/count").status_code == 403
