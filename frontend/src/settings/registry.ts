@@ -33,7 +33,7 @@ export const ENTRIES: Entry[] = [
   { label: t('Audiobookshelf'), place: 'bibliothek', anchor: 'abs', words: t('verbindung adresse schlüssel abs'), keys: ['ABS_URL', 'ABS_API_KEY', 'ABS_PUBLIC_URL'] },
   { label: t('Bibliotheken je Sprache'), place: 'bibliothek', anchor: 'abs', words: t('audible store ordner sprache weitere bibliotheken'), keys: ['ABS_LIBRARY_*', 'LIBRARY_*_ROOT', 'AUDIBLE_REGION_*', 'ABS_LIBRARIES_MORE'] },
   { label: t('Ablage in die Bibliothek'), place: 'bibliothek', anchor: 'ablage', words: t('import ablegen hardlinks ankunftsprüfung'), keys: ['IMPORT_ENABLED', 'IMPORT_HARDLINK', 'auto_import'] },
-  { label: t('Ordnerstruktur'), place: 'bibliothek', anchor: 'ordner', words: t('ordnerschema windows sichere namen ordnerprüfung verschieben'), keys: ['FOLDER_SERIES', 'FOLDER_SINGLE', 'FOLDER_SAFE', 'folders_resume'] },
+  { label: t('Ordnerstruktur'), place: 'bibliothek', anchor: 'ordner', words: t('ordnerschema windows sichere namen ordnerprüfung verschieben zeichen ersetzen jahr'), keys: ['FOLDER_SERIES', 'FOLDER_SINGLE', 'FOLDER_SAFE', 'FOLDER_REPLACE', 'folders_resume'] },
   { label: t('Ablageregeln'), place: 'bibliothek', anchor: 'regeln', words: t('genre bibliothek regel'), keys: ['placement_rules'] },
   { label: t('Papierkorb der Bibliothek'), place: 'bibliothek', anchor: 'papierkorb', words: t('trash originale löschen'), keys: ['LIBRARY_TRASH'] },
   // Suchen & Laden

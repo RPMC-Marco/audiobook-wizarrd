@@ -1,4 +1,5 @@
 """Einmalige und zyklische Aufgaben. Ein Hintergrund-Thread, eine Aufgabe gleichzeitig."""
+import contextlib
 import threading
 import time
 import traceback
@@ -6,6 +7,13 @@ from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
 from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, search, updates, upgrade, wishlist
+
+try:  # Tracing nur, wenn ein Agent (z. B. OpenTelemetry-Autoinstrumentierung) das Paket mitbringt: ein Span je Lauf,
+    # damit die Aufrufe einer Aufgabe zusammen erscheinen statt als lose Einzelanfragen
+    from opentelemetry import trace as _trace
+    _span = lambda name: _trace.get_tracer("abw").start_as_current_span(name)
+except ImportError:
+    _span = lambda name: contextlib.nullcontext()
 
 # key -> (Name, Beschreibung, Intervall in Minuten, Funktion)
 TASKS = {
@@ -65,7 +73,8 @@ def run(key: str) -> None:
     st.update(running=True, queued=False, progress="gestartet")
     rid = c.execute("INSERT INTO task_run(key, started, status) VALUES(?,?,?)", (key, _now().isoformat(), "running")).lastrowid
     try:
-        msg = fn(lambda m: st.update(progress=m))
+        with _span(f"task {key}"):
+            msg = fn(lambda m: st.update(progress=m))
         status = "ok"
     except Exception as exc:
         traceback.print_exc()

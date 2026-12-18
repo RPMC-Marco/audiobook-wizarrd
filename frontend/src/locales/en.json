@@ -2237,7 +2237,6 @@
  "noch keine Quelle eingerichtet": "no source set up yet",
  "ntfy und Webhook": "ntfy and webhook",
  "ntfy webhook discord slack teams testmeldung": "ntfy webhook discord slack teams test message",
- "ordnerschema windows sichere namen ordnerprüfung verschieben": "folder scheme windows safe names folder check move",
  "pause anhalten automatik": "pause stop automation",
  "push handy browser": "push phone browser",
  "qbittorrent transmission deluge real-debrid torbox seeden": "qbittorrent transmission deluge real-debrid torbox seeding",
@@ -2287,5 +2286,16 @@
  "−{{v0}} s / +{{v1}} s · Timer {{v2}} min": "−{{v0}} s / +{{v1}} s · timer {{v2}} min",
  "Neuer Bereich «Ich»: Hörverlauf, Statistik und Bewertungen stehen zusammen, unten in der Leiste neben «Hören».": "New “Me” area: listening history, statistics and ratings together, in the bottom bar next to “Listen”.",
  "Die Einstellungen sind in Konto, Gewohnheiten und Dieses Gerät gegliedert, jeder Bereich zeigt seinen Stand, und die Suche «Wo ist …?» findet jede Einstellung.": "Settings are grouped into Account, Habits and This device; each section shows its current state, and the “Where is …?” search finds any setting.",
- "Das Profilmenü ist aufgeräumt: Einstellungen, Design, Sprache, Was ist neu und Abmelden.": "The profile menu is tidier: settings, theme, language, what's new and log out."
+ "Das Profilmenü ist aufgeräumt: Einstellungen, Design, Sprache, Was ist neu und Abmelden.": "The profile menu is tidier: settings, theme, language, what's new and log out.",
+ "Zeichen ersetzen": "Replace characters",
+ "Eine Ersetzung je Zeile, vor dem Entfernen unzulässiger Zeichen: «???=Fragezeichen» macht aus «Die drei ???» «Die drei Fragezeichen» statt «Die drei». Leer: wie bisher.": "One replacement per line, applied before invalid characters are removed: “???=Fragezeichen” turns “Die drei ???” into “Die drei Fragezeichen” instead of “Die drei”. Empty: as before.",
+ "ist das Jahr der Audible-Ausgabe,": "is the year of the Audible edition,",
+ "das Erscheinungsjahr aus Audiobookshelf (fehlt es dort, das Audible-Jahr).": "the publication year from Audiobookshelf (if it is missing there, the Audible year).",
+ "nur Kennzahlen": "metrics only",
+ "Nur Kennzahlen": "Metrics only",
+ "Der Schlüssel liest nur /api/metrics und /api/metrics.json, auch als ?key=… in der Adresse, für Prometheus ohne eigenen Header.": "The key can only read /api/metrics and /api/metrics.json, also as ?key=… in the URL, for Prometheus setups that can't send a header.",
+ "ordnerschema windows sichere namen ordnerprüfung verschieben zeichen ersetzen jahr": "folder scheme windows safe names folder check move replace characters year",
+ "Nach einem Neustart öffnen Prüfen und Downloads wieder sofort: ABW misst die Hörbuchdateien nicht jedes Mal neu.": "After a restart, Review and Downloads open right away again: ABW no longer re-measures the audiobook files every time.",
+ "Ordnerstruktur: neuer Platzhalter {pubyear} mit dem Erscheinungsjahr aus Audiobookshelf und eine Liste «Zeichen ersetzen», etwa «???=Fragezeichen».": "Folder structure: new placeholder {pubyear} with the publication year from Audiobookshelf, and a “Replace characters” list, e.g. “???=Fragezeichen”.",
+ "API-Schlüssel «nur Kennzahlen»: liest nur /api/metrics, auch mit ?key=… für Prometheus.": "“Metrics only” API keys: read only /api/metrics, also with ?key=… for Prometheus."
 }

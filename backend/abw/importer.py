@@ -138,6 +138,7 @@ def target_rel(book: dict, fit_existing: bool = True, author: str | None = None)
     vals = {"author": author, "authors": authors, "series": book.get("series") or "", "seq": (book.get("sequence") or "").strip(),
             "title": book.get("title") or "", "narrator": (book.get("narrator") or "").split(",")[0].strip(),
             "year": (book.get("release_date") or "")[:4], "asin": (book.get("asin") or "").strip()}
+    vals["pubyear"] = (book.get("pub_year") or "")[:4] or vals["year"]
     if book.get("edition_id"):
         vals["series"] = vals["series"] or book["title"]
         head, tail = folders.split(config.FOLDER_SERIES, vals)

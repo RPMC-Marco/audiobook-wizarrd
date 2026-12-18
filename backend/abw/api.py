@@ -578,6 +578,7 @@ def external(request: Request) -> bool:
 
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
+METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
 USER_READ = re.compile(r"^/api/(news|wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
                        r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
 USER_WRITE = re.compile(r"^/api/(news/seen|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
@@ -667,12 +668,16 @@ async def guard(request: Request, call_next):
             return JSONResponse({"detail": i18n.tr(NO_PASSWORD)}, status_code=403)
         api_key = request.headers.get("x-api-key") or (request.headers.get("authorization", "")[7:]
                                                         if request.headers.get("authorization", "").lower().startswith("bearer abw_") else "")
+        # Kennzahlen auch mit ?key=…: viele Prometheus-Einrichtungen können je Ziel keinen Header senden
+        api_key = api_key or (request.query_params.get("key", "") if path in METRICS_PATHS else "")
         if api_key:
             # API-Schlüssel: dieselben Rechte wie der Benutzer, auch wenn ABW ohne Passwort läuft
             user = auth.token_user(api_key, "api")
             if not user:
                 return JSONResponse({"detail": i18n.tr("API-Schlüssel ungültig.")}, status_code=401)
             request.state.user = user
+            if user.get("scope") == "metrics" and path not in METRICS_PATHS:
+                return JSONResponse({"detail": i18n.tr("Dieser Schlüssel gilt nur für die Kennzahlen.")}, status_code=403)
             if user["role"] != "admin" and not (USER_READ if request.method in ("GET", "HEAD") else USER_WRITE).match(path):
                 return JSONResponse({"detail": i18n.tr("Das darf nur ein Administrator.")}, status_code=403)
             return await call_next(request)
@@ -1371,12 +1376,13 @@ class FolderPreview(BaseModel):
     series: str
     single: str
     safe: bool | None = None
+    replace: str | None = None  # Ersetzungen wie FOLDER_REPLACE, noch nicht gespeichert
 
 
 @app.post("/api/config/folders")
 def config_folders(body: FolderPreview):
     """Beispiele zum Ordnerschema, ohne zu speichern; dazu die Vorlagen."""
-    r = folders.preview(body.series, body.single, body.safe)
+    r = folders.preview(body.series, body.single, body.safe, body.replace)
     return {**r, "text": i18n.tr(r["text"]), "presets": {k: {"series": a, "single": b} for k, (a, b) in folders.PRESETS.items()}}
 
 
@@ -2997,11 +3003,15 @@ def apikey_list(request: Request):
 
 class ApiKeyNew(BaseModel):
     name: str = ""
+    scope: str | None = None  # «metrics»: nur Kennzahlen (nur Administratoren, die Kennzahlen sind ihnen vorbehalten)
 
 
 @app.post("/api/me/apikeys")
 def apikey_create(body: ApiKeyNew, request: Request):
-    return {"key": auth.create_api_key(me(request)["id"], body.name), "keys": auth.api_keys(me(request)["id"])}
+    user = me(request)
+    if body.scope and (body.scope not in auth.SCOPES or user["role"] != "admin"):
+        raise HTTPException(403, "Das darf nur ein Administrator.")
+    return {"key": auth.create_api_key(user["id"], body.name, body.scope), "keys": auth.api_keys(user["id"])}
 
 
 @app.delete("/api/me/apikeys/{key_id}")

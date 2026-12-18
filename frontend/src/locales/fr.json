@@ -2092,7 +2092,6 @@
  "noch keine Quelle eingerichtet": "aucune source configurée",
  "ntfy und Webhook": "ntfy et webhook",
  "ntfy webhook discord slack teams testmeldung": "ntfy webhook discord slack teams message de test",
- "ordnerschema windows sichere namen ordnerprüfung verschieben": "schéma de dossiers windows noms sûrs vérification déplacer",
  "pause anhalten automatik": "pause arrêter automatisation",
  "push handy browser": "push téléphone navigateur",
  "qbittorrent transmission deluge real-debrid torbox seeden": "qbittorrent transmission deluge real-debrid torbox partage",
@@ -2142,5 +2141,16 @@
  "−{{v0}} s / +{{v1}} s · Timer {{v2}} min": "−{{v0}} s / +{{v1}} s · minuterie {{v2}} min",
  "Neuer Bereich «Ich»: Hörverlauf, Statistik und Bewertungen stehen zusammen, unten in der Leiste neben «Hören».": "Nouvel espace « Moi » : historique d'écoute, statistiques et notes réunis, dans la barre du bas à côté de « Écouter ».",
  "Die Einstellungen sind in Konto, Gewohnheiten und Dieses Gerät gegliedert, jeder Bereich zeigt seinen Stand, und die Suche «Wo ist …?» findet jede Einstellung.": "Les paramètres sont regroupés en Compte, Habitudes et Cet appareil ; chaque rubrique montre son état et la recherche « Où est … ? » trouve chaque paramètre.",
- "Das Profilmenü ist aufgeräumt: Einstellungen, Design, Sprache, Was ist neu und Abmelden.": "Le menu du profil est épuré : paramètres, thème, langue, nouveautés et déconnexion."
+ "Das Profilmenü ist aufgeräumt: Einstellungen, Design, Sprache, Was ist neu und Abmelden.": "Le menu du profil est épuré : paramètres, thème, langue, nouveautés et déconnexion.",
+ "Zeichen ersetzen": "Remplacer des caractères",
+ "Eine Ersetzung je Zeile, vor dem Entfernen unzulässiger Zeichen: «???=Fragezeichen» macht aus «Die drei ???» «Die drei Fragezeichen» statt «Die drei». Leer: wie bisher.": "Un remplacement par ligne, appliqué avant la suppression des caractères interdits : « ???=Fragezeichen » transforme « Die drei ??? » en « Die drei Fragezeichen » au lieu de « Die drei ». Vide : comme avant.",
+ "ist das Jahr der Audible-Ausgabe,": "est l'année de l'édition Audible,",
+ "das Erscheinungsjahr aus Audiobookshelf (fehlt es dort, das Audible-Jahr).": "l'année de publication d'Audiobookshelf (si elle y manque, l'année Audible).",
+ "nur Kennzahlen": "métriques uniquement",
+ "Nur Kennzahlen": "Métriques uniquement",
+ "Der Schlüssel liest nur /api/metrics und /api/metrics.json, auch als ?key=… in der Adresse, für Prometheus ohne eigenen Header.": "La clé ne lit que /api/metrics et /api/metrics.json, aussi via ?key=… dans l'adresse, pour Prometheus sans en-tête propre.",
+ "ordnerschema windows sichere namen ordnerprüfung verschieben zeichen ersetzen jahr": "schéma de dossiers windows noms sûrs vérification déplacer remplacer caractères année",
+ "Nach einem Neustart öffnen Prüfen und Downloads wieder sofort: ABW misst die Hörbuchdateien nicht jedes Mal neu.": "Après un redémarrage, Vérifier et Téléchargements s'ouvrent de nouveau tout de suite : ABW ne remesure plus les fichiers à chaque fois.",
+ "Ordnerstruktur: neuer Platzhalter {pubyear} mit dem Erscheinungsjahr aus Audiobookshelf und eine Liste «Zeichen ersetzen», etwa «???=Fragezeichen».": "Structure des dossiers : nouveau paramètre {pubyear} avec l'année de publication d'Audiobookshelf et une liste « Remplacer des caractères », p. ex. « ???=Fragezeichen ».",
+ "API-Schlüssel «nur Kennzahlen»: liest nur /api/metrics, auch mit ?key=… für Prometheus.": "Clés API « métriques uniquement » : lisent seulement /api/metrics, aussi avec ?key=… pour Prometheus."
 }

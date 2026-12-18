@@ -152,7 +152,7 @@ def _client_for(user_id: int) -> httpx.Client:
                 if not refresh:
                     raise NeedLogin("Melde dich einmal ab und mit deinem Audiobookshelf-Passwort wieder an, dann kann ABW deinen Hörstand setzen.")
                 token = _refresh(user_id, refresh)
-    return httpx.Client(base_url=config.ABS_URL, timeout=60, headers={"Authorization": f"Bearer {token}"})
+    return httpx.Client(base_url=config.ABS_URL, timeout=60, transport=httpx.HTTPTransport(retries=2), headers={"Authorization": f"Bearer {token}"})
 
 
 def status(user_id: int) -> dict:

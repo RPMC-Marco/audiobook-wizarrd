@@ -53,6 +53,8 @@ FIELDS: dict[str, Field] = {
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),
     # «:» in Namen durch « - » ersetzen (Windows, SMB, exFAT); bestehende Installationen behalten «:», siehe db.migrate_folder_safe
     "FOLDER_SAFE": Field("ABW_FOLDER_SAFE", "bool", "1", "folders"),
+    # Ersetzungen vor dem Bereinigen, eine je Zeile oder mit «;» getrennt: «???=Fragezeichen» (siehe folders.replacements)
+    "FOLDER_REPLACE": Field("ABW_FOLDER_REPLACE", "str", "", "folders"),
     "PROWLARR_URL": Field("PROWLARR_URL", "url", "", "prowlarr"),
     "PROWLARR_API_KEY": Field("PROWLARR_API_KEY", "secret", "", "prowlarr"),
     "USENET_INDEXER_IDS": Field("USENET_INDEXER_IDS", "ids", "", "prowlarr"),

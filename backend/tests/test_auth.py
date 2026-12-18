@@ -127,3 +127,28 @@ def test_benutzer_sehen_was_ist_neu(client):
     assert client.get("/api/news").status_code == 200
     assert client.post("/api/news/seen", json={"server": "0.1.0"}).json() == {"ok": True}
     assert client.get("/api/review/count").status_code == 403
+
+
+def test_kennzahlen_schluessel_liest_nur_kennzahlen(client):
+    """GitHub #43: Prometheus braucht keinen Admin-Schlüssel mit allen Rechten; ?key=… nur für die Kennzahlen."""
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    uid = auth.create("eva", "noch ein langes passwort", "admin")
+    key = auth.create_api_key(uid, "prometheus", "metrics")
+    client.cookies.clear()  # nur der Schlüssel zählt, nicht die Sitzung vom Festlegen des Passworts
+    assert client.get("/api/metrics", headers={"Authorization": f"Bearer {key}"}).status_code == 200
+    assert client.get(f"/api/metrics.json?key={key}").status_code == 200
+    assert client.get("/api/settings", headers={"X-Api-Key": key}).status_code == 403
+    assert client.get(f"/api/settings?key={key}").status_code == 401  # ?key= gilt nur für die Kennzahlen
+    voll = auth.create_api_key(uid, "skript")
+    assert client.get("/api/settings", headers={"X-Api-Key": voll}).status_code == 200
+    assert [k["scope"] for k in auth.api_keys(uid)] == ["metrics", None]
+
+
+def test_kennzahlen_schluessel_nur_fuer_administratoren(client):
+    client.post("/api/auth/password", json={"user": "max", "password": "ein langes passwort"})
+    uid = auth.create("lea", "noch ein langes passwort", "user")
+    key = auth.create_api_key(uid, "skript")
+    client.cookies.clear()
+    assert client.post("/api/me/apikeys", json={"name": "p", "scope": "metrics"}, headers={"X-Api-Key": key}).status_code == 403
+    sneaky = auth.create_api_key(uid, "prometheus", "metrics")
+    assert client.get("/api/metrics", headers={"X-Api-Key": sneaky}).status_code == 403

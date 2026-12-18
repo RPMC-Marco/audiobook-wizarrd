@@ -1101,5 +1101,7 @@
  "{0}. Abweichung über 60 Minuten: falsche Ausgabe oder unvollständig": "{0}. Difference of more than 60 minutes: wrong edition or incomplete",
  "{0}; schon im Bestand, wird mit dem Bestand verglichen: Band {1}": "{0}; already in the library, compared with the library copy: volume {1}",
  "{0}; schon unterwegs: Band {1}": "{0}; already on its way: volume {1}",
- "{0}; Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band {1}": "{0}; runtime does not match Audible, individually under “Decide”: volume {1}"
+ "{0}; Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band {1}": "{0}; runtime does not match Audible, individually under “Decide”: volume {1}",
+ "Dieser Schlüssel gilt nur für die Kennzahlen.": "This key is only valid for the metrics.",
+ "Die drei ??? und der Super-Papagei": "Die drei ??? und der Super-Papagei"
 }

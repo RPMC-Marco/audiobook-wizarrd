@@ -2,12 +2,14 @@
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config, scoring
+from . import config, db, scoring
 
 PARALLEL = 6  # gleichzeitige ffprobe-Aufrufe
 FILE_PART = re.compile(r"[(\[]\s*(?:teil|part|partie|piste|track|cd|disc|kapitel|chapter|chapitre)\s*\d+\s*[)\]]", re.I)
@@ -70,16 +72,43 @@ def duplicate_sets(files: list[Path], seconds=None) -> dict | None:
 
 
 _probed: dict[tuple, dict] = {}  # (Pfad, Grösse, Änderungszeit) -> Ergebnis; Sammelband-Erkennung und Prüfung messen jede Datei nur einmal
+PROBE_KEEP_DAYS = 180  # gespeicherte Ergebnisse, die so lange nicht neu gemessen wurden, fallen weg
+_pruned = False
 
 
 def probe(path: Path) -> dict:
+    """ffprobe-Ergebnis, zuerst aus dem Speicher, dann aus der Datenbank. Ohne die Datenbank misst nach jedem Neustart die
+    erste Downloadliste alle Dateien wartender Downloads neu, auf einem Netzlaufwerk dauerte das bis 30 s (GitHub #43)."""
     st = path.stat()
     key = (str(path), st.st_size, st.st_mtime_ns)
     if key not in _probed:
         if len(_probed) > 20000:
             _probed.clear()
-        _probed[key] = _probe(path)
+        _probed[key] = _stored(key) or _store(key, _probe(path))
     return _probed[key]
+
+
+def _stored(key: tuple) -> dict | None:
+    try:
+        row = db.conn().execute("SELECT data FROM probe WHERE path=? AND size=? AND mtime_ns=?", key).fetchone()
+        return json.loads(row[0]) if row else None
+    except (sqlite3.Error, ValueError):
+        return None  # Tabelle fehlt (Datenbank noch nicht eingerichtet) oder Eintrag kaputt: neu messen
+
+
+def _store(key: tuple, result: dict) -> dict:
+    global _pruned
+    try:
+        c = db.conn()
+        now = datetime.now(timezone.utc)
+        if not _pruned:
+            _pruned = True
+            c.execute("DELETE FROM probe WHERE at < ?", ((now - timedelta(days=PROBE_KEEP_DAYS)).isoformat(),))
+        c.execute("INSERT OR REPLACE INTO probe(path, size, mtime_ns, data, at) VALUES(?,?,?,?,?)",
+                  (*key, json.dumps(result), now.isoformat()))
+    except sqlite3.Error:
+        pass  # nur ein Zwischenspeicher
+    return result
 
 
 def _probe(path: Path) -> dict:

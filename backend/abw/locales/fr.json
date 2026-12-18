@@ -1101,5 +1101,7 @@
  "{0}. Abweichung über 60 Minuten: falsche Ausgabe oder unvollständig": "{0}. Écart de plus de 60 minutes : mauvaise édition ou incomplet",
  "{0}; schon im Bestand, wird mit dem Bestand verglichen: Band {1}": "{0} ; déjà dans la bibliothèque, comparé à l'existant : tome {1}",
  "{0}; schon unterwegs: Band {1}": "{0} ; déjà en route : tome {1}",
- "{0}; Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band {1}": "{0} ; la durée ne correspond pas à Audible, un par un sous « Décider » : tome {1}"
+ "{0}; Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band {1}": "{0} ; la durée ne correspond pas à Audible, un par un sous « Décider » : tome {1}",
+ "Dieser Schlüssel gilt nur für die Kennzahlen.": "Cette clé ne vaut que pour les métriques.",
+ "Die drei ??? und der Super-Papagei": "Die drei ??? und der Super-Papagei"
 }

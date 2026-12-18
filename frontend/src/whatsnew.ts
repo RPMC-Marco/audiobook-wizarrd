@@ -9,6 +9,11 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.17.1', items: [
+      { text: t('Nach einem Neustart öffnen Prüfen und Downloads wieder sofort: ABW misst die Hörbuchdateien nicht jedes Mal neu.'), admin: true },
+      { text: t('Ordnerstruktur: neuer Platzhalter {pubyear} mit dem Erscheinungsjahr aus Audiobookshelf und eine Liste «Zeichen ersetzen», etwa «???=Fragezeichen».'), admin: true },
+      { text: t('API-Schlüssel «nur Kennzahlen»: liest nur /api/metrics, auch mit ?key=… für Prometheus.'), admin: true },
+    ] },
     { version: '0.17.0', items: [
       { text: t('Neuer Bereich «Ich»: Hörverlauf, Statistik und Bewertungen stehen zusammen, unten in der Leiste neben «Hören».') },
       { text: t('Die Einstellungen sind in Konto, Gewohnheiten und Dieses Gerät gegliedert, jeder Bereich zeigt seinen Stand, und die Suche «Wo ist …?» findet jede Einstellung.') },

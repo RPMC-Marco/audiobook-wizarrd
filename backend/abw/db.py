@@ -211,6 +211,9 @@ CREATE TABLE IF NOT EXISTS folder_move (  -- Ordnerstruktur: verschobene Buchord
 CREATE TABLE IF NOT EXISTS folder_ignore (  -- Ordnerstruktur: ausgeblendeter Vorschlag; gilt, solange das Ziel gleich bleibt
     book_id INTEGER PRIMARY KEY, to_rel TEXT NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS probe (  -- ffprobe-Ergebnis je Datei, gilt solange Grösse und Änderungszeit gleich sind; übersteht Neustarts
+    path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -230,6 +233,8 @@ def conn() -> sqlite3.Connection:
 
 
 MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Version dazukamen
+    ("book", "pub_year", "TEXT"),  # Erscheinungsjahr laut Audiobookshelf (publishedYear), Platzhalter {pubyear}
+    ("user_token", "scope", "TEXT"),  # API-Schlüssel: leer = alle Rechte des Benutzers, «metrics» = nur die Kennzahlen
     ("user", "app_version", "TEXT"),  # zuletzt benutzte Version der ABW-App
     ("user", "app_seen", "TEXT"),  # Tag (UTC), an dem die App zuletzt den Server erreicht hat
     ("listen_session", "app_version", "TEXT"),  # Version der ABW-App, wenn die Sitzung aus ihr kommt

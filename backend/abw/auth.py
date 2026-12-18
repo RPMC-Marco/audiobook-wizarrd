@@ -389,7 +389,7 @@ def token_user(token: str | None, kind: str) -> dict | None:
     if not token:
         return None
     c = db.conn()
-    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.user_id, u.id, u.name, u.role FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
+    row = c.execute("SELECT t.id AS token_id, t.name AS token_name, t.scope AS token_scope, t.user_id, u.id, u.name, u.role FROM user_token t LEFT JOIN user u ON u.id=t.user_id"
                     " WHERE t.token_hash=? AND t.kind=?", (_digest(token), kind)).fetchone()
     if not row:
         return None
@@ -401,22 +401,26 @@ def token_user(token: str | None, kind: str) -> dict | None:
         user = _public(row)
     if kind == "api":
         user["key"] = row["token_name"]  # Name des Schlüssels: zeigt später, welcher Assistent etwas gestartet hat
+        user["scope"] = row["token_scope"]
     c.execute("UPDATE user_token SET last_used=? WHERE id=?", (_stamp(), row["token_id"]))
     return user
 
 
-def create_api_key(user_id: int, name: str) -> str:
+SCOPES = ("metrics",)  # eingeschränkte API-Schlüssel; «metrics» liest nur /api/metrics und /api/metrics.json
+
+
+def create_api_key(user_id: int, name: str, scope: str | None = None) -> str:
     """Neuer API-Schlüssel. Er wird nur dieses eine Mal im Klartext gezeigt."""
     name = (name or "").strip()[:60] or "API"
     key = "abw_" + secrets.token_urlsafe(32)
-    db.conn().execute("INSERT INTO user_token(user_id, kind, token_hash, name, hint, created) VALUES(?,?,?,?,?,?)",
-                      (user_id, "api", _digest(key), name, key[-4:], _stamp()))
+    db.conn().execute("INSERT INTO user_token(user_id, kind, token_hash, name, hint, created, scope) VALUES(?,?,?,?,?,?,?)",
+                      (user_id, "api", _digest(key), name, key[-4:], _stamp(), scope if scope in SCOPES else None))
     return key
 
 
 def api_keys(user_id: int) -> list[dict]:
     return [dict(r) for r in db.conn().execute(
-        "SELECT id, name, hint, created, last_used FROM user_token WHERE user_id=? AND kind='api' ORDER BY id", (user_id,))]
+        "SELECT id, name, hint, created, last_used, scope FROM user_token WHERE user_id=? AND kind='api' ORDER BY id", (user_id,))]
 
 
 def delete_api_key(user_id: int, key_id: int) -> bool:
