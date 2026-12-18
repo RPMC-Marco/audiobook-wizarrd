@@ -79,9 +79,12 @@ def test_hoerzeit_im_mcp_nur_eigenes_konto():
     c.execute("INSERT OR REPLACE INTO user(id, name, hash, role, created) VALUES(902,'hoer-ohne','x','user','2026-01-01')")
     stats = lambda uid, role: mcp.call("library_stats", {}, {"id": uid, "role": role}, lambda u: {}, lambda: [])
     assert metrics.collect()["listening_hours_week"] == 3.0
-    assert stats(1, "admin")["listening_hours_week"] == 3.0
+    # Fork: MCP hours stay on the authenticated linked account. Admins use listening_overview for the aggregate.
+    assert stats(1, "admin")["listening_hours_week"] == 0
     assert stats(901, "user")["listening_hours_week"] == 1.0
     assert stats(902, "user")["listening_hours_week"] == 0
+    admin_own = mcp.call("library_stats", {}, {"id": 1, "role": "admin", "abs_user_id": "abs-b"}, lambda u: {}, lambda: [])
+    assert admin_own["listening_hours_week"] == 2.0
     c.execute("DELETE FROM user WHERE id IN (901, 902)")
     c.execute("DELETE FROM listen_session")
 
