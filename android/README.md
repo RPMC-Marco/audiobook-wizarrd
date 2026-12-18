@@ -34,6 +34,9 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   books 4 weeks after they were last played, and when the limit is full the one not played for longest – never the current
   book, planned volumes, books played in the last week or pinned books. Downloaded books play from the files, also when the
   network drops mid-stream; listening time is sent to Audiobookshelf as a local session, and waits on the device without network.
+  The app keeps its own copy of the interface, the *Listen* data and the covers of downloaded books (`ShellCache`), so
+  the normal interface and player open without network. If nothing is stored yet, it shows its own list of the downloaded
+  books instead; tap one to play it. When the network comes back, the app loads the interface again.
 - **Notifications** (`Notifier`, `NotifyJob`): WebView can't do Web Push, so the app registers its own device key with the
   server (only its hash is stored) and fetches a per-device inbox about every 15 minutes with JobScheduler. No Google services needed.
 - **Read-along** (`Whisper`, `ReadAlong`, `Aligner`, `BookText`): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5,
@@ -46,7 +49,7 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   PackageInstaller. Checked on demand under *Settings → App* and automatically at most every 6 hours. Android asks once whether
   the app may install updates.
 
-Permissions: internet, foreground service for media playback, notifications, start after boot (to reschedule the notification
+Permissions: internet, network state (to reload the interface when the network returns), foreground service for media playback, notifications, start after boot (to reschedule the notification
 job), and installing packages (for self-updates).
 
 ## Build

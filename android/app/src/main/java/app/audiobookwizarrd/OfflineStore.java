@@ -470,6 +470,13 @@ final class OfflineStore {
         prefs(c).edit().putString("reason", reason).apply();
         // Für das Mitlesen ohne Netz: den Text des E-Books zu jedem Offline-Buch mitnehmen
         for (int id : wanted) ReadAlong.prefetch(c, origin, cookie, id);
+        // Für den Start ohne Netz: Oberfläche, «Hören» und Cover der geladenen Bücher vorhalten
+        List<Integer> local = new ArrayList<>();
+        for (JSONObject e : readyBooks(c)) {
+            local.add(e.optInt("id"));
+            CoverProvider.fetch(c, CarShelf.coverItem(e.optString("cover", "")));
+        }
+        ShellCache.prefetch(c, origin, cookie, local);
     }
 
     /** Das Buch, das gerade aus den Dateien spielt; es wird nie gelöscht. */

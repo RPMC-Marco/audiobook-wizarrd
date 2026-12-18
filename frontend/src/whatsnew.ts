@@ -9,6 +9,10 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { app: '2.23', items: [
+      { text: t('Ohne Netz öffnet die App die gewohnte Oberfläche mit dem Player, samt Logo und Covern der geladenen Bücher.') },
+      { text: t('Ist noch nichts gespeichert, zeigt die App die geladenen Bücher in einer eigenen Liste und spielt sie von dort ab. Kommt das Netz zurück, lädt sie die Oberfläche von selbst.') },
+    ] },
     { version: '0.17.1', items: [
       { text: t('Nach einem Neustart öffnen Prüfen und Downloads wieder sofort: ABW misst die Hörbuchdateien nicht jedes Mal neu.'), admin: true },
       { text: t('Ordnerstruktur: neuer Platzhalter {pubyear} mit dem Erscheinungsjahr aus Audiobookshelf und eine Liste «Zeichen ersetzen», etwa «???=Fragezeichen».'), admin: true },
