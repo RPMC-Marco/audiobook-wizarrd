@@ -32,7 +32,7 @@ This is the current upstream release, not an in-between tag. Native plugin acqui
 
 - Branch: `sync/upstream-v0.17.2` (created from `812a26f`, not from `dev` after the merge).
 - Merge commit: `1a9302af5a39244429f819b742479c40ff8cdc9e` (parents `812a26f` + `dda1a3f`).
-- Follow-up on the same branch: regression-test alignment, isolated migration check, this report.
+- Follow-up: `fab7a8f` (regression-test alignment, isolated migration check, this report).
 - Not merged to `dev` or `release`. No tags. No production deploy.
 
 ## 4. Upstream changes adopted
@@ -143,13 +143,15 @@ Tests updated because behaviour is **intentionally** different from upstream:
 
 `test_pause.py` failed here because earlier tests leave users in the shared SQLite file, so `/api/admin/overview` is unauthenticated. Isolation issue; Linux CI starts a clean job.
 
-**Frontend:** `npm ci` ok. `oxlint` warnings only (upstream style). `tsc -b && vite build` **fails on Windows** because upstream ships both `WhatsNew.tsx` and `whatsnew.ts`. Linux CI is case-sensitive and should build. Not patched, to avoid extra fork drift.
+**Frontend:** `npm ci` ok. `oxlint` warnings only (upstream style). `tsc -b && vite build` **fails on Windows** because upstream ships both `WhatsNew.tsx` and `whatsnew.ts`. Linux Extension CI built successfully. Not patched, to avoid extra fork drift.
 
-**Privacy scan:** `python scripts/privacy_scan.py` — ok (100 files).
+**Privacy scan:** `python scripts/privacy_scan.py` — ok (100 files). Also green in CI.
 
-**Docker image:** Docker is not installed on this Windows host. Extension CI on push builds with `WHISPER=0` and checks `unar`, `lsar`, and `bsdtar`.
+**Docker image:** Docker is not installed on this Windows host. Linux Extension CI built `audiobook-wizarrd:ci` with `WHISPER=0` and found `unar`, `lsar`, and `bsdtar`.
 
-**Credential scan:** gitleaks runs in Extension CI (`secrets` job). Not run locally.
+**Credential scan:** gitleaks green in Extension CI (`secrets` job).
+
+**Linux Extension CI** on `sync/upstream-v0.17.2` (`fab7a8f`): [run 50403620548](https://github.com/RPMC-Marco/audiobook-wizarrd/actions/runs/50403620548) — frontend, backend, baseline, image, and secrets all passed.
 
 ## 12. Security and privacy findings
 
