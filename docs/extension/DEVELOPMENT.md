@@ -1,6 +1,6 @@
 # Development and releases
 
-Baseline is the official tag `v0.13.0`. Remotes:
+Baseline is official **v0.17.2**, integrated on `sync/upstream-v0.17.2` and released as `ext-v0.2.0`. Remotes:
 
 - `origin` — this fork
 - `upstream` — `moritzfrey95-beep/audiobook-wizarrd` (fetch only; push is disabled)
@@ -19,7 +19,7 @@ Branches:
 
 ## Checks
 
-GitHub Actions workflow `extension.yml` runs on `dev`, `release`, `ext/**`, `fix/**`, and pull requests:
+GitHub Actions workflow `extension.yml` runs on `dev`, `release`, `ext/**`, `fix/**`, `sync/**`, and pull requests:
 
 - pytest, including `backend/extensions/tests`
 - frontend build
@@ -41,7 +41,7 @@ The workflow token stays read-only.
 
 ## First extension candidate
 
-Upstream stays `0.13.0`. The extension version is `0.1.0`, mode `preview`. Published image tags are `ext-v0.1.0` and `ext-v0.1.1`. Personal acceptance notes stay outside this repository.
+Upstream is `0.17.2`. The extension version is `0.1.1`, mode `preview`. Published image tags include `ext-v0.1.0` through `ext-v0.2.0`. Personal acceptance notes stay outside this repository.
 
 `ABW_EXT=0` removes the extension tools and leaves the core bugfixes in place. Those fixes are not behind the extension switch.
 

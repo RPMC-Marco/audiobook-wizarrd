@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] - 2026-12-18
+
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.2.0` (digest recorded after publish). AudioBook Wizarrd **0.17.2** with MCP extension **0.1.1**. Review commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+
+- Upstream 0.13.0 → 0.17.2: Guided Search by source, native plugin acquisition, metrics-only API keys, native `bsdtar` unpack, admin UI restructure, and the four accepted core fixes
+- MCP `library_stats` hours stay on the authenticated linked account; administrators use `listening_overview`
+- Technical retry of grab failures that never reached audio verification
+- RD Inventory plugin unchanged; image includes both `unar` and `bsdtar`
+
+## [0.1.3] - 2026-12-11
+
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e`. MCP extension **0.1.1**: administrator-only read tools `list_users`, `user_listening`, and `listening_overview` with per-request scope. Personal tools unchanged. Includes `unar`/`lsar` and technical-failure retry from 0.1.2. Rollback remains `ext-v0.1.2` at `sha256:594087cbf9977b3bd81f7563c2bf554cc21b4396150de84a165b4c00eda34c48`. No `latest` tag. Speech-to-text is not included.
+
 ## [0.1.2] - 2026-12-11
 
 Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.1.2` at `sha256:594087cbf9977b3bd81f7563c2bf554cc21b4396150de84a165b4c00eda34c48`. Adds Debian `unar`/`lsar` for RAR extraction. A technically failed acquisition (`state=failed`, no audiobook checks) can be retried by hand; verification failures and explicit rejections stay blocked. Rollback remains `ext-v0.1.1` at `sha256:19bd39d52696ea07ffe1de4663abe285361ad49f53e209ce3e28cad12865ebee`. No `latest` tag. Speech-to-text is not included.
@@ -16,11 +29,9 @@ Extension 0.1.0 on AudioBook Wizarrd 0.13.0. Tag `ext-v0.1.0`. Image `ghcr.io/rp
 
 ## Unreleased
 
-Extension 0.1.1: administrator-only MCP tools `list_users`, `user_listening`, and `listening_overview`. Explicit target or `scope=all` per request. Personal tools unchanged. Not deployed.
-
 Week totals use the same day boundary as upstream: the session day seven days ago through today. Another client that applies a rolling cutoff can drop that oldest day.
 
-Read-only extension on AudioBook Wizarrd 0.13.0.
+Read-only extension on AudioBook Wizarrd 0.17.2.
 
 - API keys now carry the linked listening account, so personal stats and sessions follow that account instead of looking unlinked
 
