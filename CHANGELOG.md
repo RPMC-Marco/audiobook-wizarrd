@@ -2,7 +2,7 @@
 
 ## [0.2.0] - 2026-12-18
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.2.0` (digest recorded after publish). AudioBook Wizarrd **0.17.2** with MCP extension **0.1.1**. Review commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a`. AudioBook Wizarrd **0.17.2** with MCP extension **0.1.1**. Review commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
 - Upstream 0.13.0 → 0.17.2: Guided Search by source, native plugin acquisition, metrics-only API keys, native `bsdtar` unpack, admin UI restructure, and the four accepted core fixes
 - MCP `library_stats` hours stay on the authenticated linked account; administrators use `listening_overview`

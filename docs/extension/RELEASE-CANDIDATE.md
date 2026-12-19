@@ -2,7 +2,7 @@
 
 Upstream **0.17.2**. Extension **0.1.1**, mode **preview**.
 
-Production is image tag `ext-v0.2.0` (digest recorded after publish). Reviewed commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` together with the pre-upgrade SQLite backup. Do not roll back the image alone after migrations.
+Production is image tag `ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a`. Reviewed commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` together with the pre-upgrade SQLite backup. Do not roll back the image alone after migrations.
 
 ## 0.2.0
 
