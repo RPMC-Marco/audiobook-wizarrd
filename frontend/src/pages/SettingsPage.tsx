@@ -1,3 +1,4 @@
+import { ProgressBackup } from '../player/backup'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bell, ChevronLeft, ChevronRight, Compass, Download, FileUp, Headphones, KeyRound, Link2, LogOut, Palette, RefreshCw, Save, ShieldCheck,
@@ -294,7 +295,12 @@ function SectionBody({ k, me, onMe }: { k: string; me: MeInfo; onMe: () => void 
       <Card title={t('Geräte mit Push')}><div className="border-t border-line p-4"><PushPanel box="" /></div></Card>
     </>
   )
-  if (k === 'hoeren') return <Card title={t('Player')} hint={t('Gilt auch im Player unter «Mehr» › Player-Einstellungen.')}><div className="border-t border-line p-4"><PlayerSettingsFields /></div></Card>
+  if (k === 'hoeren') return (
+    <>
+      <Card title={t('Player')} hint={t('Gilt auch im Player unter «Mehr» › Player-Einstellungen.')}><div className="border-t border-line p-4"><PlayerSettingsFields /></div></Card>
+      <Card id="sicherung" title={t('Hörstände sichern')}><div className="border-t border-line p-4"><ProgressBackup /></div></Card>
+    </>
+  )
   if (k === 'app') return <Card title={t('App & Offline')}><div className="border-t border-line px-4 pb-4"><AppPanel /></div></Card>
   if (k === 'entdecken') return <Card title={t('Beim Hinzufügen')}><DiscoverPrefs /></Card>
   if (k === 'darstellung') return (

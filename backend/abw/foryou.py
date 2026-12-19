@@ -113,6 +113,7 @@ def _groups(user_id: int) -> list[dict]:
     from . import ratings
     c = db.conn()
     stars = ratings.stars_of(user_id)
+    nstars = ratings.narrator_stars_of(user_id)
     rows = c.execute(
         "SELECT b.id, b.asin, b.lang, b.title, b.author, b.narrator, b.edition_id, e.series_id, e.name series,"
         " p.finished, p.progress, p.updated FROM user_progress p JOIN book b ON b.id=p.book_id LEFT JOIN edition e ON e.id=b.edition_id"
@@ -123,7 +124,7 @@ def _groups(user_id: int) -> list[dict]:
         g = groups.setdefault(key, {"name": r["series"] or r["title"], "series": bool(r["edition_id"]), "edition_id": r["edition_id"],
                                     "series_id": r["series_id"], "finished": 0, "partial": 0, "last": r["updated"],
                                     "dropped": not r["finished"] and (r["progress"] or 0) < DROP_BELOW and _age_days(r["updated"]) > DROP_DAYS,
-                                    "books": [], "authors": set(), "narrators": set(), "stars": []})
+                                    "books": [], "authors": set(), "narrators": set(), "stars": [], "narrator_stars": {}})
         if r["id"] in stars:
             g["stars"].append(stars[r["id"]])
         if r["finished"]:
@@ -135,6 +136,9 @@ def _groups(user_id: int) -> list[dict]:
         if r["author"]:
             g["authors"].add(db.norm(abs_mod.primary_author(r["author"])))
         g["narrators"] |= _names(r["narrator"])
+        if r["id"] in nstars:
+            for name in _names(r["narrator"]):
+                g["narrator_stars"].setdefault(name, []).append(nstars[r["id"]])
     out = []
     for g in groups.values():
         n = g["finished"] + 0.5 * g["partial"]
@@ -228,11 +232,21 @@ def _peer_item(edition_id: int) -> dict | None:
 
 
 def known_people(srcs: list[dict]) -> tuple[Counter, Counter]:
-    """Autoren und Sprecher der gehörten Serien: je Name, in wie vielen Serien er vorkommt."""
+    """Autoren und Sprecher der gehörten Serien: je Name, in wie vielen Serien er vorkommt.
+    Eigens bewertete Sprecher: ab 4 Sternen im Schnitt zählt einer doppelt, mit höchstens 2 Sternen gar nicht."""
     authors, narrators = Counter(), Counter()
+    rated: dict[str, list[int]] = {}
     for s in srcs:
         authors.update(s["authors"])
         narrators.update(s["narrators"])
+        for name, lst in (s.get("narrator_stars") or {}).items():
+            rated.setdefault(name, []).extend(lst)
+    for name, lst in rated.items():
+        avg = sum(lst) / len(lst)
+        if avg >= 4:
+            narrators[name] *= 2
+        elif avg <= 2:
+            del narrators[name]
     return authors, narrators
 
 

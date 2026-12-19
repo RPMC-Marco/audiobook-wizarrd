@@ -28,6 +28,11 @@ E-Book-Quellen meldet eine Erweiterung mit plugins.add_ebook_source(...) an. Sie
                        und löscht den Ordner danach. Schlägt der Download fehl, eine Ausnahme mit lesbarer Meldung
   folder(marker)       Ordner eines Downloads (Path)
 Gefragt werden sie nach Usenet und vor den Torrent-Quellen, solange nichts Ladbares gefunden ist.
+
+Lesende Werkzeuge für den MCP-Server meldet eine Erweiterung mit plugins.add_mcp_tool(name, spec, handler) an:
+  spec                 {"description": …, "schema": JSON-Schema der Eingaben, "admin": True für nur Administratoren}
+  handler(args, user)  Ergebnis als JSON-fähiges Objekt; user ist der angemeldete Benutzer (id, name, role)
+Ein Name, den ABW schon hat, wird übersprungen (Rückgabe False). Werkzeuge aus Erweiterungen dürfen nichts ändern.
 """
 import importlib
 import logging
@@ -52,6 +57,11 @@ def add_ebook_source(source) -> None:
     if source.key in ("usenet", "torrent"):
         raise ValueError(f"Kennung {source.key} ist fest eingebaut")
     _ebook_sources[source.key] = source
+
+
+def add_mcp_tool(name: str, spec: dict, handler) -> bool:
+    from . import mcp
+    return mcp.register_tool(name, spec, handler)
 
 
 def load(folder: str | None = None) -> None:

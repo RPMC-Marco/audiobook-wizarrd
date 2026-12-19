@@ -1,4 +1,5 @@
 """Delegated Audiobookshelf playback; never return ABS paths or credentials."""
+import hashlib
 import logging
 import re
 import secrets
@@ -139,6 +140,7 @@ def info(user_id: int, book_id: int) -> dict:
             "duration": _num(media.get("duration")) or 0, "chapters": chapters,
             "bookmarks": sorted(marks, key=lambda x: x["time"]),
             "current_time": _num(prog.get("currentTime")) or 0, "finished": bool(prog.get("isFinished")),
+            "updated": _num(prog.get("lastUpdate")) or 0,
             "lang": b["lang"], "ebook": bool(b["epub"])}
 
 
@@ -288,10 +290,18 @@ def _tracks(media: dict) -> list[dict]:
         if not ino.isdigit() or type(t.get("index")) is not int:
             continue
         size = (t.get("metadata") or {}).get("size")
+        size = size if type(size) is int and size >= 0 else 0
+        mtime = (t.get("metadata") or {}).get("mtimeMs")
         out.append({"index": t["index"], "ino": ino, "startOffset": _num(t.get("startOffset")) or 0,
                     "duration": _num(t.get("duration")) or 0, "mimeType": str(t.get("mimeType") or "audio/mpeg")[:40],
-                    "size": size if type(size) is int and size >= 0 else 0})
+                    "size": size, "tag": f"{ino}-{size}-{int(mtime) if type(mtime) in (int, float) else 0}"})
     return out
+
+
+def offline_version(row) -> str:
+    """Kennung der Fassung eines Buchs für die Offline-Kopie; ändert sich, wenn Audiobookshelf andere Dateien meldet."""
+    raw = f"{row['abs_item_id']}|{row['size'] or 0}|{row['num_files'] or 0}"
+    return hashlib.sha1(raw.encode()).hexdigest()[:12]
 
 
 def download(user_id: int, book_id: int) -> dict:
@@ -306,7 +316,9 @@ def download(user_id: int, book_id: int) -> dict:
         raise HTTPException(415, "Keine Audiodateien zum Herunterladen")
     chapters = [{"start": _num(ch.get("start")) or 0, "end": _num(ch.get("end")) or 0, "title": str(ch.get("title") or "")[:200]}
                 for ch in media.get("chapters") or []]
+    row = db.conn().execute("SELECT abs_item_id, size, num_files FROM book WHERE id=?", (b["id"],)).fetchone()
     return {"book_id": b["id"], "title": b["title"], "author": b["author"], "series": b["series"], "sequence": b["sequence"],
+            "version": offline_version(row),
             "series_key": f"e{b['edition_id']}" if b["edition_id"] is not None else f"b{b['id']}",
             "cover": f"/api/cover/{item}", "duration": _num(media.get("duration")) or 0, "chapters": chapters,
             "size": sum(t["size"] for t in tracks), "ebook": bool(b["epub"]),
@@ -314,14 +326,14 @@ def download(user_id: int, book_id: int) -> dict:
                        | {"url": f"/api/player/book/{b['id']}/file/{t['index']}"} for t in tracks]}
 
 
-def file_source(user_id: int, book_id: int, index: int) -> tuple[str, str]:
-    """Pfad der Datei in Audiobookshelf für einen Track; der Download läuft über die eigene ABS-Sitzung."""
+def file_source(user_id: int, book_id: int, index: int) -> tuple[str, str, str]:
+    """Pfad der Datei in Audiobookshelf für einen Track, Typ und Kennung (ETag); der Download läuft über die eigene ABS-Sitzung."""
     item = book_item(book_id)
     with listened._client_for(user_id) as http:
         it = http.get(f"/api/items/{item}", params={"expanded": 1}).raise_for_status().json()
     for t in _tracks(it.get("media") or {}):
         if t["index"] == index:
-            return f"/api/items/{item}/file/{t['ino']}", t["mimeType"]
+            return f"/api/items/{item}/file/{t['ino']}", t["mimeType"], t["tag"]
     raise HTTPException(404, "Audiotrack nicht gefunden")
 
 
@@ -357,11 +369,15 @@ def offline_progress(user_id: int, book_id: int, v: dict, headers=None) -> None:
 def offline_plan(user_id: int, current: int | None, have: list[int] | None = None) -> dict:
     """Welche Bücher die App bereithalten soll: das aktuelle Buch und die nächsten drei Bände der Serie.
     Hat die Serie weniger, kommt der erste Band der nächsten Serie dazu (wie unter «Als Nächstes»).
-    «finished» nennt von den Büchern auf dem Gerät (have) die fertig gehörten, auch von anderen Geräten."""
+    «finished» nennt von den Büchern auf dem Gerät (have) die fertig gehörten, auch von anderen Geräten,
+    «versions» deren aktuelle Fassung: weicht sie ab, lädt die App das Buch neu."""
     plan = _plan(user_id, current)
     c = db.conn()
     done = {r[0] for r in c.execute("SELECT book_id FROM user_progress WHERE user_id=? AND finished=1", (user_id,))}
-    return plan | {"finished": sorted(done & set(have or []))}
+    ids = sorted(set(have or []))[:200]
+    rows = c.execute(f"SELECT id, abs_item_id, size, num_files FROM book WHERE id IN ({','.join('?' * len(ids))}) AND owned=1",
+                     ids).fetchall() if ids else []
+    return plan | {"finished": sorted(done & set(ids)), "versions": {str(r["id"]): offline_version(r) for r in rows}}
 
 
 def _plan(user_id: int, current: int | None) -> dict:
@@ -399,13 +415,13 @@ def _plan(user_id: int, current: int | None) -> dict:
             "series": sorted({b["series_key"] for b in books + other})}
 
 
-def rate(user_id: int, book_id: int, stars: int | None) -> None:
-    """Bewertung aus dem Player, auch nachträglich aus der Warteschlange der App."""
+def rate(user_id: int, book_id: int, stars: int | None, narrator=None) -> None:
+    """Bewertung aus dem Player, auch nachträglich aus der Warteschlange der App. narrator: Sprechersterne (freiwillig)."""
     from . import ratings
     if not refresh_finished(user_id, book_id):
         raise HTTPException(409, "Audiobookshelf meldet das Buch noch nicht als fertig gehört")
     try:
-        ratings.set_rating(user_id, book_id, stars)
+        ratings.set_rating(user_id, book_id, stars, ratings.KEEP if narrator is None else narrator)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

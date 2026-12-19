@@ -10,9 +10,12 @@ Treffer sieht und wählt nur ein Schlüssel eines Administrators, wie in der Obe
 Trefferliste eines Bandes; die Quellen fragt der MCP-Server nie neu (API-Limits der Indexer).
 """
 import json
+import logging
 from datetime import date, timedelta
 
-from . import __version__, activity, audible, config, db, i18n, library, metrics, notifications, scoring, search
+from . import __version__, activity, audible, config, db, i18n, library, mcp_read, metrics, notifications, scoring, search
+
+log = logging.getLogger("abw.mcp")
 
 PROTOCOL = "2025-06-18"
 
@@ -91,6 +94,7 @@ TOOLS = {
         "write": "mcp_pick", "admin": True,
     },
 }
+TOOLS.update(mcp_read.TOOLS)  # Hörfortschritt, Statistik, Geschmack; für Administratoren auch andere Mitglieder
 
 HIT_FIELDS = ("guid", "title", "source", "indexer", "age_days", "grabs", "seeders", "language", "runtime_min", "score", "verdict",
               "bundle", "declined", "hidden_until")
@@ -288,6 +292,10 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
                 for b in audible.search(args["query"], lang)[:15]]
     if not allowed(name, user):
         raise PermissionError("Dieses Werkzeug ist in ABW nicht freigeschaltet")
+    if name in mcp_read.HANDLERS:
+        return mcp_read.call(name, args, user, load)
+    if name in _EXTRA:
+        return _EXTRA[name](args, user)
     if name == "add_wish":
         return library.add({"asin": args["asin"], "lang": args["lang"], "kind": args.get("kind") or "book", "title": args.get("title")}, uid)
     if name == "unsure_books":
@@ -329,7 +337,8 @@ def _err(rid, code: int, text: str) -> dict:
 INSTRUCTIONS = ("Hörbuch-Bibliothek AudioBook Wizarrd: Serien, fehlende und angekündigte Bände, Meldungen. "
                 "Unter «Treffer wählen» (unsure_books, book_hits) stehen Bände mit nur unsicheren Suchtreffern: "
                 "Titel, Grösse und Laufzeit gegen den gesuchten Band prüfen, dann pick_hit, decline_hits oder hide_hit. "
-                "pick_history zeigt frühere Entscheidungen mit dem Ergebnis der Prüfung.")
+                "pick_history zeigt frühere Entscheidungen mit dem Ergebnis der Prüfung. "
+                "Werkzeuge wie my_progress, taste oder series_gaps gelten immer für das angemeldete Konto.")
 
 
 def handle(msg: dict, user: dict, load, calendar, to: str = "de") -> dict | None:
@@ -357,3 +366,19 @@ def handle(msg: dict, user: dict, load, calendar, to: str = "de") -> dict | None
         except Exception as exc:  # noqa: BLE001 - Fehler gehen als Werkzeug-Ergebnis an das Modell
             return _ok(rid, {"content": [{"type": "text", "text": i18n.tr(str(exc), to)[:500]}], "isError": True})
     return _err(rid, -32601, i18n.tr(f"Methode nicht unterstützt: {method}", to))
+
+
+
+# Werkzeuge aus Erweiterungen (plugins.add_mcp_tool). Ein Name, den ABW schon hat, wird übersprungen: so stört eine
+# Erweiterung nicht, wenn ABW ein gleichnamiges Werkzeug später selbst mitbringt.
+_EXTRA: dict = {}
+
+
+def register_tool(name: str, spec: dict, handler) -> bool:
+    """Lesendes Werkzeug einer Erweiterung. handler(args, user) bekommt den angemeldeten Benutzer wie die eigenen Werkzeuge."""
+    if name in TOOLS:
+        log.info("MCP-Werkzeug %s gibt es schon, das der Erweiterung wird übersprungen", name)
+        return False
+    TOOLS[name] = {k: v for k, v in spec.items() if k != "write"}  # Erweiterungen schreiben nie
+    _EXTRA[name] = handler
+    return True

@@ -21,6 +21,8 @@ NOTE_KINDS = {
     "rate": "Erinnerung ans Bewerten",
     "placement": "Bibliothek prüfen",
     "update": "Neue ABW-Version",
+    "recap": "Monatsrückblick",
+    "report": "Gemeldete Probleme",
 }
 DIGEST_DAYS = 7
 
@@ -161,8 +163,10 @@ def released(progress=lambda msg: None) -> str:
                            (today.isoformat(), (today - timedelta(days=5)).isoformat())).fetchall():
             n += book_event("released", "Hörbuch erschienen", b, extra="wird jetzt gesucht")
     c.execute("DELETE FROM notification WHERE created < ?", ((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat(),))
+    from . import wrapped
+    r = wrapped.monthly()
     d = digest()
-    return f"{n} Meldungen zu erschienenen Hörbüchern" + (f", {d} Wochen-Zusammenfassungen" if d else "")
+    return f"{n} Meldungen zu erschienenen Hörbüchern" + (f", {r} Monatsrückblicke" if r else "") + (f", {d} Wochen-Zusammenfassungen" if d else "")
 
 
 def digest(now: datetime | None = None) -> int:

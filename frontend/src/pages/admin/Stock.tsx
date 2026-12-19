@@ -9,6 +9,8 @@ import { More } from '../../settings/blocks'
 import { SearchDialog } from '../../SearchDialog'
 import { TaskCard, useAutomation, type Damaged } from '../../settings/automation'
 import { AdminFrame, Loading } from './shared'
+import { ReportsCard } from '../../Reports'
+import { ChapterNamesCard } from '../../ChapterNames'
 
 /** Zustand des neuesten Downloads eines beschädigten Buchs, solange der Ersatz unterwegs ist. */
 const REPLACING: Record<string, string> = { queued: t('Ersatz lädt'), downloading: t('Ersatz lädt'), arrived: t('Ersatz wird geprüft'), verified: t('Ersatz wird geprüft'), review: t('Ersatz wartet auf Prüfen') }
@@ -22,6 +24,8 @@ export default function StockAdmin() {
   const n = (v: number) => v.toLocaleString(locale())
   return (
     <AdminFrame title={t('Bestand pflegen')} subtitle={t('Dateien im Bestand verbessern und prüfen.')}>
+      <ReportsCard />
+
       <TaskCard id="umwandeln" a={a} task="convert" sw="auto_convert" title={t('MP3 zu M4B umwandeln')}
         hint={t('Wandelt jede Stunde ein Buch aus vielen Dateien in eine M4B mit Kapiteln um, kleinste zuerst. Die Originale gehen in den Papierkorb der Bibliothek.')}>
         <More label={t('Warteschlange und Ergebnisse')}><ConvertStatus /></More>
@@ -31,6 +35,8 @@ export default function StockAdmin() {
         hint={t('Setzt bei Büchern aus einer Datei ohne Kapitel die Kapitel von Audible in Audiobookshelf, wenn die Laufzeit passt. Die Datei bleibt unverändert.')}>
         <More label={t('Zahlen und Ergebnisse')}><ChapterStatus /></More>
       </TaskCard>
+
+      <ChapterNamesCard a={a} />
 
       <TaskCard id="asin" a={a} task="asin" sw="auto_asin" title={t('ASIN abgleichen')}
         info={t('Geprüft: {{v0}} von {{v1}} Büchern', { v0: n(asin.checked), v1: n(asin.total) }) + (asin.set ? ' · ' + t('{{v0}} gesetzt', { v0: asin.set }) : '') + (asin.report ? ' · ' + t('{{v0}} zu prüfen', { v0: asin.report }) : '')}

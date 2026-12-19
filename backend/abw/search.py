@@ -436,13 +436,25 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False,
     marker = f"abw-{book_id}-{secrets.token_hex(4)}"
     source = release.get("source") or "usenet"
     ensure_release(book, release)
+    from . import preflight
     try:
         if source == "audiobookbay":
+            preflight.expect(marker, book, release)  # geprüft in torrent.submit, sobald die Torrent-Datei da ist
             nzo = torrent.submit(release["guid"], marker)
         elif plugins.get(source):
             nzo = plugins.get(source).submit(release["guid"], marker)
         else:
-            nzo = usenet.submit(usenet.fetch_nzb(release["guid"]), marker)
+            nzb = usenet.fetch_nzb(release["guid"])
+            preflight.before_start(book, release, "usenet", marker, preflight.nzb_files(nzb))
+            nzo = usenet.submit(nzb, marker)
+    except preflight.Blocked as exc:
+        # Gesperrt: als gescheitert merken, damit die Automatik den nächsten Treffer nimmt und diesen nicht wieder greift
+        db.conn().execute(
+            "INSERT INTO download(book_id, source, indexer, release_title, guid, size, score, reasons, marker, state, error, auto, created, updated)"
+            " VALUES(?,?,?,?,?,?,?,?,?,'failed',?,?,?,?)",
+            (book_id, source, release.get("indexer"), release["title"], release.get("guid"), release.get("size"), release.get("score"),
+             json.dumps(release.get("reasons") or []), marker, str(exc)[:500], int(auto), _now(), _now()))
+        raise
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code not in GONE_STATUS:
             raise
@@ -603,6 +615,9 @@ def verify_arrived(progress=lambda msg: None) -> str:
             continue
         progress(f"Prüft «{book['title']}»")
         v = verify.verify(book, importer.source_dir(dict(r)), release=r["release_title"] or "", siblings=siblings)
+        from . import preflight
+        if extra := preflight.after_arrival(dict(r), book, importer.source_dir(dict(r))):
+            v = verify._result(v["checks"] + extra, v["files"], v.get("minutes", 0))
         pack = next((x for x in v["checks"] if x.get("kind") == "pack"), None)
         if pack and v["verdict"] == "rejected" and not r["replaces"]:
             # Sammelpack erkannt, aber welche Bände er enthält, war nicht zu bestimmen (sonst wäre er oben aufgeteilt worden):

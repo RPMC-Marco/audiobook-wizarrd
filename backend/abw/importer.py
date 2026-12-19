@@ -337,6 +337,9 @@ def replace(book: dict, download: dict) -> str:
     except Exception:
         os.rename(bin_dir, target)  # alten Ordner zurück an seinen Platz
         raise
+    from . import reports
+    if book.get("id"):
+        reports.close_for_book(book["id"], "Das Buch wurde durch eine neue Fassung ersetzt.")
     return str(target)
 
 
@@ -413,4 +416,6 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
     except Exception:
         os.rename(bin_dir, target)  # alten Ordner zurück an seinen Platz
         raise
+    from . import reports
+    reports.close_for_book(book["id"], "Das Buch wurde durch eine neue Fassung ersetzt.")
     return str(target)

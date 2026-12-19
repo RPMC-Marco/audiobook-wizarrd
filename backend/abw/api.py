@@ -3,6 +3,8 @@ import ipaddress
 import json
 import os
 import re
+import secrets
+import time
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -17,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -579,10 +581,10 @@ def external(request: Request) -> bool:
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
-USER_READ = re.compile(r"^/api/(news|wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(news/seen|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
+USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|notes(/export)?|push|listened"
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
+USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+                        r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -594,7 +596,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
-TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
                        r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*|system/env)$")
 
@@ -2006,6 +2008,193 @@ def integrity_check(book_id: int):
     return res
 
 
+# ---------- Sicherheitsprüfung der Downloads ----------
+
+@app.get("/api/preflight")
+def preflight_view():
+    from . import preflight
+    return preflight.overview()
+
+
+class PreflightMode(BaseModel):
+    mode: str = Field(pattern="^(log|enforce)$")
+
+
+@app.post("/api/preflight")
+def preflight_set(body: PreflightMode):
+    from . import preflight
+    db.set_setting("preflight_mode", body.mode)
+    return preflight.overview()
+
+
+@app.get("/api/rss")
+def rss_view():
+    from . import rss
+    return rss.overview()
+
+
+class RssMode(BaseModel):
+    mode: str = Field(pattern="^(off|log|on)$")
+
+
+@app.post("/api/rss")
+def rss_set(body: RssMode):
+    from . import rss
+    db.set_setting("rss_mode", body.mode)
+    return rss.overview()
+
+
+# ---------- Kapitelnamen von Audible ----------
+
+@app.get("/api/chapters/names")
+def chapter_names_view():
+    return chapters.names_overview()
+
+
+class ChapterNamesAuto(BaseModel):
+    auto: bool
+
+
+@app.post("/api/chapters/names")
+def chapter_names_auto(body: ChapterNamesAuto):
+    db.set_setting("auto_chapter_names", "1" if body.auto else "0")
+    return chapters.names_overview()
+
+
+@app.post("/api/chapters/names/{book_id}")
+def chapter_names_apply(book_id: int):
+    try:
+        return {"message": chapters.apply_names(book_id)}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.delete("/api/chapters/names/{book_id}")
+def chapter_names_dismiss(book_id: int):
+    chapters.dismiss_names(book_id)
+    return {"ok": True}
+
+
+# ---------- Probleme melden ----------
+
+class ReportIn(BaseModel):
+    reason: str = Field(max_length=20)
+    note: str = Field(default="", max_length=1000)
+    position: float | None = Field(default=None, ge=0, le=10_000_000, allow_inf_nan=False)
+
+
+@app.post("/api/books/{book_id}/report")
+def report_create(book_id: int, body: ReportIn, request: Request):
+    """Problem an einem Buch melden (alle Benutzer). Ersetzt eine eigene offene Meldung zum selben Buch."""
+    try:
+        return {"id": reports.create(me(request)["id"], book_id, body.reason, body.note, body.position)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/books/{book_id}/report")
+def report_mine(book_id: int, request: Request):
+    return {"report": reports.mine(me(request)["id"], book_id), "reasons": [{"key": k, "label": v} for k, v in reports.REASONS.items()]}
+
+
+class NoteIn(BaseModel):
+    time: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    quote: str = Field(default="", max_length=4000)
+    text: str = Field(default="", max_length=4000)
+
+
+@app.post("/api/player/book/{book_id}/notes")
+def note_add(book_id: int, body: NoteIn, request: Request):
+    """Notiz an einer Stelle (aus dem Mitlesen): Zitat, eigener Text, Hörposition; dazu ein Lesezeichen in Audiobookshelf."""
+    try:
+        return notes.add(me(request)["id"], book_id, body.time, body.quote, body.text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/notes")
+def note_overview(request: Request):
+    return notes.overview(me(request)["id"])
+
+
+@app.get("/api/notes/export")
+def note_export(request: Request, book: int | None = None):
+    md = notes.markdown(me(request)["id"], book)
+    return Response(md, media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="abw-notizen.md"'})
+
+
+class NoteText(BaseModel):
+    text: str = Field(default="", max_length=4000)
+
+
+@app.post("/api/notes/{note_id}")
+def note_update(note_id: int, body: NoteText, request: Request):
+    try:
+        notes.update(me(request)["id"], note_id, body.text)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.delete("/api/notes/{note_id}")
+def note_delete(note_id: int, request: Request):
+    try:
+        notes.delete(me(request)["id"], note_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.get("/api/me/progress/export")
+def progress_export(request: Request):
+    """Sicherung aller Hörstände und Lesezeichen als JSON-Datei."""
+    data = _abs_call(progress_backup.export, me(request)["id"])
+    day = datetime.now().strftime("%Y-%m-%d")
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="abw-hoerstaende-{day}.json"'})
+
+
+class ProgressRestore(BaseModel):
+    data: dict
+    apply: bool = False
+    only: list[int] | None = Field(default=None, max_length=20000)
+
+
+@app.post("/api/me/progress/restore")
+def progress_restore(body: ProgressRestore, request: Request):
+    """Vorschau oder Übernahme einer Sicherung: nur Stände, die neuer sind als in Audiobookshelf."""
+    try:
+        return _abs_call(progress_backup.restore, me(request)["id"], body.data, body.apply, body.only)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/reports")
+def report_list(state: str = "open"):
+    return {"count": reports.count(), "items": reports.listing(state)}
+
+
+class ReportDone(BaseModel):
+    state: str = Field(max_length=10)
+    answer: str = Field(default="", max_length=500)
+
+
+@app.post("/api/reports/{report_id}")
+def report_resolve(report_id: int, body: ReportDone, request: Request):
+    try:
+        reports.resolve(report_id, body.state, me(request)["id"], body.answer)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True, "count": reports.count()}
+
+
 # ---------- E-Books ----------
 
 @app.post("/api/books/{book_id}/ebook")
@@ -2293,6 +2482,11 @@ def discover(kind: str, lang: str, request: Request):
 
 class Rate(BaseModel):
     stars: int | None = None  # None = «nicht bewerten»
+    narrator: int | None = None  # Sterne für den Sprecher; fehlt das Feld, bleibt die bisherige Sprecherwertung
+
+
+def _narrator(body: Rate):
+    return body.narrator if "narrator" in body.model_fields_set else ratings.KEEP
 
 
 @app.get("/api/ratings/count")
@@ -2326,7 +2520,7 @@ def ratings_stats(request: Request, scope: str = "me"):
 @app.post("/api/ratings/book/{book_id}")
 def ratings_set(book_id: int, body: Rate, request: Request):
     try:
-        ratings.set_rating(me(request)["id"], book_id, body.stars)
+        ratings.set_rating(me(request)["id"], book_id, body.stars, _narrator(body))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except LookupError as exc:
@@ -2511,7 +2705,7 @@ def player_finished(book_id: int, request: Request):
 
 @app.post("/api/player/book/{book_id}/rate")
 def player_rate(book_id: int, body: Rate, request: Request):
-    _abs_call(player.rate, me(request)["id"], book_id, body.stars)
+    _abs_call(player.rate, me(request)["id"], book_id, body.stars, _narrator(body))
     return {"ok": True}
 
 
@@ -2547,7 +2741,15 @@ def player_file(book_id: int, index: int, request: Request):
     if range_header and (len(range_header) > 100 or not re.fullmatch(r"bytes=\d+-\d*", range_header)):
         raise HTTPException(400, "Ungültiger Byte-Bereich")
     uid = me(request)["id"]
-    path, mime = _abs_call(player.file_source, uid, book_id, index)
+    path, mime, tag = _abs_call(player.file_source, uid, book_id, index)
+    etag = f'"{tag}"'
+    # Fortsetzen nur bei unveränderter Datei; sonst setzte der Download die neue Datei an den Anfang der alten
+    if_match = request.headers.get("if-match")
+    if if_match and if_match.strip() not in ("*", etag):
+        raise HTTPException(412, "Datei hat sich geändert")
+    if_range = request.headers.get("if-range")
+    if range_header and if_range and if_range.strip() != etag:
+        range_header = None
     try:
         http = listened._client_for(uid)
         try:
@@ -2571,7 +2773,7 @@ def player_file(book_id: int, index: int, request: Request):
             http.close()
 
     headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in upstream.headers}
-    return StreamingResponse(chunks(), status_code=upstream.status_code, media_type=mime, headers=headers)
+    return StreamingResponse(chunks(), status_code=upstream.status_code, media_type=mime, headers=headers | {"etag": etag})
 
 
 @app.post("/api/player/book/{book_id}/offline")
@@ -3202,8 +3404,8 @@ def listening_overview(request: Request, period: str = "week", offset: int = 0, 
 
 
 @app.get("/api/wrapped")
-def wrapped_view(request: Request, year: int = 0, user: str = ""):
-    """Jahresrückblick. Benutzer sehen ihr eigenes Konto, Administratoren jedes oder alle zusammen (user leer)."""
+def wrapped_view(request: Request, year: int = 0, user: str = "", month: int = 0):
+    """Jahres- oder Monatsrückblick (month 1–12). Benutzer sehen ihr eigenes Konto, Administratoren jedes oder alle zusammen (user leer)."""
     u = me(request)
     if u["role"] == "admin":
         who = user or None
@@ -3215,9 +3417,39 @@ def wrapped_view(request: Request, year: int = 0, user: str = ""):
     avail = wrapped.years(who)
     year = year or (avail[0] if avail else date.today().year)
     try:
-        return {**wrapped.build(year, who), "years": avail}
+        return {**wrapped.build(year, who, month=month), "years": avail, "months_avail": wrapped.months(who)}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+# Fertige Collage aus dem Browser, kurz aufbewahrt: Die App lädt Dateien nur über eine Adresse des Servers herunter.
+_collages: dict[str, tuple[int, float, bytes]] = {}
+
+
+@app.post("/api/wrapped/image")
+async def wrapped_image_put(request: Request):
+    """PNG der Collage ablegen; liefert die Adresse zum Herunterladen (10 Minuten gültig, nur für denselben Benutzer)."""
+    u = me(request)
+    body = await request.body()
+    if not body.startswith(b"\x89PNG") or len(body) > 12_000_000:
+        raise HTTPException(400, "Kein gültiges Bild")
+    now = time.time()
+    for k in [k for k, v in _collages.items() if v[1] < now]:
+        _collages.pop(k, None)
+    while len(_collages) >= 20:
+        _collages.pop(next(iter(_collages)))
+    token = secrets.token_urlsafe(12)
+    _collages[token] = (u["id"], now + 600, body)
+    return {"url": f"/api/wrapped/image/{token}"}
+
+
+@app.get("/api/wrapped/image/{token}")
+def wrapped_image_get(request: Request, token: str):
+    u = me(request)
+    hit = _collages.get(token)
+    if not hit or hit[0] != u["id"] or hit[1] < time.time():
+        raise HTTPException(404, "Das Bild ist abgelaufen, bitte neu erzeugen")
+    return Response(hit[2], media_type="image/png", headers={"Content-Disposition": 'attachment; filename="abw-rueckblick.png"'})
 
 
 # ---------- Cover und Oberfläche ----------

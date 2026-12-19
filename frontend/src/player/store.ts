@@ -16,7 +16,7 @@ export interface BookInfo {
 }
 export type SleepMode = 'off' | 'minutes' | 'chapter' | 'smart'
 export interface Sleep { mode: SleepMode; remainingMs: number | null; targetMs: number | null }
-export interface Ask { bookId: number; title: string; cover: string | null }
+export interface Ask { bookId: number; title: string; cover: string | null; narrator?: string | null }
 /** Offline-Bücher in der App (Brücke 4). */
 export type OfflineBookState = 'wanted' | 'waiting' | 'loading' | 'done' | 'error'
 export interface OfflineBook {
@@ -53,8 +53,11 @@ export interface PlayerState {
   readAlong: ReadAlong | null; positionAt: number
   /** Nur in der App ab Brücke 8: bereitstehende neue App-Version, sonst null. */
   appUpdate: AppUpdate | null
+  /** Nur in der App ab Brücke 9: offline und anderswo getrennt weitergehört, die App wartet auf die Wahl. */
+  conflict: Conflict | null
   info: BookInfo | null; undo: { fromMs: number; until: number } | null; ask: Ask[]
 }
+export interface Conflict { bookId: number; localMs: number; localAt: number; serverMs: number; serverAt: number }
 export interface Settings {
   skipBack: number; skipForward: number; rewind: boolean; autoNext: boolean
   sleepMinutes: number; smartFrom: number; smartTo: number; fade: boolean; tone: boolean; shake: boolean; repeat: boolean
@@ -142,7 +145,7 @@ function rememberSpeed(bookId: number, rate: number) {
 // ---------- Zustand ----------
 
 let state: PlayerState = {
-  bookId: null, loading: false, error: null, playing: false, positionMs: 0, durationMs: 0, speed: 1, title: '', author: '', cover: null,
+  bookId: null, loading: false, error: null, playing: false, conflict: null, positionMs: 0, durationMs: 0, speed: 1, title: '', author: '', cover: null,
   sleep: { mode: 'off', remainingMs: null, targetMs: null }, syncedAt: null, syncPending: false, native: false, oldApp: false, appBridge: 0, offline: null, notify: null,
   readAlong: null, positionAt: 0, appUpdate: null, info: null, undo: null, ask: loadList<Ask>('abw-rate-ask'),
 }
@@ -204,23 +207,24 @@ export const rewindFor = (pauseMs: number) => pauseMs >= 3_600_000 ? 30 : pauseM
 
 // ---------- Bewertung nach dem Buchende ----------
 
-interface Outbox { bookId: number; stars: number | null; at: number }
+interface Outbox { bookId: number; stars: number | null; narrator?: number | null; at: number }
 let outbox: Outbox[] = loadList<Outbox>('abw-rate-outbox')
 let flushing = false
 
 function askRating(bookId: number) {
   if (state.ask.some(a => a.bookId === bookId)) return
   const info = state.info?.book_id === bookId ? state.info : null
-  const ask = [...state.ask, { bookId, title: info?.title ?? state.title, cover: info?.cover ?? state.cover }]
+  const ask = [...state.ask, { bookId, title: info?.title ?? state.title, cover: info?.cover ?? state.cover, narrator: info?.narrator ?? null }]
   save('abw-rate-ask', ask)
   patch({ ask })
 }
-export function answerRating(bookId: number, stars: number | null | undefined) {
+/** narrator: Sterne für den Sprecher (freiwillig, null = keine). */
+export function answerRating(bookId: number, stars: number | null | undefined, narrator: number | null = null) {
   const ask = state.ask.filter(a => a.bookId !== bookId)
   save('abw-rate-ask', ask)
   patch({ ask })
   if (stars === undefined) return  // «Später»: bleibt unter «Bewerten»
-  outbox = [...outbox.filter(o => o.bookId !== bookId), { bookId, stars, at: Date.now() }]
+  outbox = [...outbox.filter(o => o.bookId !== bookId), { bookId, stars, narrator, at: Date.now() }]
   save('abw-rate-outbox', outbox)
   flushRatings()
 }
@@ -233,7 +237,7 @@ export async function flushRatings() {
     for (const o of [...outbox]) {
       let done = false
       try {
-        const r = await fetch(`/api/player/book/${o.bookId}/rate`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...langHeaders() }, body: JSON.stringify({ stars: o.stars }) })
+        const r = await fetch(`/api/player/book/${o.bookId}/rate`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...langHeaders() }, body: JSON.stringify(o.narrator ? { stars: o.stars, narrator: o.narrator } : { stars: o.stars }) })
         done = r.ok || (r.status !== 409 && r.status >= 400 && r.status < 500) || Date.now() - o.at > 30 * 86_400_000
       } catch { /* kein Netz: später */ }
       if (done) {
@@ -538,13 +542,14 @@ let shakeAt = 0
 
 /** Android-App: der native Dienst spielt, die Seite fragt jede Sekunde den Stand ab. */
 interface NativeState {
-  type: 'playerState'; bridge?: number; active: boolean; playing: boolean; loading?: boolean; error?: string; bookId?: number
+  type: 'playerState'; bridge?: number; active: boolean; playing: boolean; wanted?: boolean; loading?: boolean; error?: string; bookId?: number
   title: string; author: string; coverUrl: string; positionMs: number; durationMs: number; speed: number
   sleep?: { mode: SleepMode; remainingMs: number | null; targetMs: number | null }; syncedAt?: number; pending?: number; finished?: number[]
-  offline?: Offline; notify?: AppNotify; readAlong?: ReadAlong; update?: AppUpdate
+  offline?: Offline; notify?: AppNotify; readAlong?: ReadAlong; update?: AppUpdate; conflict?: Conflict | null
 }
 export interface ReadAlongText { type: 'readAlongText'; bookId: number; section: number; count?: number; title?: string; text?: string }
 const textWaiters = new Map<number, ((r: ReadAlongText) => void)[]>()
+const timeWaiters = new Map<string, ((ms: number) => void)[]>()
 class AndroidEngine implements Engine {
   private send(msg: object) { window.ABWAndroid?.postMessage(JSON.stringify(msg)) }
   constructor(onState: (s: NativeState) => void) {
@@ -554,6 +559,7 @@ class AndroidEngine implements Engine {
         const d = JSON.parse(e.data)
         if (d?.type === 'playerState') onState(d)
         else if (d?.type === 'readAlongText') { textWaiters.get(d.section)?.forEach(f => f(d)); textWaiters.delete(d.section) }
+        else if (d?.type === 'readAlongTime') { const k = `${d.section}:${d.offset}`; timeWaiters.get(k)?.forEach(f => f(d.ms)); timeWaiters.delete(k) }
       } catch { /* fremde Nachricht */ }
     }
     this.send({ action: 'state' })
@@ -605,10 +611,12 @@ function onNative(s: NativeState) {
   const bookId = s.active ? s.bookId ?? null : (s.loading ? state.bookId : null)
   if (bookId && bookId !== state.bookId) { infoFor = null }
   patch({
-    bookId, playing: s.playing, loading: !!s.loading, error: s.error || null, positionMs: s.positionMs, durationMs: s.durationMs,
+    // Ab Brücke 9 der gewollte Zustand: beim Puffern zeigt der Knopf schon Pause, ein zweiter Tipp pausiert
+    bookId, playing: s.wanted ?? s.playing, loading: !!s.loading, error: s.error || null, positionMs: s.positionMs, durationMs: s.durationMs,
     speed: s.speed, title: s.title || state.title, author: s.author || state.author, cover: s.coverUrl || state.cover,
     sleep: s.sleep ?? { mode: 'off', remainingMs: null, targetMs: null }, syncedAt: s.syncedAt ?? null, syncPending: (s.pending ?? 0) > 0,
     info: bookId === state.info?.book_id ? state.info : null,
+    conflict: s.conflict && s.conflict.bookId === bookId ? s.conflict : null,
     offline: s.offline ?? null, notify: s.notify ?? null, readAlong: s.readAlong ?? null, appUpdate: s.update ?? null, positionAt: Date.now(),
   })
   if (s.offline) cacheOffline(s.offline)
@@ -629,6 +637,16 @@ async function bookEnded(bookId: number, start: (id: number) => void) {
 
 export const init = () => { engine(); flushRatings() }
 export const play = (bookId: number) => engine().start(bookId)
+/** Abspielen und an eine Stelle springen, sobald das Buch geladen ist (gemeldete Stelle anhören). */
+export function playAt(bookId: number, ms: number) {
+  play(bookId)
+  const until = Date.now() + 15000
+  const wait = () => {
+    if (state.bookId === bookId && state.durationMs > 0 && !state.loading) seek(ms, false)
+    else if (Date.now() < until) setTimeout(wait, 400)
+  }
+  setTimeout(wait, 800)
+}
 /** Buch in den Player laden, ohne abzuspielen (Weiterhören-Kachel). */
 export const cue = (bookId: number) => engine().start(bookId, false)
 export const toggle = () => engine().toggle()
@@ -637,7 +655,7 @@ export const setSleep = (mode: SleepMode, minutes?: number) => engine().sleep(mo
 export const extendSleep = (minutes = 5) => engine().extend(minutes)
 export const stop = () => engine().stop()
 /** Befehle an die Android-App selbst (früher die Leiste oben in der App). */
-export type AppAction = 'server' | 'update' | 'updateNow' | 'reload'
+export type AppAction = 'server' | 'update' | 'updateNow' | 'reload' | 'progressBackup'
 export const appCommand = (action: AppAction) => { engine(); android?.app(action) }
 
 type OfflineCommand = { action: 'offlineSetup'; network?: 'wifi' | 'any'; limitGb?: number } | { action: 'offlinePin'; bookId: number; pinned: boolean }
@@ -647,6 +665,7 @@ type NotifyCommand = { action: 'notify'; on: boolean } | { action: 'notifyPoll' 
 export const notifyCommand = (msg: NotifyCommand) => { engine(); android?.notify(msg) }
 type ReadAlongCommand = { action: 'readAlong'; bookId: number; on: boolean } | { action: 'readAlongSeek'; section: number; offset: number }
   | { action: 'readAlongModel'; model: string; op: 'use' | 'download' | 'delete' } | { action: 'readAlongText'; section: number }
+  | { action: 'readAlongTime'; section: number; offset: number } | { action: 'conflict'; choice: 'local' | 'server' }
 /** Knopf «Mitlesen»: App mit Spracherkennung und ein EPUB im Buchordner. */
 export const canReadAlong = (st: PlayerState) => st.appBridge >= 7 && !!st.info?.ebook && !!st.readAlong?.supported
 export const readAlongCommand = (msg: ReadAlongCommand) => { engine(); android?.readAlong(msg) }
@@ -660,6 +679,19 @@ export function readAlongText(section: number): Promise<ReadAlongText> {
     setTimeout(() => reject(new Error('timeout')), 8000)
   })
 }
+/** Hörzeit (ms) zu einer Textstelle, -1 wenn die Stelle noch nicht erkannt ist. */
+export function readAlongTime(section: number, offset: number): Promise<number> {
+  return new Promise(resolve => {
+    const k = `${section}:${offset}`
+    const list = timeWaiters.get(k) ?? []
+    list.push(resolve)
+    timeWaiters.set(k, list)
+    if (list.length === 1) readAlongCommand({ action: 'readAlongTime', section, offset })
+    setTimeout(() => resolve(-1), 3000)
+  })
+}
+/** Antwort auf die Frage nach einem Hörstand-Konflikt. */
+export const resolveConflict = (choice: 'local' | 'server') => { readAlongCommand({ action: 'conflict', choice }); patch({ conflict: null }) }
 export const offlineBook = (bookId: number | null | undefined) => bookId ? state.offline?.books.find(b => b.id === bookId) ?? null : null
 
 /** Für geladene Bücher Buchinfos und «Als Nächstes» einmal holen, damit der Service Worker sie offline zeigen kann. */

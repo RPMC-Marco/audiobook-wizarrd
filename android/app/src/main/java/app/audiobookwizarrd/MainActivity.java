@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Build;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -151,7 +152,10 @@ public class MainActivity extends Activity {
                 req.setMimeType(type);
                 req.setTitle(android.webkit.URLUtil.guessFileName(url, disposition, type));
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, android.webkit.URLUtil.guessFileName(url, disposition, type));
+                // Ab Android 10 in den öffentlichen Ordner «Downloads», damit die Datei auch nach dem Entfernen der App bleibt
+                String name = android.webkit.URLUtil.guessFileName(url, disposition, type);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                else req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name);
                 ((DownloadManager)getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
                 Toast.makeText(this, L.t("Download gestartet", "Download started", "Téléchargement démarré"), Toast.LENGTH_SHORT).show();
             } catch (Exception e) { Toast.makeText(this, L.t("Download fehlgeschlagen", "Download failed", "Échec du téléchargement"), Toast.LENGTH_LONG).show(); }
@@ -362,6 +366,17 @@ public class MainActivity extends Activity {
                             } else ReadAlong.close();
                         } else if ("readAlongText".equals(action)) {
                             replyProxy.postMessage(ReadAlong.section(command.optInt("section", -1)).toString());
+                        } else if ("readAlongTime".equals(action)) {
+                            int section = command.optInt("section", -1), offset = command.optInt("offset", -1);
+                            JSONObject reply = new JSONObject().put("type", "readAlongTime").put("section", section).put("offset", offset)
+                                .put("ms", ReadAlong.timeAt(section, offset));
+                            replyProxy.postMessage(reply.toString());
+                        } else if ("conflict".equals(action)) {
+                            PlaybackService service = PlaybackService.instance;
+                            if (service != null) service.resolveConflict(command.optString("choice", ""));
+                        } else if ("progressBackup".equals(action)) {
+                            String cookie = CookieManager.getInstance().getCookie(origin + "/api/me/progress/export");
+                            backupProgress(origin, cookie == null ? "" : cookie);
                         } else if ("readAlongSeek".equals(action)) {
                             PlaybackService service = PlaybackService.instance;
                             long at = ReadAlong.timeAt(command.optInt("section", -1), command.optInt("offset", -1));
@@ -385,7 +400,7 @@ public class MainActivity extends Activity {
                             if (player == null) return;
                             switch (action) {
                                 case "toggle":
-                                    if (player.isPlaying()) player.pause(); else player.play();
+                                    if (player.getPlayWhenReady()) player.pause(); else player.play();
                                     break;
                                 case "seek": {
                                     Object value = command.get("positionMs");
@@ -489,6 +504,8 @@ public class MainActivity extends Activity {
             state.put("type", "playerState");
             state.put("active", player != null);
             state.put("playing", player != null && player.isPlaying());
+            // Gewollter Zustand: beim Puffern schon «spielt», damit ein zweiter Tipp pausiert statt neu zu starten
+            state.put("wanted", player != null && player.getPlayWhenReady());
             state.put("title", item == null || item.mediaMetadata.title == null ? "" : item.mediaMetadata.title.toString());
             state.put("author", item == null || item.mediaMetadata.artist == null ? "" : item.mediaMetadata.artist.toString());
             state.put("coverUrl", cover);
@@ -501,7 +518,8 @@ public class MainActivity extends Activity {
             // Bridge 6: Benachrichtigungen der App
             // Bridge 7: Mitlesen im E-Book (Spracherkennung im Gerät)
             // Bridge 8: bereitstehende App-Version ("update") und Befehl "updateNow"
-            state.put("bridge", 8);
+            // Bridge 9: gewollter Zustand ("wanted"), Hörstand-Konflikt ("conflict"), Sicherung der Hörstände, Zeit zu einer Textstelle
+            state.put("bridge", 9);
             state.put("update", Updater.available(this));
             state.put("readAlong", ReadAlong.state(this));
             state.put("notify", Notifier.status(this));
@@ -516,6 +534,8 @@ public class MainActivity extends Activity {
                 state.put("error", service.error);
                 state.put("syncedAt", service.syncedAt);
                 state.put("pending", service.pending());
+                JSONObject conflict = service.conflict;
+                state.put("conflict", conflict == null ? JSONObject.NULL : conflict);
                 JSONObject sleep = new JSONObject();
                 sleep.put("mode", service.sleepMode());
                 sleep.put("remainingMs", service.sleepTarget() >= 0 ? JSONObject.NULL : service.sleepRemaining() >= 0 ? (Object) service.sleepRemaining() : JSONObject.NULL);
@@ -738,7 +758,7 @@ public class MainActivity extends Activity {
             row.setOnClickListener(v -> {
                 PlaybackService service = PlaybackService.instance;
                 if (service != null && service.bookId() == id && controller != null) {
-                    if (controller.isPlaying()) controller.pause(); else controller.play();
+                    if (controller.getPlayWhenReady()) controller.pause(); else controller.play();
                 } else {
                     String cookie = CookieManager.getInstance().getCookie(origin + "/api/player/start");
                     startingOrigin = origin;
@@ -785,6 +805,44 @@ public class MainActivity extends Activity {
         };
         tick.run();
         watchNetwork();
+    }
+    /** Hörstände sichern: Stände und Lesezeichen vom Server (wenn erreichbar) und die noch nicht übertragenen Stände
+     *  dieses Geräts, als JSON-Datei im Ordner «Downloads». */
+    private void backupProgress(String origin, String cookie) {
+        new Thread(() -> {
+            JSONObject data;
+            try { data = OfflineStore.request(origin, cookie, "GET", "/api/me/progress/export", null, 15000); }
+            catch (Exception e) {
+                data = new JSONObject();
+                try { data.put("format", "abw-progress").put("version", 1).put("books", new org.json.JSONArray()).put("offline", true); }
+                catch (org.json.JSONException ignored) { /* bleibt leer */ }
+            }
+            String msg;
+            try {
+                data.put("device", OfflineStore.deviceProgress(this));
+                String name = "abw-hoerstaende-" + new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT).format(new java.util.Date()) + ".json";
+                byte[] bytes = data.toString(1).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json");
+                    Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new java.io.IOException("MediaStore");
+                    try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) { if (out == null) throw new java.io.IOException("MediaStore"); out.write(bytes); }
+                } else {
+                    java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) throw new java.io.IOException("Speicher");
+                    dir.mkdirs();
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, name))) { out.write(bytes); }
+                }
+                msg = L.t("Gesichert in «Downloads»: ", "Saved to Downloads: ", "Enregistré dans Téléchargements : ") + name
+                    + (data.optBoolean("offline") ? L.t(" (ohne Server, nur dieses Gerät)", " (no server, this device only)", " (sans serveur, cet appareil uniquement)") : "");
+            } catch (Exception e) {
+                msg = L.t("Sichern fehlgeschlagen", "Backup failed", "Échec de la sauvegarde");
+            }
+            final String text = msg;
+            runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+        }).start();
     }
     /** Laufendes Buch des Dienstes, 0 wenn nichts spielt. */
     private int playingBook() {

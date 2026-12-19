@@ -9,6 +9,40 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.20.1', items: [
+      { text: t('Fehlermeldungen der Suche (etwa ein in Prowlarr gesperrter Indexer) erscheinen jetzt ganz in der gewählten Sprache.') },
+    ] },
+    { app: '2.24', items: [
+      { text: t('Ein zweiter Tipp auf Play während des Ladens startet das Buch nicht mehr neu, und eine Pause beim Puffern bleibt eine Pause.') },
+      { text: t('Offline und anderswo getrennt weitergehört? Die App fragt beim Öffnen, wo es weitergehen soll, mit Kapitel, Zeit und wann.') },
+      { text: t('Downloads werden nach dem Laden geprüft: Ist eine Datei unvollständig oder hat sich das Buch auf dem Server geändert, lädt die App es neu.') },
+      { text: t('Im Mitlesen einen Satz antippen und «Notiz» wählen: Satz, eigene Notiz und Stelle landen unter «Lesezeichen & Notizen».') },
+      { text: t('Hörstände sichern nimmt offline Gehörtes mit, das noch nicht übertragen ist. Die Datei liegt im Ordner «Downloads».') },
+    ] },
+    { version: '0.20.0', items: [
+      { text: t('Neue Seite «Lesezeichen & Notizen» unter «Ich»: alle Lesezeichen und Notizen aller Bücher, mit Suche, Filter nach Buch oder Serie und Export als Markdown. Antippen spielt ab der Stelle.') },
+      { text: t('Hörstände sichern und wiederherstellen (Einstellungen › Hören & Player): Die Vorschau zeigt, was sich ändert, und übernimmt nur Stände, die neuer sind als in Audiobookshelf.') },
+    ] },
+    { version: '0.19.0', items: [
+      { text: t('Problem melden: Im Player unter «Mehr» meldest du, was an einem Buch nicht stimmt (Ton bricht ab, falscher Band, Kapitel …). Die Stelle geht mit, und du bekommst Bescheid, sobald es erledigt ist.') },
+      { text: t('Bestand pflegen zeigt gemeldete Probleme mit Hörprobe ab der Stelle, Suche nach Ersatz und Abschluss mit Antwort an die meldende Person.'), admin: true },
+      { text: t('Sicherheitsprüfung der Downloads: ausführbare Dateien, Archive in Torrents, wenig Audio und eine Grösse, die nicht zur Laufzeit passt. Läuft zuerst nur meldend (Suchen & Laden).'), admin: true },
+      { text: t('Neue Releases abgleichen: ABW liest alle 30 Minuten die neuesten Einträge der Indexer und prüft sie gegen fehlende Bände. Zuerst nur protokolliert (Suchen & Laden).'), admin: true },
+      { text: t('Kapitelnamen von Audible: Bücher mit «Chapter 1, 2, 3» bekommen auf Freigabe die echten Namen, wenn die Kapitel zu Audible passen (Bestand pflegen).'), admin: true },
+    ] },
+    { version: '0.18.0', items: [
+      { text: t('Monatsrückblick: Im Rückblick lässt sich jetzt auch ein einzelner Monat wählen. Am Monatsanfang kommt eine Meldung zum vergangenen Monat (abschaltbar unter Meldungen).') },
+      { text: t('Als Bild teilen: Der Rückblick erzeugt eine Collage aus den Covern deiner Bücher, quadratisch oder im Hochformat, auf Wunsch nur fertig gehörte oder gut bewertete.') },
+      { text: t('Sprecher getrennt bewerten: Nach dem Hören und unter «Meine Bewertungen» bekommt der Sprecher eigene Sterne. Sie zählen bei den Sprechern in der Statistik und bei «Für dich».') },
+      { text: t('Die Prüfung liest eine beiliegende metadata.opf: Nennt sie die gesuchte ASIN, gilt das als Beleg für das richtige Buch, nennt sie einen anderen Band der Serie, fällt der Download durch.'), admin: true },
+    ] },
+    { version: '0.17.5', items: [
+      { text: t('Die Prüfung verwirft Teilbände wie «Band 5.1» nicht mehr, wenn die Datei Band und Teil getrennt nennt («Teil 1 (Serie 5)»).'), admin: true },
+    ] },
+    { version: '0.17.4', items: [
+      { text: t('KI-Assistenten (MCP) sehen jetzt auch deinen Hörfortschritt, deine Hörstunden, deinen Geschmack, Serienlücken und liegengebliebene Bücher, jeweils nur für dein eigenes Konto.') },
+      { text: t('MCP für Administratoren: Hördaten eines genannten Mitglieds und eine Übersicht über alle. Erweiterungen können mit plugins.add_mcp_tool eigene lesende Werkzeuge anmelden.'), admin: true },
+    ] },
     { version: '0.17.3', items: [
       { text: t('Bestand pflegen: Jedes beschädigte Buch hat einen Knopf «Suchen» für die Suche von Hand, der gewählte Treffer ersetzt nach bestandener Prüfung das alte.'), admin: true },
     ] },

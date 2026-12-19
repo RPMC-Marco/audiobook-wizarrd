@@ -2,6 +2,8 @@
 
 Bewerten lässt sich jedes Buch, das der Benutzer fertig gehört hat. «Nicht bewerten» speichert eine Zeile ohne Sterne,
 damit das Buch nicht mehr unter «Offen» erscheint. Die Sterne fliessen in «Für dich» ein (siehe `foryou`).
+Den Sprecher bewertet man auf Wunsch getrennt (`narrator_stars`): Die Statistik der Sprecher und der Sprecher-Zuschlag
+in «Für dich» nehmen dann diese Sterne statt der Sterne für die Geschichte.
 """
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -61,7 +63,7 @@ def open_list(user_id: int) -> list[dict]:
 def mine(user_id: int) -> list[dict]:
     """Alle Bewertungen des Benutzers, auch «nicht bewerten» (stars = None)."""
     rows = db.conn().execute(
-        f"SELECT {BOOK_COLS}, r.stars, r.updated rated_at FROM rating r JOIN book b ON b.id=r.book_id"
+        f"SELECT {BOOK_COLS}, r.stars, r.narrator_stars, r.updated rated_at FROM rating r JOIN book b ON b.id=r.book_id"
         " LEFT JOIN edition e ON e.id=b.edition_id WHERE r.user_id=? ORDER BY r.stars IS NULL, r.stars DESC, r.updated DESC",
         (user_id,)).fetchall()
     return [_book(r) for r in rows]
@@ -72,13 +74,29 @@ def _check(stars: int | None) -> None:
         raise ValueError("Sterne müssen zwischen 1 und 5 liegen")
 
 
-def set_rating(user_id: int, book_id: int, stars: int | None) -> None:
-    """Bewerten oder mit stars=None als «nicht bewerten» markieren. Nur fertig gehörte Bücher."""
+KEEP = object()  # Sprecherwertung unverändert lassen
+
+
+def set_rating(user_id: int, book_id: int, stars: int | None, narrator=KEEP) -> None:
+    """Bewerten oder mit stars=None als «nicht bewerten» markieren. Nur fertig gehörte Bücher.
+    narrator: Sterne für den Sprecher, None = keine; ohne Angabe bleibt eine frühere Sprecherwertung."""
     _check(stars)
+    if narrator is not KEEP:
+        _check(narrator)
     c = db.conn()
     if not c.execute("SELECT 1 FROM user_progress WHERE user_id=? AND book_id=? AND finished=1", (user_id, book_id)).fetchone():
         raise LookupError("Dieses Buch hast du nicht fertig gehört")
-    c.execute("INSERT OR REPLACE INTO rating(user_id, book_id, stars, updated) VALUES(?,?,?,?)", (user_id, book_id, stars, _now()))
+    keep = narrator is KEEP
+    c.execute("INSERT INTO rating(user_id, book_id, stars, narrator_stars, updated) VALUES(?,?,?,?,?)"
+              " ON CONFLICT(user_id, book_id) DO UPDATE SET stars=excluded.stars, updated=excluded.updated,"
+              " narrator_stars=CASE WHEN ? THEN rating.narrator_stars ELSE excluded.narrator_stars END",
+              (user_id, book_id, stars, None if keep else narrator, _now(), keep))
+
+
+def narrator_stars_of(user_id: int) -> dict[int, int]:
+    """Sprechersterne je Buch (nur Bücher, deren Sprecher eigens bewertet ist)."""
+    return {r["book_id"]: r["narrator_stars"] for r in db.conn().execute(
+        "SELECT book_id, narrator_stars FROM rating WHERE user_id=? AND narrator_stars IS NOT NULL", (user_id,))}
 
 
 def set_series(user_id: int, edition_id: int, stars: int | None) -> int:
@@ -174,10 +192,10 @@ def top_by_tag(user_id: int) -> list[dict]:
 def by_book(user_id: int | None) -> dict[int, dict]:
     """Je Buch: meine Sterne (oder «nicht bewerten») und die Sterne der anderen Benutzer, für die Serienansicht."""
     out: dict[int, dict] = {}
-    for r in db.conn().execute("SELECT r.book_id, r.user_id, r.stars, u.name FROM rating r JOIN user u ON u.id=r.user_id ORDER BY u.name"):
-        d = out.setdefault(r["book_id"], {"mine": None, "skipped": False, "others": []})
+    for r in db.conn().execute("SELECT r.book_id, r.user_id, r.stars, r.narrator_stars, u.name FROM rating r JOIN user u ON u.id=r.user_id ORDER BY u.name"):
+        d = out.setdefault(r["book_id"], {"mine": None, "skipped": False, "others": [], "narrator": None})
         if r["user_id"] == user_id:
-            d["mine"], d["skipped"] = r["stars"], r["stars"] is None
+            d["mine"], d["skipped"], d["narrator"] = r["stars"], r["stars"] is None, r["narrator_stars"]
         elif r["stars"]:
             d["others"].append({"name": r["name"], "stars": r["stars"]})
     return out
@@ -197,18 +215,20 @@ def stats(user_id: int, everyone: bool = False, hide: set[int] = frozenset()) ->
     c = db.conn()
     where, args = ("", ()) if everyone else (" AND r.user_id=?", (user_id,))
     rows = c.execute(
-        "SELECT b.id, r.stars, b.author, b.narrator, e.series_id, e.name series FROM rating r JOIN book b ON b.id=r.book_id"
+        "SELECT b.id, r.stars, r.narrator_stars, b.author, b.narrator, e.series_id, e.name series FROM rating r JOIN book b ON b.id=r.book_id"
         f" LEFT JOIN edition e ON e.id=b.edition_id WHERE 1=1{where}", args).fetchall()
     rows = [r for r in rows if r["id"] not in hide]
     rated = [r for r in rows if r["stars"]]
     dist = {n: sum(1 for r in rated if r["stars"] == n) for n in range(1, 6)}
 
-    def best(key_of, min_n: int = 2, limit: int = 10) -> list[dict]:
+    def best(key_of, min_n: int = 2, limit: int = 10, stars_of=lambda r: r["stars"]) -> list[dict]:
         acc: dict[str, list] = defaultdict(list)
         extra: dict[str, int | None] = {}
-        for r in rated:
+        for r in rows:
+            if not stars_of(r):
+                continue
             for k, x in key_of(r):
-                acc[k].append(r["stars"])
+                acc[k].append(stars_of(r))
                 extra[k] = x
         res = [{"name": k, "avg": round(sum(v) / len(v), 2), "count": len(v), "id": extra[k]} for k, v in acc.items() if len(v) >= min_n]
         res.sort(key=lambda d: (-d["avg"], -d["count"]))
@@ -219,7 +239,9 @@ def stats(user_id: int, everyone: bool = False, hide: set[int] = frozenset()) ->
         "rated": len(rated), "skipped": len(rows) - len(rated), "open": open_count(user_id) if not everyone else None,
         "average": round(sum(r["stars"] for r in rated) / len(rated), 2) if rated else None, "distribution": dist,
         "authors": best(lambda r: [(abs_mod.primary_author(r["author"]), None)] if r["author"] else []),
-        "narrators": best(lambda r: [(n, None) for n in split(r["narrator"])]),
+        # Sprecher: eigene Sprechersterne, wo vergeben, sonst die Sterne des Buchs
+        "narrators": best(lambda r: [(n, None) for n in split(r["narrator"])], stars_of=lambda r: r["narrator_stars"] or r["stars"]),
+        "narrators_rated": sum(1 for r in rows if r["narrator_stars"]),
         "series": best(lambda r: [(r["series"], r["series_id"])] if r["series_id"] else []),
     }
 

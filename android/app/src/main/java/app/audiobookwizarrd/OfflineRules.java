@@ -19,6 +19,11 @@ final class OfflineRules {
     /** Kürzlich gehörte, nicht fertige Bücher macht die App nie für ein anderes Buch frei. */
     static final long RECENT_MS = 7 * DAY;
 
+    /** Ist eine geladene Datei vollständig? Ohne bekannte Grösse vom Server gilt sie als ganz. */
+    static boolean complete(long length, long expected) {
+        return expected <= 0 ? length > 0 : length == expected;
+    }
+
     static final class Book {
         final int id;
         final String series;

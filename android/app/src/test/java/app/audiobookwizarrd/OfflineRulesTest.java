@@ -1,6 +1,8 @@
 package app.audiobookwizarrd;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 import org.junit.Test;
@@ -69,4 +71,12 @@ public class OfflineRulesTest {
     }
 
     private static Set<Integer> ids(Integer... ids) { return new HashSet<>(Arrays.asList(ids)); }
+
+    @Test public void fileCompleteOnlyWithExpectedSize() {
+        assertTrue(OfflineRules.complete(400, 400));
+        assertFalse(OfflineRules.complete(399, 400));
+        assertFalse(OfflineRules.complete(800, 400));
+        assertTrue(OfflineRules.complete(10, 0));
+        assertFalse(OfflineRules.complete(0, 0));
+    }
 }

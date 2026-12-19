@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
   PenLine, Search, Settings, Settings2, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
@@ -25,6 +25,7 @@ import { SavedHost } from './settings/blocks'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
 import WrappedPage from './pages/WrappedPage'
+import NotesPage from './pages/NotesPage'
 import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import { InvitePage } from './Invite'
@@ -82,6 +83,7 @@ const AREAS: Area[] = [
   { key: 'ich', label: t('Ich'), icon: CircleUser, items: [
     { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'], feature: 'history' },
     { to: '/statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats' },
+    { to: '/notizen', label: t('Lesezeichen & Notizen'), icon: Bookmark, feature: 'listen' },
     { to: '/bewertungen/meine', label: t('Bewertungen'), icon: Star, feature: 'ratings' },
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags, feature: 'ratings' },
   ] },
@@ -275,6 +277,7 @@ function Shell() {
             {inApp && <Route path="/downloads" element={gate('listen', <DownloadsPage />)} />}
             <Route path="/hoerverlauf" element={gate('history', <ListeningPage />)} />
             <Route path="/rueckblick" element={gate('history', <WrappedPage />)} />
+            <Route path="/notizen" element={gate('listen', <NotesPage />)} />
             <Route path="/einstellungen" element={<SettingsPage />} />
             <Route path="/einstellungen/:section" element={<SettingsPage />} />
             <Route path="*" element={<div className="p-8"><Empty title={t('Seite nicht gefunden')} text={t('Diese Adresse gibt es nicht. Über die Navigation kommst du zurück.')} /></div>} />

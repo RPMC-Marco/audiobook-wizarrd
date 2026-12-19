@@ -217,7 +217,7 @@ def test_vorschlaege_hoch_bewertet_oder_fast_fertig():
     c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2026-11-19T00:00:00+00:00')", (ids[0],))
     assert toread.suggestions(1) == []  # 1 von 4 gehört, nicht bewertet
     # Hoch bewertet
-    c.execute("INSERT INTO rating VALUES(1,?,5,'2026-11-19')", (ids[0],))
+    c.execute("INSERT INTO rating(user_id, book_id, stars, updated) VALUES(1,?,5,'2026-11-19')", (ids[0],))
     s = toread.suggestions(1)
     assert [x["key"] for x in s] == [f"e{eid}"] and s[0]["why"] == ["5,0 Sterne"] and s[0]["book"]["id"] == ids[1]
     # 3 von 4 gehört (75 %) und nur 3 Sterne: kein Vorschlag

@@ -2,10 +2,11 @@
  *  Gesprochene selbst (Spracherkennung im Gerät) und meldet je Sekunde die Wörter der nächsten Sekunden mit ihrer Zeit;
  *  dazwischen rechnet die Seite mit dem Tempo weiter. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AArrowDown, AArrowUp, Check, ChevronDown, Crosshair, Download, Palette, Play, Settings2, Trash } from 'lucide-react'
+import { AArrowDown, AArrowUp, Check, ChevronDown, Crosshair, Download, NotebookPen, Palette, Play, Settings2, Trash } from 'lucide-react'
 import { t } from '../i18n'
 import { Controls, Sheet } from './ui'
-import { readAlongCommand, readAlongText, type PlayerState, type ReadAlong } from './store'
+import { api } from '../api'
+import { readAlongCommand, readAlongText, readAlongTime, type PlayerState, type ReadAlong } from './store'
 
 interface Section { title: string; text: string }
 const MODELS = [
@@ -97,6 +98,7 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
   const { cur, stale, frac } = useWord(st)
   const [palette, setPalette] = useState(loadPalette)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [note, setNote] = useState<{ section: number; offset: number; quote: string } | null>(null)
   const choose = (name: PaletteName) => {
     setPalette(name)
     try { localStorage.setItem('abw-readalong-colors', name) } catch { /* nur für diese Sitzung */ }
@@ -104,10 +106,10 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
   const tone = colors(palette)
   // Nach einem Tipp in den Text: Auswahl nach ein paar Sekunden wieder weg
   useEffect(() => {
-    if (!picked) return
+    if (!picked || note) return
     const id = setTimeout(() => setPicked(null), 6000)
     return () => clearTimeout(id)
-  }, [picked])
+  }, [picked, note])
 
   // Solange die Ansicht offen ist, bei der App angemeldet bleiben (auch nach Neuladen oder Rückkehr in die App)
   useEffect(() => {
@@ -176,6 +178,17 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
     setFollow(true)
     userScroll.current = 0
   }
+  /** Der Satz an der gewählten Stelle, als Zitat für die Notiz. */
+  const quoteAt = (offset: number) => {
+    const p = paragraphs.find(x => offset >= x.start && offset <= x.start + x.text.length)
+    if (!p) return ''
+    const [a, b] = sentenceAround(p.text, offset - p.start)
+    return p.text.slice(a, b).trim()
+  }
+  const startNote = () => {
+    if (!picked) return
+    setNote({ ...picked, quote: quoteAt(picked.offset) })
+  }
   const resize = (dir: number) => {
     const v = SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(size) + dir))]
     setSize(v)
@@ -219,6 +232,11 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
               <Play size={15} aria-hidden />{t('Ab hier hören')}
             </button>
           )}
+          {picked && (
+            <button type="button" onClick={startNote} className="anim-rise inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm">
+              <NotebookPen size={15} aria-hidden />{t('Notiz')}
+            </button>
+          )}
           {!follow && !picked && (
             <button type="button" onClick={() => { userScroll.current = 0; setFollow(true); mark.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}
               className="anim-rise inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm">
@@ -228,6 +246,7 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
         </div>
         <Controls st={st} size="small" />
       </div>
+      {note && <NoteSheet bookId={bookId} note={note} fallbackMs={st.positionMs} onClose={() => { setNote(null); setPicked(null) }} />}
       {paletteOpen && (
         <Sheet title={t('Farben')} onClose={() => setPaletteOpen(false)}>
           <div className="flex flex-col gap-2 text-sm">
@@ -292,6 +311,42 @@ function Spoken({ start, text, at, frac, tone, mark }: {
         style={{ color: tone.sentence, background: alpha(tone.sentence, 0.08) }}>{pieces}</span>
       <span data-at={start + to} className="text-text/80">{text.slice(to)}</span>
     </p>
+  )
+}
+
+/** Notiz zu einem Satz: Zitat, eigener Text, Hörposition der Stelle (sonst die aktuelle). */
+function NoteSheet({ bookId, note, fallbackMs, onClose }: {
+  bookId: number; note: { section: number; offset: number; quote: string }; fallbackMs: number; onClose: () => void
+}) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const at = await readAlongTime(note.section, note.offset)
+      const ms = at >= 0 ? at : fallbackMs
+      await api(`/player/book/${bookId}/notes`, { method: 'POST', body: JSON.stringify({ time: ms / 1000, quote: note.quote, text }) })
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('Speichern fehlgeschlagen'))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet title={t('Notiz')} onClose={onClose}>
+      <div className="flex flex-col gap-3 text-sm">
+        {note.quote && <blockquote className="border-l-2 border-accent pl-3 text-muted">{note.quote}</blockquote>}
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={2000} autoFocus
+          placeholder={t('Deine Notiz (freiwillig)')} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base" />
+        {error && <p className="text-xs text-bad" role="alert">{error}</p>}
+        <p className="text-xs text-faint">{t('Erscheint unter «Lesezeichen & Notizen» und als Lesezeichen in Audiobookshelf.')}</p>
+        <button type="button" onClick={save} disabled={busy} className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60">
+          {t('Notiz speichern')}
+        </button>
+      </div>
+    </Sheet>
   )
 }
 
