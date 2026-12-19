@@ -1,9 +1,13 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import type { Book } from '../../api'
 import { AsinPanel } from '../../Asin'
 import { ChapterStatus, ConvertStatus } from '../../Convert'
 import { locale, t } from '../../i18n'
 import { More } from '../../settings/blocks'
-import { TaskCard, useAutomation } from '../../settings/automation'
+import { SearchDialog } from '../../SearchDialog'
+import { TaskCard, useAutomation, type Damaged } from '../../settings/automation'
 import { AdminFrame, Loading } from './shared'
 
 /** Zustand des neuesten Downloads eines beschädigten Buchs, solange der Ersatz unterwegs ist. */
@@ -12,6 +16,7 @@ const REPLACING: Record<string, string> = { queued: t('Ersatz lädt'), downloadi
 /** Verwaltung › Bestand pflegen: Dateien im Bestand verbessern und prüfen. */
 export default function StockAdmin() {
   const { a, error, retry } = useAutomation()
+  const [pick, setPick] = useState<Damaged | null>(null)
   if (!a) return <Loading title={t('Bestand pflegen')} error={error} retry={retry} />
   const { asin, embed, integrity } = a.auto
   const n = (v: number) => v.toLocaleString(locale())
@@ -44,15 +49,25 @@ export default function StockAdmin() {
           <More label={t('Beschädigte Bücher ({{v0}})', { v0: integrity.damaged.length })} startOpen>
             <ul className="divide-y divide-line text-sm">
               {integrity.damaged.map(d => (
-                <li key={d.book_id} className="py-2">
-                  {d.series_id ? <Link to={`/serie/${d.series_id}`} className="font-medium hover:underline">{d.title}</Link> : <span className="font-medium">{d.title}</span>}
-                  <span className="block text-xs text-muted">{d.detail}{REPLACING[d.download_state ?? ''] ? ` · ${REPLACING[d.download_state ?? '']}` : ''}</span>
+                <li key={d.book_id} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    {d.series_id ? <Link to={`/serie/${d.series_id}`} className="font-medium hover:underline">{d.title}</Link> : <span className="font-medium">{d.title}</span>}
+                    <span className="block text-xs text-muted">{d.detail}{REPLACING[d.download_state ?? ''] ? ` · ${REPLACING[d.download_state ?? '']}` : ''}</span>
+                  </div>
+                  <button type="button" onClick={() => setPick(d)} title={t('Ersatz von Hand suchen und Treffer selbst wählen')}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
+                    <Search size={13} aria-hidden />{t('Suchen')}
+                  </button>
                 </li>
               ))}
             </ul>
           </More>
         )}
       </TaskCard>
+      {pick && (
+        <SearchDialog books={[{ id: pick.book_id, title: pick.title, sequence: null } as Book]} initial={pick.book_id}
+          onClose={() => setPick(null)} onStarted={a.reload} />
+      )}
     </AdminFrame>
   )
 }

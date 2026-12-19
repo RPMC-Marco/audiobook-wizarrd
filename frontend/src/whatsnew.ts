@@ -9,6 +9,9 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.17.3', items: [
+      { text: t('Bestand pflegen: Jedes beschädigte Buch hat einen Knopf «Suchen» für die Suche von Hand, der gewählte Treffer ersetzt nach bestandener Prüfung das alte.'), admin: true },
+    ] },
     { app: '2.23', items: [
       { text: t('Ohne Netz öffnet die App die gewohnte Oberfläche mit dem Player, samt Logo und Covern der geladenen Bücher.') },
       { text: t('Ist noch nichts gespeichert, zeigt die App die geladenen Bücher in einer eigenen Liste und spielt sie von dort ab. Kommt das Netz zurück, lädt sie die Oberfläche von selbst.') },
