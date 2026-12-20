@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import { Headphones } from 'lucide-react'
-import type { Series, SingleGroup } from './api'
+import { Headphones, Star } from 'lucide-react'
+import type { AudibleRating, Series, SingleGroup } from './api'
 import { fmtDate } from './api'
 import { Badge, Cover, EditionRow, LangTag, shownFlags } from './ui'
 import { StarText } from './Stars'
@@ -28,13 +28,7 @@ export function SeriesCard({ s }: { s: Series }) {
           {s.listened > 0 && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Headphones size={12} aria-hidden />{s.listened} {t('von')}{' '}{s.owned} {t('gehört')}</p>
           )}
-          {s.rating && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"
-              title={t('Schnitt aller {{v0}} Bewertungen{{v1}}', { v0: s.rating.count, v1: s.rating.mine != null ? t(', deine: {{v0}}', { v0: s.rating.mine.toLocaleString(locale()) }) : '' })}>
-              <StarText n={s.rating.avg} /><span className="tabular">{s.rating.avg.toLocaleString(locale())}</span>
-              <span className="text-faint">({s.rating.count})</span>
-            </p>
-          )}
+          <CardRatings own={s.rating} audible={s.audible} />
         </div>
         <div className="mt-auto space-y-1.5">
           {s.editions.map(e => <EditionRow key={e.id} e={e} />)}
@@ -70,13 +64,7 @@ export function SingleCard({ g }: { g: SingleGroup }) {
           {g.listened > 0 && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Headphones size={12} aria-hidden />{g.listened} {t('von')}{' '}{g.owned} {t('gehört')}</p>
           )}
-          {g.rating && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"
-              title={t('Schnitt aller {{v0}} Bewertungen{{v1}}', { v0: g.rating.count, v1: g.rating.mine != null ? t(', deine: {{v0}}', { v0: g.rating.mine.toLocaleString(locale()) }) : '' })}>
-              <StarText n={g.rating.avg} /><span className="tabular">{g.rating.avg.toLocaleString(locale())}</span>
-              <span className="text-faint">({g.rating.count})</span>
-            </p>
-          )}
+          <CardRatings own={g.rating} audible={g.audible} />
         </div>
         <div className="mt-auto space-y-1.5">
           {g.langs.map(l => (
@@ -94,5 +82,34 @@ export function SingleCard({ g }: { g: SingleGroup }) {
         )}
       </div>
     </Link>
+  )
+}
+
+/** Eigene Sterne (Schnitt aller Bewertungen hier) und die Wertung bei Audible nebeneinander. */
+export function CardRatings({ own, audible }: { own: Series['rating']; audible?: AudibleRating | null }) {
+  if (!own && !audible) return null
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+      {own && (
+        <span className="inline-flex items-center gap-1"
+          title={t('Schnitt aller {{v0}} Bewertungen{{v1}}', { v0: own.count, v1: own.mine != null ? t(', deine: {{v0}}', { v0: own.mine.toLocaleString(locale()) }) : '' })}>
+          <StarText n={own.avg} /><span className="tabular">{own.avg.toLocaleString(locale())}</span>
+          <span className="text-faint">({own.count})</span>
+        </span>
+      )}
+      {audible && <AudibleStars a={audible} />}
+    </p>
+  )
+}
+
+/** «Audible ★ 4,6 (12 300)» */
+export function AudibleStars({ a }: { a: AudibleRating }) {
+  return (
+    <span className="inline-flex items-center gap-1" title={t('Audible: Schnitt aus {{v0}} Bewertungen', { v0: a.count.toLocaleString(locale()) })}>
+      <span className="text-faint">{t('Audible')}</span>
+      <Star size={11} aria-hidden style={{ color: 'var(--warn)' }} />
+      <span className="tabular">{a.avg.toLocaleString(locale())}</span>
+      <span className="text-faint tabular">({a.count.toLocaleString(locale())})</span>
+    </span>
   )
 }

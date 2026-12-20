@@ -1,5 +1,5 @@
 import { useContext, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Info, Loader2, Search, Sparkles, Star, X } from 'lucide-react'
 import { api, fmtDate, fmtRuntime, fmtSeriesSize, langList, langName, langWord, useData, type Lang as ContentLang } from '../api'
 import { Cover, Empty, ErrorBox, GRID, LangTag, Page, SkeletonGrid, Tabs, tell } from '../ui'
@@ -27,20 +27,45 @@ const known = (i: Item) => i.in_library || !!i.present
 
 /** Was ausgeblendet wird. Standard: Vorhandenes zeigen, fertig Gehörtes ausblenden.
  *  Titel auf der eigenen Liste «To Read» standardmässig ausblenden. */
-interface Hide { known: boolean; heard: boolean; toread: boolean }
+interface Hide { known: boolean; heard: boolean; toread: boolean; minRating: number; byRating: boolean }
 type HideProps = { hide: Hide; setHide: (v: Hide) => void }
+const HIDE: Hide = { known: false, heard: true, toread: true, minRating: 0, byRating: false }
 const visible = (hide: Hide, listed: Set<string>) => (i: Item) =>
   !(hide.known && known(i)) && !(hide.heard && i.heard) && !(hide.toread && listed.has(i.asin))
+  && (!hide.minRating || (i.rating ?? 0) >= hide.minRating)
+/** Nach Audible-Wertung sortieren, wenn gewählt; Titel ohne Wertung ans Ende (stabile Sortierung). */
+const ranked = (hide: Hide, list: Item[]) => hide.byRating ? [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)) : list
+const RATING_STEPS = [0, 4, 4.5]
 
 /** Gemeinsame Schalter für Vorschläge, Toplisten und Suche. */
 function HideKnown({ hide, setHide }: HideProps) {
-  const box = (key: keyof Hide, label: string) => (
+  const box = (key: 'known' | 'heard' | 'toread', label: string) => (
     <label className="flex min-h-10 items-center gap-3 text-sm">
       <input type="checkbox" checked={hide[key]} onChange={e => setHide({ ...hide, [key]: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
       {label}
     </label>
   )
   return <>{box('heard', t('Gehörte Titel'))}{box('known', t('Vorhandene Titel'))}{box('toread', t('Titel auf To Read'))}</>
+}
+
+/** Mindestwertung bei Audible und Sortieren nach Wertung. */
+function RatingFilter({ hide, setHide }: HideProps) {
+  return (
+    <>
+      <div className="flex gap-1 rounded-lg border border-line bg-bg p-1" role="group" aria-label={t('Audible-Wertung mindestens')}>
+        {RATING_STEPS.map(v => (
+          <button key={v} type="button" onClick={() => setHide({ ...hide, minRating: v })} aria-pressed={hide.minRating === v}
+            className={`min-h-9 flex-1 rounded-md px-3 text-sm font-medium ${hide.minRating === v ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}>
+            {v ? t('ab ★ {{v0}}', { v0: v.toLocaleString(locale()) }) : t('Alle')}
+          </button>
+        ))}
+      </div>
+      <label className="flex min-h-10 items-center gap-3 text-sm">
+        <input type="checkbox" checked={hide.byRating} onChange={e => setHide({ ...hide, byRating: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
+        {t('Nach Audible-Wertung sortieren')}
+      </label>
+    </>
+  )
 }
 
 /** Persönliche Einstellung: beim Hinzufügen der Serie folgen, also bei neuen Bänden benachrichtigt werden. */
@@ -123,7 +148,12 @@ function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
         )}
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
           {i.lang && <LangTag lang={i.lang} />}
-          {i.rating && <span className="inline-flex items-center gap-1 text-muted"><Star size={12} aria-hidden style={{ color: 'var(--warn)' }} />{i.rating.toLocaleString(locale())}</span>}
+          {i.rating && (
+            <span className="inline-flex items-center gap-1 text-muted" title={i.ratings ? t('Audible: {{v0}} Bewertungen', { v0: i.ratings.toLocaleString(locale()) }) : undefined}>
+              <Star size={12} aria-hidden style={{ color: 'var(--warn)' }} />{i.rating.toLocaleString(locale())}
+              {i.ratings ? <span className="text-faint">({i.ratings.toLocaleString(locale())})</span> : null}
+            </span>
+          )}
           {series ? <span>{t('Serie')}</span> : <><span>{fmtRuntime(i.runtime_min)}</span><span>{fmtDate(i.release_date)}</span></>}
         </p>
         <div className="mt-auto flex flex-col gap-1.5 pt-1">
@@ -144,7 +174,7 @@ function Lists({ path, hide, mine }: { path: string; hide: Hide; mine: boolean }
   const shown = (data ?? []).filter(visible(hide, listed))
   const personal = shown.some(i => i.fits)
   // Passende Titel zuerst, sonst die Reihenfolge von Audible (stabile Sortierung)
-  const list = mine && personal ? [...shown].sort((a, b) => Number(!a.fits) - Number(!b.fits)) : shown
+  const list = ranked(hide, mine && personal ? [...shown].sort((a, b) => Number(!a.fits) - Number(!b.fits)) : shown)
   return (
     <>
       {list.length === 0 ? ALL_KNOWN
@@ -188,7 +218,7 @@ function ForYou({ lang, hide }: { lang: Lang; hide: Hide }) {
   )
   if (!data?.based_on) return <Empty title={t('Noch nichts gehört')} text={t('Die Vorschläge entstehen aus den Büchern, die du in Audiobookshelf gehört hast. Ein einzelnes angefangenes Buch reicht noch nicht: Sobald du ein Buch fertig gehört hast, erscheinen sie hier.')} />
   const inLang = data.items.filter(i => lang === 'all' || i.lang === lang)
-  const list = inLang.filter(visible(hide, listed))
+  const list = ranked(hide, inLang.filter(visible(hide, listed)))
   return (
     <>
       {count && count.open > 0 && (
@@ -254,7 +284,7 @@ function AudibleSearch({ q, lang, hide }: { q: string; lang: Lang; hide: Hide })
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
   if (loading && !data) return <SkeletonGrid />
   if (!data?.length) return <Empty title={t('Keine Treffer bei Audible')} text={t('Zu «{{v0}}» hat Audible nichts in {{v1}} gefunden. Versuche es mit weniger Wörtern, nur dem Titel oder nur dem Autor.', { v0: q, v1: lang === 'all' ? langList(langs) : langWord(lang) })} />
-  const list = data.filter(visible(hide, listed))
+  const list = ranked(hide, data.filter(visible(hide, listed)))
   return (
     <>
       <p className="mb-3 text-sm text-muted">{t('{{v0}} Treffer bei Audible', { v0: data.length })}</p>
@@ -270,14 +300,16 @@ const SUB: Record<Tab, string> = {
 }
 
 export default function DiscoverPage({ tab }: { tab: Tab }) {
-  const [text, setText] = useState('')
-  const [query, setQuery] = useState('')
+  // ?q=… aus einem Importlauf («Zuordnen»): gleich bei Audible suchen
+  const [params] = useSearchParams()
+  const [text, setText] = useState(() => params.get('q') ?? '')
+  const [query, setQuery] = useState(() => (params.get('q') ?? '').trim())
   const [lang, setLang] = useState<Lang>('all')
   const langs = useLangs()
-  const [hide, setHide] = useState<Hide>({ known: false, heard: true, toread: true })
+  const [hide, setHide] = useState<Hide>(HIDE)
   const [mine, setMine] = useState(true)
-  const active = [lang !== 'all', hide.known, !hide.heard, !hide.toread, tab === 'top' && !mine].filter(Boolean).length
-  const resetFilters = () => { setLang('all'); setHide({ known: false, heard: true, toread: true }); setMine(true) }
+  const active = [lang !== 'all', hide.known, !hide.heard, !hide.toread, hide.minRating > 0, hide.byRating, tab === 'top' && !mine].filter(Boolean).length
+  const resetFilters = () => { setLang('all'); setHide(HIDE); setMine(true) }
   const submit = (e: FormEvent) => { e.preventDefault(); setQuery(text.trim()) }
   const clear = () => { setText(''); setQuery('') }
   const toread = useData<string[]>('/toread/asins')
@@ -332,6 +364,11 @@ export default function DiscoverPage({ tab }: { tab: Tab }) {
         <FilterGroup label={t('Ausblenden')}>
           <HideKnown hide={hide} setHide={setHide} />
         </FilterGroup>
+        {tab !== 'authors' && (
+          <FilterGroup label={t('Audible-Wertung')}>
+            <RatingFilter hide={hide} setHide={setHide} />
+          </FilterGroup>
+        )}
         {tab === 'top' && !query && (
           <FilterGroup label={t('Reihenfolge')}>
             <label className="flex min-h-10 items-center gap-3 text-sm" title={t('Nach den Genres der Bücher, die du gehört hast')}>

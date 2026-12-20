@@ -7,6 +7,7 @@ import { useMe, type Feature } from '../session'
 import { api, clearCache, fmtDate, useData } from '../api'
 import { Button, ErrorBox, Page } from '../ui'
 import { ApiKeys } from '../ApiKeys'
+import { ImportRuns } from '../ImportRuns'
 import { PushPanel } from '../Push'
 import { setUiLang, t, UI_LANGS, uiLang } from '../i18n'
 import { setDateTimeFormat, type DateFormat, type TimeFormat } from '../dates'
@@ -130,6 +131,7 @@ function GoodreadsPanel({ g, onChange }: { g: Goodreads; onChange: () => void })
         <div><dt className="text-faint">{t('Warten auf den Abgleich')}</dt><dd className="tabular text-xl font-bold">{g.waiting}</dd></div>
         <div><dt className="text-faint">{t('Bei Audible nicht gefunden')}</dt><dd className="tabular text-xl font-bold">{g.missing.length}</dd></div>
       </dl>
+      <ImportRuns path="/me/goodreads/runs" />
       {g.missing.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="min-h-9 cursor-pointer font-medium text-muted hover:text-text">{t('Nicht gefundene Bücher zeigen')}</summary>
@@ -152,6 +154,24 @@ function AppPanel() {
         <Button onClick={() => appCommand('reload')}><RefreshCw size={15} aria-hidden />{t('Neu laden')}</Button>
       </div>
       <OfflinePanel />
+    </>
+  )
+}
+
+/** Tagespensum auf «Hören» (standardmässig aus): Zieldatum für ein Buch oder eine Serie. */
+function GoalPrefs() {
+  const { data, reload } = useData<{ goals_show: boolean }>('/me')
+  const [err, setErr] = useState<string | null>(null)
+  if (!data) return <div className="skeleton h-16 rounded-xl" />
+  const set = async (v: boolean) => {
+    setErr(null)
+    try { await api('/me/prefs', { method: 'POST', body: JSON.stringify({ goals_show: v }) }); clearCache(); reload(); saved() } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <>
+      <SwitchRow label={t('Tagespensum zeigen')} on={data.goals_show} onChange={set}
+        hint={t('Bei einem Buch oder einer Serie ein Zieldatum setzen. «Hören» zeigt dann, wie viele Minuten du dafür jeden Tag hören musst und wie viel heute schon gehört ist.')} />
+      {err && <p role="alert" className="border-t border-line px-4 py-2 text-sm" style={{ color: 'var(--bad)' }}>{err}</p>}
     </>
   )
 }
@@ -299,6 +319,7 @@ function SectionBody({ k, me, onMe }: { k: string; me: MeInfo; onMe: () => void 
     <>
       <Card title={t('Player')} hint={t('Gilt auch im Player unter «Mehr» › Player-Einstellungen.')}><div className="border-t border-line p-4"><PlayerSettingsFields /></div></Card>
       <Card id="sicherung" title={t('Hörstände sichern')}><div className="border-t border-line p-4"><ProgressBackup /></div></Card>
+      <Card id="tagespensum" title={t('Tagespensum')}><GoalPrefs /></Card>
     </>
   )
   if (k === 'app') return <Card title={t('App & Offline')}><div className="border-t border-line px-4 pb-4"><AppPanel /></div></Card>

@@ -157,9 +157,12 @@ def _store(c, book: dict, row: dict, state: str, **extra) -> None:
                json.dumps(row.get("asin_reasons") or [], ensure_ascii=False), _now(), extra.get("applied_at"), extra.get("prev_asin")))
 
 
-def _write(http, c, book: dict, asin: str, match: bool) -> None:
-    """ASIN in Audiobookshelf setzen. match: danach alle Angaben von Audible übernehmen (wie «Match»), Serie wie vorher."""
+def _write(http, c, book: dict, asin: str, match: bool, batch=None) -> None:
+    """ASIN in Audiobookshelf setzen. match: danach alle Angaben von Audible übernehmen (wie «Match»), Serie wie vorher.
+    batch: Journal für «Rückgängig» (journal.Batch); der bisherige Stand wird vorher gesichert."""
     item = f"/api/items/{book['abs_item_id']}"
+    if batch is not None:
+        batch.record(http, book["id"], book["abs_item_id"], cover=match)
     if match:
         md = http.get(item).raise_for_status().json()["media"]["metadata"]
         keep = {"series": [{"name": se["name"], "sequence": se.get("sequence")} for se in md.get("series") or []], "asin": asin}
@@ -177,6 +180,8 @@ def auto(progress=lambda msg: None) -> str:
     if db.setting("auto_asin") != "1":
         return f"ASIN-Abgleich ist ausgeschaltet, {due} Bücher wären zu prüfen"
     done = written = reported = 0
+    from . import journal
+    batch = journal.Batch("asin", "ASIN bei sicherem Treffer gesetzt")
     with abs_mod._client() as http:
         for r in c.execute(due_sql() + f" LIMIT {BATCH}").fetchall():
             book = dict(c.execute("SELECT * FROM book WHERE id=?", (r["id"],)).fetchone())
@@ -189,7 +194,7 @@ def auto(progress=lambda msg: None) -> str:
                 continue
             state = STATE.get(row["verdict"], "unclear")
             if state == "sure":
-                _write(http, c, book, row["best"], match=False)
+                _write(http, c, book, row["best"], match=False, batch=batch)
                 _store(c, book, row, "set", asin=row["best"], applied_at=_now(), prev_asin=book.get("asin"))
                 written += 1
             else:
@@ -215,8 +220,9 @@ def apply(book_id: int) -> str:
     if r["state"] != "report" or not r["best"]:
         raise ValueError("Für dieses Buch liegt kein Vorschlag vor")
     book = dict(c.execute("SELECT * FROM book WHERE id=?", (book_id,)).fetchone())
+    from . import journal
     with abs_mod._client() as http:
-        _write(http, c, book, r["best"], match=True)
+        _write(http, c, book, r["best"], match=True, batch=journal.Batch("asin", f"Vorgeschlagene Ausgabe übernommen: {book['title']}"))
     c.execute("UPDATE asin_check SET state='applied', asin=?, applied_at=?, prev_asin=? WHERE book_id=?",
               (r["best"], _now(), book.get("asin"), book_id))
     return f"ASIN {r['best']} übernommen"

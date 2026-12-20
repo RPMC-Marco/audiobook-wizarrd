@@ -7,7 +7,11 @@ import { Card, Pill, Toggle, saved } from './blocks'
 export interface Run { id: number; key: string; name: string; started: string; finished: string | null; status: string; message: string | null }
 export interface Task { key: string; name: string; description: string; interval_min: number; running: boolean; queued: boolean; progress: string; last: Run | null; next: string | null }
 export interface Tasks { tasks: Task[]; runs: Run[] }
-export interface Damaged { book_id: number; title: string; series: string | null; series_id: number | null; detail: string; download_state: string | null }
+export interface Gap { file: string; index: number; of: number; from: number | null; to: number | null; chapter?: string | null }
+export interface Damaged {
+  book_id: number; title: string; series: string | null; series_id: number | null; detail: string; download_state: string | null
+  gaps?: Gap[]; files_only?: boolean
+}
 export interface UpdateStatus { available: boolean; current: string; latest: string | null; url: string | null; skipped: { version: string; at: string; url: string }[] }
 export interface Auto {
   paused: boolean; min_free_gb: number; space: { name: string; free_gb: number; total_gb: number }[]

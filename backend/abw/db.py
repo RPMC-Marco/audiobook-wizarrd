@@ -155,6 +155,32 @@ CREATE TABLE IF NOT EXISTS push_inbox (
     id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, payload TEXT NOT NULL, created TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_push_inbox ON push_inbox(endpoint, id);
+-- Eigene Regale auf «Hören» (abw/shelves.py)
+CREATE TABLE IF NOT EXISTS shelf (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, rules TEXT NOT NULL, match TEXT NOT NULL DEFAULT 'all',
+    sort TEXT NOT NULL DEFAULT 'added', position INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL
+);
+-- Rückgängig für Stapeländerungen in Audiobookshelf (abw/journal.py)
+CREATE TABLE IF NOT EXISTS change_batch (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, created TEXT NOT NULL, undone TEXT, undo_note TEXT
+);
+CREATE TABLE IF NOT EXISTS change_item (
+    batch_id INTEGER NOT NULL, book_id INTEGER NOT NULL, abs_item_id TEXT NOT NULL, before TEXT NOT NULL, cover_file TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_change_item ON change_item(batch_id);
+-- Importläufe je Titel (abw/runlog.py)
+CREATE TABLE IF NOT EXISTS import_run (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER, started TEXT NOT NULL, finished TEXT, summary TEXT
+);
+CREATE TABLE IF NOT EXISTS import_run_item (
+    run_id INTEGER NOT NULL, outcome TEXT NOT NULL, title TEXT NOT NULL, author TEXT, reason TEXT, extra TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_import_run_item ON import_run_item(run_id);
+-- Tagespensum: bis zu einem Datum ein Buch oder eine Serie fertig hören (kind «book» oder «series», ref deren ID)
+CREATE TABLE IF NOT EXISTS listen_goal (
+    user_id INTEGER NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, target TEXT NOT NULL, created TEXT NOT NULL,
+    PRIMARY KEY(user_id, kind, ref)
+);
 CREATE TABLE IF NOT EXISTS listen_session (
     id TEXT PRIMARY KEY, abs_user_id TEXT NOT NULL, username TEXT, item_id TEXT, lang TEXT, title TEXT, author TEXT,
     day TEXT NOT NULL, started TEXT NOT NULL, updated TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, raw_seconds INTEGER,
@@ -272,8 +298,16 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("user", "player_settings", "TEXT"),  # Player-Einstellungen des Kontos als JSON (Sprungweiten, Schlaf-Timer, Ausblenden); leer: noch nie gespeichert
     ("user", "time_format", "TEXT"),  # eigene Uhrzeit (auto, 24, 12); leer: Standard des Administrators  # Sprache der Oberfläche beim Anmelden; Push-Meldungen kommen in dieser Sprache
     ("book", "rel_path", "TEXT"),
+    ("book", "audible_rating", "REAL"),  # Schnitt der Sterne bei Audible
+    ("book", "audible_ratings", "INTEGER"),  # Anzahl Bewertungen bei Audible (0: keine; leer: noch nicht abgefragt)
+    ("integrity", "gaps", "TEXT"),  # Lücken je Datei als JSON: Datei, Nummer, ungefähre Zeit im Buch, Kapitel
+    ("book", "has_cover", "INTEGER"),  # Audiobookshelf hat ein Cover (1/0; leer: noch nicht abgeglichen)
+    ("book", "has_desc", "INTEGER"),  # Audiobookshelf hat eine Beschreibung
+    ("book", "gap_fill", "TEXT"),  # letzter Versuch «von Audible ergänzen» (Zeitpunkt oder «Fehler: …»)
+    ("book", "rating_at", "TEXT"),  # Zeitpunkt der letzten Abfrage der Audible-Wertung (nur Einzelbücher)
     ("book", "audible_min", "INTEGER"),  # Laufzeit laut Audible; runtime_min ist bei Büchern im Bestand die Dauer aus Audiobookshelf
     ("user", "follow_on_add", "INTEGER NOT NULL DEFAULT 1"),  # beim Hinzufügen im Entdecken der Serie folgen
+    ("user", "goals_show", "INTEGER NOT NULL DEFAULT 0"),  # Tagespensum auf «Hören» zeigen (standardmässig aus)
     ("edition", "drama", "INTEGER"),  # Serie ist bei Audible überwiegend Hörspiel (Die drei ???, TKKG)
     ("download", "checks", "TEXT"),
     ("download", "verified_at", "TEXT"),

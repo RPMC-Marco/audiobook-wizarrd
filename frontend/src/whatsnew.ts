@@ -9,6 +9,17 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.22.0', items: [
+      { text: t('Serien- und Buchkarten zeigen neben den Sternen in ABW die Wertung bei Audible. Unter Entdecken lässt sich nach der Audible-Wertung filtern und sortieren.') },
+      { text: t('Eigene Regale auf «Hören»: Reihen nach Regeln wie «unter 6 h, nicht angefangen, Deutsch» oder «nächste ungehörte Hörspielfolge».') },
+      { text: t('Tagespensum (unter Einstellungen › Hören einschalten): Zieldatum für ein Buch oder eine Serie, «Hören» zeigt die Minuten pro Tag.') },
+      { text: t('Der Markdown-Export der Notizen nennt das Kapitel und verlinkt jede Stelle zum Weiterhören in ABW.') },
+      { text: t('Goodreads-Abgleich je Titel: übernommen, übersprungen, unklar (mit «Zuordnen») und fehlgeschlagen.') },
+      { text: t('Bestand pflegen: Metadaten-Lücken mit «Von Audible ergänzen», Rückgängig für Stapeländerungen in Audiobookshelf und eine genauere Schadensdiagnose (Datei, Zeit, Kapitel); bei gleichen Dateinamen ersetzt ABW nur beschädigte Dateien.'), admin: true },
+    ] },
+    { version: '0.21.1', items: [
+      { text: t('Fällt eine Quelle länger aus, sucht die Automatik nicht mehr jede Stunde neu, sondern wartet bei jedem weiteren Fehler doppelt so lang, höchstens einen Tag.'), admin: true },
+    ] },
     { version: '0.21.0', items: [
       { text: t('Übersetzen beim Mitlesen: Satz antippen und «Übersetzen» wählen, er erscheint in der Sprache der Oberfläche. Dienst wählbar unter Verwaltung › System: DeepL, LibreTranslate oder ein KI-Modell.') },
     ] },

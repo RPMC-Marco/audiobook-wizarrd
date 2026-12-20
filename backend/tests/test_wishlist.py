@@ -26,7 +26,7 @@ def test_widget_und_export_lesen():
 def test_abgleich_nimmt_treffer_in_die_bibliothek_auf(monkeypatch):
     db.init()
     c = db.conn()
-    for t in ("wishlist_item", "watchlist", "user", "book", "edition", "series"):
+    for t in ("wishlist_item", "watchlist", "user", "book", "edition", "series", "import_run", "import_run_item"):
         c.execute(f"DELETE FROM {t}")
     c.execute("INSERT INTO book(lang, title, asin, owned) VALUES('en','Schon Da','B0SCHONDA1',1)")
     db.set_setting("goodreads_user", "12345")
@@ -52,6 +52,16 @@ def test_abgleich_nimmt_treffer_in_die_bibliothek_auf(monkeypatch):
     assert b["owned"] == 0 and b["wanted"] and b["wanted_by"] == 1 and b["edition_id"] is None
     o = wishlist.overview()
     assert (o["added"], o["owned"], o["waiting"], [m["title"] for m in o["missing"]]) == (1, 1, 0, ["Gibt Es & Nicht"])
+    # Protokoll je Titel: unklar zuerst, mit Suchbegriff zum Zuordnen
+    from abw import runlog
+    run = runlog.runs("goodreads", 1)[0]
+    assert run["counts"] == {"added": 1, "skipped": 1, "unclear": 1, "failed": 0}
+    got = runlog.items(run["id"], 1)
+    assert [(x["outcome"], x["title"]) for x in got] == [("unclear", "Gibt Es & Nicht"), ("added", "The Way of Kings (The Stormlight Archive, #1)"),
+                                                         ("skipped", "Schon Da")]
+    assert got[0]["query"] == "Gibt Es & Nicht Nie Mand" and got[2]["reason"] == "Schon im Bestand" and got[1]["asin"] == "B003P2WO5E"
+    with pytest.raises(LookupError):
+        runlog.items(run["id"], 2)  # fremde Läufe nicht
     n = len(calls)
     c.execute("DELETE FROM watchlist")
     wishlist.sync()  # schon geprüfte Einträge werden nicht erneut gesucht, entfernte Einträge nicht wieder angelegt

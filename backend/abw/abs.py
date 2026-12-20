@@ -184,7 +184,8 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None, library: str | None 
         runtime_min=round((media.get("duration") or 0) / 60) or None,
         abs_item_id=it["id"], library=library, owned=1, size=media.get("size") or it.get("size"),
         num_files=media.get("numAudioFiles"), num_chapters=media.get("numChapters"), added_at=_iso(it.get("addedAt")),
-        rel_path=it.get("relPath"), pub_year=str(md.get("publishedYear") or "").strip()[:4] or None, progress=(prog or {}).get("progress"), finished=1 if (prog or {}).get("isFinished") else 0,
+        rel_path=it.get("relPath"), pub_year=str(md.get("publishedYear") or "").strip()[:4] or None,
+        has_cover=1 if media.get("coverPath") else 0, has_desc=1 if (md.get("description") or "").strip() else 0, progress=(prog or {}).get("progress"), finished=1 if (prog or {}).get("isFinished") else 0,
     )
     row = c.execute("SELECT id, edition_id FROM book WHERE abs_item_id=?", (it["id"],)).fetchone()
     arrived = not row  # neu im Bestand (für die Benachrichtigung)
@@ -374,6 +375,8 @@ def match_imported(progress=lambda msg: None) -> str:
         return "Nichts zu matchen"
     done, failed = 0, 0
     wishers = library.wishers([b["id"] for b in rows])
+    from . import journal
+    batch = journal.Batch("match", "Nach der Ablage mit Audible gematcht")
     with _client() as http:
         for i, b in enumerate(rows, 1):
             progress(f"{i} von {len(rows)}: {b['title']}")
@@ -384,6 +387,7 @@ def match_imported(progress=lambda msg: None) -> str:
                 r = http.get(item)
                 if r.status_code == 404:  # Eintrag gibt es nicht mehr; der nächste Bestandsabgleich räumt auf
                     continue
+                batch.record(http, b["id"], b["abs_item_id"], cover=True)
                 md = r.raise_for_status().json()["media"]["metadata"]
                 keep = {"series": [{"name": se["name"], "sequence": se.get("sequence")} for se in md.get("series") or []],
                         "asin": md.get("asin") or b["asin"]}

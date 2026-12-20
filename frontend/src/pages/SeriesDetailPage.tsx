@@ -11,6 +11,8 @@ import { AuthorLink } from '../ui'
 import { StarText, Stars } from '../Stars'
 import { ToReadButton, ToReadKeys } from '../ToRead'
 import { pickLibrary } from '../Watch'
+import { AudibleStars } from '../SeriesCard'
+import { GoalButton } from '../Goals'
 import { locale, t } from '../i18n'
 import { play } from '../player/store'
 import { openPlayer } from '../player/host'
@@ -171,6 +173,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, o
         <p className="truncate text-xs text-muted">
           {fmtRuntime(b.runtime_min)}{b.narrator ? t(' · gelesen von {{v0}}', { v0: b.narrator }) : ''}
         </p>
+        {b.audible && <p className="text-xs text-muted"><AudibleStars a={b.audible} /></p>}
         {b.also?.length > 0 && (
           <p className="text-xs text-faint" title={b.also.map(o => o.title).join('\n')}>
             {b.also.some(o => o.owned) && b.state === 'owned'
@@ -200,6 +203,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, o
           )}
           <ListenedButton b={b} canMark={canMark} onChange={onChange} />
           {(!b.sequence || ownToRead) && !b.finished && <ToReadButton kind="book" id={b.id} title={b.title} />}
+          {b.state === 'owned' && !b.finished && <GoalButton kind="book" id={b.id} title={b.title} className="min-h-9 text-xs" />}
           {SEARCHABLE.includes(b.state) && (admin ? (
             <button type="button" onClick={() => onSearch(b.id)}
               className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
@@ -464,6 +468,7 @@ export default function SeriesDetailPage() {
               {admin && <Button onClick={refresh} disabled={refreshing}><RefreshCw size={15} aria-hidden className={refreshing ? 'animate-spin' : ''} />{refreshing ? t('Prüft Audible…') : t('Bei Audible neu prüfen')}</Button>}
               {admin && <Button onClick={findEbooks} title={t('Sucht für alle vorhandenen Bände ohne EPUB das E-Book: Usenet, sonst EBookBay und Internet Archive')}><BookOpen size={15} aria-hidden />{t('EPUBs suchen')}</Button>}
               <FollowButton kind="series" id={s.id} />
+              <GoalButton kind="series" id={s.id} title={s.name} />
               {admin && s.editions.every(e => e.owned === 0) && <Button onClick={remove}><X size={15} aria-hidden />{t('Serie entfernen')}</Button>}
               <span className="text-xs text-muted">{open.length} {open.length === 1 ? t('Band fehlt') : t('Bände fehlen')}{t('. Durchsucht werden alle eingerichteten Quellen.')}</span>
               {ebookMsg && <p role="status" className="basis-full text-sm text-muted">{ebookMsg}</p>}

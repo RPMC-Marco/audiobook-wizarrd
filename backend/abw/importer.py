@@ -322,8 +322,26 @@ def replace_plan(book: dict, download: dict) -> dict:
         problems.append("Im Download liegen keine Dateien zum Ablegen")
     if bin_dir.exists():
         problems.append("Im Papierkorb liegt heute schon ein Ordner dieses Buches")
+    rels = [str(p.relative_to(src)) for p in files]
+    only = partial_files(book, target, flat_names(rels)) if rels and not problems else None
     return {"target": str(target), "shown": book.get("rel_path") or "", "new_series_folder": False, "trash": str(bin_dir),
-            "files": [str(p.relative_to(src)) for p in files], "bytes": sum(p.stat().st_size for p in files), "problems": problems}
+            "files": rels, "bytes": sum(p.stat().st_size for p in files), "problems": problems,
+            "only": sorted(only) if only else None}  # nur diese beschädigten Dateien werden ersetzt
+
+
+def partial_files(book: dict, target: Path, names: dict[str, str]) -> set[str] | None:
+    """Beim Ersatz eines beschädigten Buchs aus mehreren Dateien: Haben alter Ordner und Download dieselben Audiodateien
+    (gleiche Namen), werden nur die beschädigten ersetzt; Kapitel, Hörstand und die übrigen Dateien bleiben genau gleich.
+    Liefert die zu ersetzenden Namen, sonst None (ganzes Buch ersetzen)."""
+    from . import integrity
+    if not book.get("id") or not integrity.partial_ok(book["id"]) or not target.is_dir():
+        return None
+    bad = integrity.damaged_files(book["id"])
+    old = {f.name for f in verify.audio_files(target) if f.parent == target}
+    new = {n for rel, n in names.items() if Path(n).suffix.lower() in verify.AUDIO}
+    if not bad or old != new or not bad <= new:
+        return None
+    return bad
 
 
 @_frees_teil
@@ -338,13 +356,24 @@ def replace(book: dict, download: dict) -> str:
     src, target, bin_dir = source_dir(download), Path(p["target"]), Path(p["trash"])
     tmp = teil_dir(target, book["lang"])
     names = flat_names(p["files"])
+    only = partial_files(book, target, names)
     for rel in p["files"]:
+        if only is not None and names[rel] not in only:
+            continue  # unbeschädigte Datei bleibt die alte (unten verlinkt)
         dst = tmp / names[rel]
         if dst.exists():
             raise ValueError(f"Doppelter Dateiname im Download: {names[rel]}")
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
+    if only is not None:
+        # Nur beschädigte Dateien ersetzt: die übrigen Dateien des alten Ordners unverändert übernehmen
+        for f in target.iterdir():
+            if f.is_file() and not (tmp / f.name).exists() and f.name != "metadata.json":
+                try:
+                    os.link(f, tmp / f.name)
+                except OSError:
+                    shutil.copy2(f, tmp / f.name)
     if (target / "metadata.json").is_file():  # deine Angaben aus Audiobookshelf bleiben erhalten
         carry_metadata(target / "metadata.json", tmp / "metadata.json")
     else:

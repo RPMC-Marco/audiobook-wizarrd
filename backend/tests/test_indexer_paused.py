@@ -92,3 +92,31 @@ def test_best_hit_from_locked_torrent_indexer_retries_after_the_lock(monkeypatch
     r = _row(c, bid)
     assert r["last_result"] == "error" and r["attempts"] == 0
     assert abs(datetime.fromisoformat(r["next_search"]) - (until + timedelta(minutes=10))) < timedelta(seconds=5)
+
+
+def test_repeated_errors_wait_longer_each_time(monkeypatch):
+    c, bid = _setup(monkeypatch, [])
+    monkeypatch.setattr(usenet, "search", lambda book, enough=None: ([], ["AudioBookBay: keine Antwort"]))
+    hours = []
+    for _ in range(7):
+        search.auto_run()
+        r = c.execute("SELECT last_search, next_search, last_result FROM book_search WHERE book_id=?", (bid,)).fetchone()
+        last, nxt = datetime.fromisoformat(r["last_search"]), datetime.fromisoformat(r["next_search"])
+        assert r["last_result"] == "error"
+        hours.append(round((nxt - last).total_seconds() / 3600))
+        # Beide Zeiten zurückschieben, damit der Band fällig ist und der Abstand erhalten bleibt
+        shift = nxt - last + timedelta(minutes=1)
+        c.execute("UPDATE book_search SET last_search=?, next_search=? WHERE book_id=?",
+                  ((last - shift).isoformat(), (nxt - shift).isoformat(), bid))
+    assert hours == [1, 2, 4, 8, 16, 24, 24]
+
+
+def test_error_after_normal_search_retries_after_one_hour(monkeypatch):
+    c, bid = _setup(monkeypatch, [])
+    search.auto_run()  # keine Treffer
+    c.execute("UPDATE book_search SET next_search=? WHERE book_id=?", ("2000-01-01T00:00:00+00:00", bid))
+    monkeypatch.setattr(usenet, "search", lambda book, enough=None: ([], ["NZBgeek: Zeitüberschreitung"]))
+    search.auto_run()
+    r = c.execute("SELECT last_search, next_search FROM book_search WHERE book_id=?", (bid,)).fetchone()
+    wait = datetime.fromisoformat(r["next_search"]) - datetime.fromisoformat(r["last_search"])
+    assert abs(wait - timedelta(hours=1)) < timedelta(seconds=5)

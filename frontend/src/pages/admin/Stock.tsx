@@ -11,6 +11,9 @@ import { TaskCard, useAutomation, type Damaged } from '../../settings/automation
 import { AdminFrame, Loading } from './shared'
 import { ReportsCard } from '../../Reports'
 import { ChapterNamesCard } from '../../ChapterNames'
+import { clock } from '../../player/ui'
+import { GapsCard } from '../../Gaps'
+import { JournalCard } from '../../Journal'
 
 /** Zustand des neuesten Downloads eines beschädigten Buchs, solange der Ersatz unterwegs ist. */
 const REPLACING: Record<string, string> = { queued: t('Ersatz lädt'), downloading: t('Ersatz lädt'), arrived: t('Ersatz wird geprüft'), verified: t('Ersatz wird geprüft'), review: t('Ersatz wartet auf Prüfen') }
@@ -25,6 +28,8 @@ export default function StockAdmin() {
   return (
     <AdminFrame title={t('Bestand pflegen')} subtitle={t('Dateien im Bestand verbessern und prüfen.')}>
       <ReportsCard />
+
+      <GapsCard />
 
       <TaskCard id="umwandeln" a={a} task="convert" sw="auto_convert" title={t('MP3 zu M4B umwandeln')}
         hint={t('Wandelt jede Stunde ein Buch aus vielen Dateien in eine M4B mit Kapiteln um, kleinste zuerst. Die Originale gehen in den Papierkorb der Bibliothek.')}>
@@ -59,6 +64,19 @@ export default function StockAdmin() {
                   <div className="min-w-0 flex-1">
                     {d.series_id ? <Link to={`/serie/${d.series_id}`} className="font-medium hover:underline">{d.title}</Link> : <span className="font-medium">{d.title}</span>}
                     <span className="block text-xs text-muted">{d.detail}{REPLACING[d.download_state ?? ''] ? ` · ${REPLACING[d.download_state ?? '']}` : ''}</span>
+                    {d.gaps && d.gaps.length > 0 && (
+                      <ul className="mt-1 text-xs text-muted">
+                        {d.gaps.slice(0, 6).map((g, i) => (
+                          <li key={i} className="tabular">
+                            {t('Datei {{v0}} von {{v1}}', { v0: g.index, v1: g.of })}
+                            {g.from != null && g.to != null ? ` · ${t('etwa {{v0}} bis {{v1}}', { v0: clock(g.from * 1000), v1: clock(g.to * 1000) })}` : ''}
+                            {g.chapter ? ` · ${g.chapter}` : ''}
+                          </li>
+                        ))}
+                        {d.gaps.length > 6 && <li>{t('und {{v0}} weitere Lücken', { v0: d.gaps.length - 6 })}</li>}
+                      </ul>
+                    )}
+                    {d.files_only && <span className="mt-1 block text-xs" style={{ color: 'var(--info)' }}>{t('Hat der Ersatz dieselben Dateinamen, tauscht ABW nur die beschädigten Dateien aus; der Rest bleibt unverändert.')}</span>}
                   </div>
                   <button type="button" onClick={() => setPick(d)} title={t('Ersatz von Hand suchen und Treffer selbst wählen')}
                     className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
@@ -70,6 +88,7 @@ export default function StockAdmin() {
           </More>
         )}
       </TaskCard>
+      <JournalCard />
       {pick && (
         <SearchDialog books={[{ id: pick.book_id, title: pick.title, sequence: null } as Book]} initial={pick.book_id}
           onClose={() => setPick(null)} onStarted={a.reload} />
