@@ -152,7 +152,7 @@ function Picks({ onChange }: { onChange: () => void }) {
                   <p className="truncate text-xs text-muted">{[p.author, p.series && fmtSeriesSize(p.series_books, p.series_min), p.rating && t('★ {{v0}}', { v0: p.rating.toLocaleString(locale()) })].filter(Boolean).join(' · ')}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <LangTag lang={p.lang} />
-                    {p.genre && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{p.genre}</span>}
+                    {p.genre && <span className="rounded-full border border-line px-2 py-0.5 text-[0.6875rem] text-muted">{p.genre}</span>}
                     {p.explore && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs" style={{ color: 'var(--info)' }}><Sparkles size={11} aria-hidden />{t('Mal was anderes')}</span>}
                   </div>
                   {p.because.length > 0 && <p className="mt-1 line-clamp-1 text-xs text-faint">{t('Ähnlich wie')}{' '}{p.because.join(', ')}</p>}

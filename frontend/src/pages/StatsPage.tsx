@@ -238,14 +238,14 @@ export default function StatsPage() {
             <div className="flex h-44 items-end gap-1.5" role="img" aria-label={t('Neue Bücher pro Monat: {{v0}}', { v0: perMonth.map(p => `${p.m} ${p.total}`).join(', ') })}>
               {perMonth.map(p => (
                 <div key={p.m} className="flex h-full flex-1 flex-col justify-end gap-px" title={t('{{v0}}: {{v1}}', { v0: p.m, v1: langs.map(l => langCount(l, p.n[l])).join(', ') })}>
-                  <span className="tabular mb-1 text-center text-[10px] text-faint">{p.total}</span>
+                  <span className="tabular mb-1 text-center text-[0.625rem] text-faint">{p.total}</span>
                   {stack.map(l => (
                     <span key={l} className={stack.find(x => p.n[x]) === l ? 'rounded-t-sm' : ''} style={{ height: `${(p.n[l] / maxMonth) * 82}%`, background: langColor(l) }} />
                   ))}
                 </div>
               ))}
             </div>
-            <div className="mt-2 flex gap-1.5 text-[10px] text-faint">{perMonth.map(p => <span key={p.m} className="tabular flex-1 text-center">{dateOrder() === 'ymd' ? `${p.m.slice(2, 4)}-${p.m.slice(5)}` : `${p.m.slice(5)}/${p.m.slice(2, 4)}`}</span>)}</div>
+            <div className="mt-2 flex gap-1.5 text-[0.625rem] text-faint">{perMonth.map(p => <span key={p.m} className="tabular flex-1 text-center">{dateOrder() === 'ymd' ? `${p.m.slice(2, 4)}-${p.m.slice(5)}` : `${p.m.slice(5)}/${p.m.slice(2, 4)}`}</span>)}</div>
             </div>
             <p className="mt-3 flex gap-4 text-xs text-muted">
               {langs.map(l => <span key={l} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: langColor(l) }} />{langName(l)}</span>)}

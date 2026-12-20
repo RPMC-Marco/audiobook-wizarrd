@@ -307,7 +307,7 @@ function SideBar({ areas, counts }: { areas: Area[]; counts: Counts }) {
       className="sticky top-[60px] hidden h-[calc(100dvh-60px)] w-56 shrink-0 overflow-y-auto border-r border-line px-3 pb-4 pt-3 [scrollbar-width:thin] lg:block">
       {areas.map(a => (
         <div key={a.key} className="mb-3">
-          <h2 className="px-3 pb-1 font-[family-name:var(--font-sans)] text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{a.label}</h2>
+          <h2 className="px-3 pb-1 font-[family-name:var(--font-sans)] text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">{a.label}</h2>
           <ul>
             {a.items.map(it => {
               const on = isOn(it, pathname)
@@ -363,7 +363,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
         return (
           <Link key={a.key} to={on ? a.items[0].to : lastVisit[a.key] ?? a.items[0].to} aria-current={on ? 'page' : undefined}
             title={a.label}
-            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
+            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[0.6875rem] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
               on ? 'text-accent' : big ? 'text-text' : 'text-muted hover:text-text'}`}>
             {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
             <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>

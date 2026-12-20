@@ -104,7 +104,7 @@ function cards(w: W): { kicker: string; body: React.ReactNode }[] {
     <div className="mt-6 flex h-44 items-end gap-1.5" aria-hidden>
       {w.months.map(m => <div key={m.key} className="flex flex-1 flex-col items-center gap-1">
         <div className="w-full rounded-t bg-white/85" style={{ height: `${Math.max(2, (m.hours / max) * 150)}px` }} />
-        <span className="text-[10px] text-white/70">{textDate(m.key + '-15', { month: 'short' }).replace('.', '')}</span></div>)}
+        <span className="text-[0.625rem] text-white/70">{textDate(m.key + '-15', { month: 'short' }).replace('.', '')}</span></div>)}
     </div>
   </> })
   if (monthly && w.best_day) out.push({ kicker: t('Dein Monat in Tagen'), body: <>
@@ -112,7 +112,7 @@ function cards(w: W): { kicker: string; body: React.ReactNode }[] {
     <div className="mt-6 flex h-44 items-end gap-[3px]" aria-hidden>
       {w.months.map(m => <div key={m.key} className="flex flex-1 flex-col items-center gap-1">
         <div className="w-full rounded-t bg-white/85" style={{ height: `${Math.max(2, (m.hours / max) * 150)}px` }} />
-        {(Number(m.label) === 1 || Number(m.label) % 5 === 0) && <span className="text-[10px] text-white/70">{m.label}</span>}</div>)}
+        {(Number(m.label) === 1 || Number(m.label) % 5 === 0) && <span className="text-[0.625rem] text-white/70">{m.label}</span>}</div>)}
     </div>
   </> })
   if (w.weekday) out.push({ kicker: t('Deine Hörgewohnheiten'), body: <>

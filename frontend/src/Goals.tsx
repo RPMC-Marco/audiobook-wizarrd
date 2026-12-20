@@ -41,7 +41,7 @@ function GoalRow({ g, onChange }: { g: Goal; onChange: () => void }) {
   const remove = async () => { await api(`/goals/${g.kind}/${g.ref}`, { method: 'DELETE' }); onChange() }
   return (
     <li className="flex items-center gap-3 border-t border-line px-3 py-3 first:border-t-0">
-      <Cover src={g.cover} alt={g.title ?? ''} className="w-12 shrink-0 rounded-md" />
+      <Cover src={g.cover} alt={g.title ?? ''} className="w-[48px] shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{link ? <Link to={link} className="hover:text-accent">{g.title}</Link> : g.title}</p>
         {g.done ? (
@@ -58,7 +58,7 @@ function GoalRow({ g, onChange }: { g: Goal; onChange: () => void }) {
               <span className="block h-full" style={{ width: `${pct}%`, background: reached ? 'var(--ok)' : 'var(--accent)' }} />
             </span>
             {g.pace_min != null && (
-              <p className="mt-1 text-[11px] text-faint">{g.on_track ? t('Dein Tempo der letzten 30 Tage ({{v0}} min am Tag) reicht', { v0: g.pace_min })
+              <p className="mt-1 text-[0.6875rem] text-faint">{g.on_track ? t('Dein Tempo der letzten 30 Tage ({{v0}} min am Tag) reicht', { v0: g.pace_min })
                 : t('Dein Tempo der letzten 30 Tage: {{v0}} min am Tag', { v0: g.pace_min })}</p>
             )}
           </>

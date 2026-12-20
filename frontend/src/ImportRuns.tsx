@@ -47,7 +47,7 @@ function RunItems({ path }: { path: string }) {
     <ul className="max-h-96 overflow-y-auto border-t border-line">
       {data.map((x, i) => (
         <li key={i} className="flex items-start gap-3 px-3 py-2">
-          <span className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ color: COLOR[x.outcome], border: `1px solid ${COLOR[x.outcome]}` }}>{LABEL[x.outcome]}</span>
+          <span className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold" style={{ color: COLOR[x.outcome], border: `1px solid ${COLOR[x.outcome]}` }}>{LABEL[x.outcome]}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{x.title}{x.author ? <span className="font-normal text-muted"> · {x.author}</span> : null}</p>
             {(x.reason || (x.found && x.found !== x.title)) && (

@@ -9,6 +9,9 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.22.1', items: [
+      { text: t('Besser lesbar: Nebentexte haben mehr Kontrast, kleine Texte wachsen mit der Schriftgrösse des Geräts mit, und auf «Hören» behalten Titel bei grosser Schrift ihren Platz.') },
+    ] },
     { version: '0.22.0', items: [
       { text: t('Serien- und Buchkarten zeigen neben den Sternen in ABW die Wertung bei Audible. Unter Entdecken lässt sich nach der Audible-Wertung filtern und sortieren.') },
       { text: t('Eigene Regale auf «Hören»: Reihen nach Regeln wie «unter 6 h, nicht angefangen, Deutsch» oder «nächste ungehörte Hörspielfolge».') },

@@ -139,7 +139,7 @@ function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
         {i.tags && i.tags.length > 0 && (
           <p className="flex flex-wrap gap-1">
             {i.tags.slice(0, 2).map(tx => (
-              <span key={tx} className={`rounded-full border px-2 py-0.5 text-[11px] ${i.fit_tags?.includes(tx) ? 'border-accent text-accent' : 'border-line text-muted'}`}>{tx}</span>
+              <span key={tx} className={`rounded-full border px-2 py-0.5 text-[0.6875rem] ${i.fit_tags?.includes(tx) ? 'border-accent text-accent' : 'border-line text-muted'}`}>{tx}</span>
             ))}
           </p>
         )}
