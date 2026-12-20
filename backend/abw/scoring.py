@@ -326,6 +326,10 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
         elif sub := next(((m, k) for m, _, k in subs if k in nums), None):
             number_ok = True
             add(20, f"Bandnummer {sub[1]} der Teilreihe {sub[0]['name'][:40]} passt")
+        elif "." in want and nums == set(want.split(".")):
+            # Band 5.1 heisst im Release oft «Black Witch 05 - Offenbarung - Teil 1»: Band- und Teilnummer getrennt
+            number_ok = True
+            add(20, f"Bandnummer {want} passt (Band {want.split('.')[0]}, Teil {want.split('.')[1]})")
         else:
             add(-40, f"Andere Bandnummer ({', '.join(sorted(nums))} statt {want})")
     elif title_num_ok:

@@ -181,6 +181,27 @@ def same_volume(folder_name: str, seq: str) -> bool:
     return any(p and p.match(folder_name) for p in pats)
 
 
+# Beim Dazulegen ins E-Book-Ordner bleiben diese Dateien, wie sie sind; die gleichnamigen aus dem Download entfallen
+KEEP_EXISTING = {"metadata.json", "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg"}
+
+
+def flat_names(files) -> dict[str, str]:
+    """Dateiname im Buchordner je Datei des Downloads (abgelegt wird flach). Gleiche Namen in Unterordnern
+    («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3»): dann bekommen alle Dateien in Unterordnern die Nummer des Ordners
+    vorangestellt, so bleibt die Reihenfolge."""
+    rels = [str(f) for f in files]
+    names = [Path(r).name for r in rels]
+    dup = len(set(names)) < len(names)
+    out = {}
+    for r in rels:
+        n, parent = Path(r).name, Path(r).parent.name
+        if dup and parent:
+            nums = re.findall(r"\d+", parent)
+            n = f"{int(nums[-1]):02d} - {n}" if nums else f"{parent} - {n}"
+        out[r] = n
+    return out
+
+
 def plan(book: dict, download: dict) -> dict:
     """Was würde wohin kopiert? Ändert nichts."""
     c = db.conn()
@@ -209,7 +230,7 @@ def plan(book: dict, download: dict) -> dict:
     # Ordner ohne Tondateien (nur E-Book, Cover, metadata.json): kein Hindernis, die Dateien werden dazugelegt
     merge = target.is_dir() and not any(p.is_file() and p.suffix.lower() in verify.AUDIO for p in target.rglob("*"))
     if merge:
-        clash = sorted({Path(f).name for f in map(str, files)} & {p.name for p in target.iterdir()} - {"metadata.json"})
+        clash = sorted(set(flat_names(files).values()) & {p.name for p in target.iterdir()} - KEEP_EXISTING)
         if clash:
             problems.append(f"Im vorhandenen Ordner liegt schon eine Datei mit gleichem Namen: {clash[0]}")
             hard.append(problems[-1])
@@ -316,10 +337,11 @@ def replace(book: dict, download: dict) -> str:
         raise ValueError("; ".join(p["problems"]))
     src, target, bin_dir = source_dir(download), Path(p["target"]), Path(p["trash"])
     tmp = teil_dir(target, book["lang"])
+    names = flat_names(p["files"])
     for rel in p["files"]:
-        dst = tmp / Path(rel).name
+        dst = tmp / names[rel]
         if dst.exists():
-            raise ValueError(f"Doppelter Dateiname im Download: {Path(rel).name}")
+            raise ValueError(f"Doppelter Dateiname im Download: {names[rel]}")
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
@@ -361,10 +383,13 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
     """Hörbuch in einen vorhandenen Ordner ohne Tondateien legen (dort liegt das vorab geladene E-Book).
     Erst vollständig daneben kopieren und prüfen, dann die Dateien einzeln hineinschieben. Überschrieben wird nichts."""
     tmp = teil_dir(target, book["lang"])
+    names = flat_names(files)
     for rel in files:
-        dst = tmp / Path(rel).name
+        dst = tmp / names[rel]
+        if dst.name in KEEP_EXISTING and (target / dst.name).exists():
+            continue
         if dst.exists() or (target / dst.name).exists():
-            raise ValueError(f"Doppelter Dateiname: {Path(rel).name}")
+            raise ValueError(f"Doppelter Dateiname: {names[rel]}")
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
@@ -372,7 +397,7 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
         (tmp / "metadata.json").write_text(json.dumps(metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
     for f in sorted(tmp.iterdir()):
         if (target / f.name).exists():
-            continue  # metadata.json aus dem Download: die vorhandene bleibt
+            continue  # metadata.json oder Cover aus dem Download: die vorhandene Datei bleibt
         os.rename(f, target / f.name)
     shutil.rmtree(tmp, ignore_errors=True)  # enthält höchstens noch die nicht übernommene metadata.json
     return str(target)
@@ -397,10 +422,11 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
         if bin_dir.exists():
             raise ValueError("Im Papierkorb liegt heute schon ein Ordner dieses Buches")
     tmp = teil_dir(target, book["lang"])
+    names = flat_names(p["files"])
     for rel in p["files"]:
-        dst = tmp / Path(rel).name  # flach ablegen, wie die bestehenden Bücher
+        dst = tmp / names[rel]  # flach ablegen, wie die bestehenden Bücher
         if dst.exists():
-            raise ValueError(f"Doppelter Dateiname im Download: {Path(rel).name}")
+            raise ValueError(f"Doppelter Dateiname im Download: {names[rel]}")
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")

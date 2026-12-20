@@ -37,11 +37,15 @@ def test_epub_vorab_und_hoerbuch_spaeter_im_selben_ordner(tmp_path, monkeypatch)
     # Das Hörbuch erscheint und wird geladen: der Ordner mit dem E-Book ist kein Hindernis, die Dateien kommen dazu
     (dl / "abw-x").mkdir(parents=True)
     (dl / "abw-x" / "zwei.m4b").write_bytes(b"ton" * 100)
+    # Cover liegt in beiden: das vorhandene bleibt, kein Hindernis
+    (target.parent / "cover.jpg").write_bytes(b"altes-cover")
+    (dl / "abw-x" / "cover.jpg").write_bytes(b"neues-cover")
     d = {"source": "usenet", "marker": "abw-x"}
     p = importer.plan(book, d)
     assert p["problems"] == [] and p["merge"] and p["shown"] == "Meine Serie/Book 2 - Zwei"
     assert importer.execute(book, d) == str(target.parent)
-    assert sorted(f.name for f in target.parent.iterdir()) == ["Zwei.epub", "metadata.json", "zwei.m4b"]
+    assert sorted(f.name for f in target.parent.iterdir()) == ["Zwei.epub", "cover.jpg", "metadata.json", "zwei.m4b"]
+    assert (target.parent / "cover.jpg").read_bytes() == b"altes-cover"
     assert target.read_bytes() == b"epub-inhalt" and not list(target.parent.parent.glob(".*abw-teil"))
     # Ein Ordner, in dem schon ein Hörbuch liegt, bleibt gesperrt
     p = importer.plan(book, d)

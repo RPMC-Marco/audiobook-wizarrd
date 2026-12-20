@@ -9,6 +9,16 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.20.4', items: [
+      { text: t('Downloads mit Unterordnern je CD und gleichen Dateinamen («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3») lassen sich ablegen; die Dateien bekommen die Nummer der CD vorangestellt.') },
+    ] },
+    { version: '0.20.3', items: [
+      { text: t('Die Suche erkennt Teilbände, deren Release Band und Teil getrennt nennt («Black Witch 05 - Offenbarung - Teil 1» für Band 5.1).') },
+    ] },
+    { version: '0.20.2', items: [
+      { text: t('Liegt im Buchordner schon ein vorab geladenes E-Book mit Cover, kommt das Hörbuch trotzdem dazu; das vorhandene Cover bleibt.') },
+      { text: t('E-Books, deren Titel den Seriennamen weglässt («Last Light» statt «Halo: Last Light») oder nur Serie und Band nennt, werden nicht mehr fälschlich abgelehnt.') },
+    ] },
     { version: '0.20.1', items: [
       { text: t('Fehlermeldungen der Suche (etwa ein in Prowlarr gesperrter Indexer) erscheinen jetzt ganz in der gewählten Sprache.') },
     ] },

@@ -1,3 +1,4 @@
+from abw import importer
 from abw.importer import clean, metadata
 
 
@@ -47,3 +48,10 @@ def test_leftover_part_folder_goes_to_trash(tmp_path, monkeypatch):
     kept = sorted(p.name for p in trash.rglob("half.m4b"))
     assert len(kept) == 1  # der erste Rest liegt im Papierkorb, nichts gelöscht
     assert len(list(trash.rglob("*.abw-teil-*"))) == 2
+
+
+def test_gleiche_dateinamen_in_cd_ordnern():
+    names = importer.flat_names(["Buch CD 1/01 Track 1.mp3", "Buch CD 1/02 Track 2.mp3", "Buch CD 2/01 Track 1.mp3", "cover.jpg"])
+    assert names == {"Buch CD 1/01 Track 1.mp3": "01 - 01 Track 1.mp3", "Buch CD 1/02 Track 2.mp3": "01 - 02 Track 2.mp3",
+                     "Buch CD 2/01 Track 1.mp3": "02 - 01 Track 1.mp3", "cover.jpg": "cover.jpg"}
+    assert importer.flat_names(["a/x.mp3", "b/y.mp3"]) == {"a/x.mp3": "x.mp3", "b/y.mp3": "y.mp3"}  # ohne Doppel bleibt alles

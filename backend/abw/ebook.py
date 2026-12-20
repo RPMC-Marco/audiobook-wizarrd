@@ -535,10 +535,16 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
     seq_ok: Der Treffer nannte schon die richtige Bandnummer."""
     have = set(scoring.words(meta["title"]))
     own = _head(book["title"], book.get("series"))
-    if not own or not all(w in have or _cut_short(w, have) for w in own):
-        return f"Das EPUB trägt einen anderen Titel («{meta['title'][:80]}»)"
+    series_words = scoring.significant(book.get("series") or "")
     seq = scoring.seq_key(book.get("sequence"))
     nums = _nums(meta["title"], book.get("series") or "") - _nums(book["title"])
+    # Den Seriennamen vor dem Titel («Halo: Last Light») lassen manche EPUBs weg
+    need = own - series_words or own
+    # Manche EPUBs tragen statt des Titels nur Serie und Bandnummer («Beast Realms - 01»): dann entscheidet der Autor
+    placeholder = bool(seq and seq in nums and not scoring.significant(meta["title"]) - series_words - _FILLER
+                       and _all_surnames(book.get("author")) & set(scoring.words(" ".join(meta["authors"]))))
+    if not placeholder and (not own or not all(w in have or _cut_short(w, have) for w in need)):
+        return f"Das EPUB trägt einen anderen Titel («{meta['title'][:80]}»)"
     if _other_volume(book, list(siblings), have) or (seq and nums and seq not in nums):
         return f"Das EPUB ist ein anderer Band («{meta['title'][:80]}»)"
     whole = _full(book) > own and _full(book) <= have  # der ganze Titel samt Untertitel steht im EPUB

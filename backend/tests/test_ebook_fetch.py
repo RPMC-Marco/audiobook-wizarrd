@@ -258,6 +258,18 @@ def test_handauswahl_startet_den_gewaehlten_treffer(tmp_path, monkeypatch):
         ebook.grab(1, {"guid": "g-zwei", "title": "x", "source": "usenet"})
 
 
+def test_serienname_fehlt_im_epub_titel_oder_steht_statt_des_titels():
+    halo = {"title": "Halo: Last Light", "author": "Troy Denning", "lang": "en", "series": "Halo", "sequence": "16"}
+    meta = {"title": "Last Light", "authors": ["Troy Denning"], "language": "en"}
+    assert ebook.mismatch(halo, meta, []) is None
+    assert "Titel" in ebook.mismatch(halo, {**meta, "title": "Halo: Ghosts of Onyx"}, [])
+    beast = {"title": "Chrysalis (A Fantasy LitRPG)", "author": "R.P. Jones, Portal Books", "lang": "en", "series": "The Beast Realms", "sequence": "1"}
+    meta = {"title": "Beast Realms - 01", "authors": ["R. P. Jones"], "language": "en"}
+    assert ebook.mismatch(beast, meta, []) is None
+    assert "Titel" in ebook.mismatch(beast, {**meta, "title": "Beast Realms - 02"}, [])  # anderer Band
+    assert "Titel" in ebook.mismatch(beast, {**meta, "authors": ["S.E. Harmon"]}, [])  # fremder Autor
+
+
 def test_gekuerzter_titel_im_epub():
     de = {"title": "Die Herrschaft der Seanchaner", "author": "Robert Jordan", "lang": "de", "series": "Das Rad der Zeit", "sequence": "25"}
     meta = {"title": "Die Herrschaft Der Seanchane", "authors": ["Robert Jordan"], "language": "de"}
