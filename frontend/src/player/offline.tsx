@@ -110,7 +110,7 @@ export function OfflineMark({ bookId }: { bookId: number }) {
     : b.state === 'error' ? <TriangleAlert size={14} aria-hidden className="text-bad" />
     : b.state === 'loading' ? <ArrowDownToLine size={14} aria-hidden className="text-accent" /> : <Clock size={14} aria-hidden className="text-muted" />
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted" title={stateText(b)}>
+    <span className="inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-muted" title={stateText(b)}>
       {icon}{b.state === 'loading' && <span className="tabular">{Math.round(b.progress * 100)} %</span>}
       {b.pinned && <Pin size={12} aria-hidden className="text-accent" />}
       <span className="sr-only">{stateText(b)}</span>
@@ -207,7 +207,7 @@ export function DownloadsPage() {
               {b.cover ? <Cover src={b.cover} alt={b.title} className="w-12 shrink-0 rounded-md" />
                 : <span className="grid aspect-square w-12 shrink-0 place-items-center rounded-md bg-surface-2 text-muted"><ArrowDownToLine size={18} aria-hidden /></span>}
               <div className="min-w-0 flex-1">
-                {b.id === listening && <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-accent"><Headphones size={12} aria-hidden />{t('Hörst du gerade')}</p>}
+                {b.id === listening && <p className="flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-accent"><Headphones size={12} aria-hidden />{t('Hörst du gerade')}</p>}
                 <p className="flex items-center gap-1.5 text-sm font-semibold"><span className="truncate">{label(b)}</span><OfflineMark bookId={b.id} /></p>
                 <p className="truncate text-xs text-muted">{[b.series && b.title, b.state !== 'done' && stateText(b), b.bytes ? `${gb(b.bytes)} GB` : null].filter(Boolean).join(' · ')}</p>
               </div>

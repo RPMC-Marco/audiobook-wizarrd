@@ -65,7 +65,7 @@ export function Cover({ src, alt, className = '' }: { src: string | null; alt: s
 
 export function LangTag({ lang }: { lang: string }) {
   return (
-    <span className="inline-flex h-5 min-w-7 items-center justify-center rounded bg-surface-2 px-1 text-[11px] font-bold uppercase tracking-wide text-muted">
+    <span className="inline-flex h-5 min-w-7 items-center justify-center rounded bg-surface-2 px-1 text-[0.6875rem] font-bold uppercase tracking-wide text-muted">
       {lang}
     </span>
   )
@@ -124,7 +124,7 @@ const shortN = (n: number) => n > 99 ? '99+' : String(n)
  *  Gehört nur ein Teil Benutzern (users), zeigt eine geteilte Pille beide Zahlen. */
 export function Count({ n, users = 0, tone = 'decide', label }: { n: number; users?: number; tone?: 'decide' | 'info'; label?: string }) {
   if (n <= 0) return null
-  const base = 'tabular min-w-5 px-1.5 text-center text-[11px] font-bold leading-5'
+  const base = 'tabular min-w-5 px-1.5 text-center text-[0.6875rem] font-bold leading-5'
   if (tone === 'info') return <span className={`${base} rounded-full bg-surface-2 text-muted`} aria-label={label}>{shortN(n)}</span>
   const own = Math.min(users, n)
   if (own <= 0 || own >= n) return <span className={`${base} rounded-full text-on-accent ${own > 0 ? 'bg-user-strong' : 'bg-accent-strong'}`} aria-label={label}>{shortN(n)}</span>

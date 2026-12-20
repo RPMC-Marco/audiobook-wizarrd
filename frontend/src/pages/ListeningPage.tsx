@@ -87,13 +87,13 @@ function Timeline({ rows, period }: { rows: Listening['timeline']; period: Perio
         <div className="flex h-44 items-end gap-1" role="img" aria-label={t('Hörzeit: {{v0}}', { v0: rows.map(tip).join(', ') })}>
           {rows.map(r => (
             <div key={r.key} title={tip(r)} className="group flex h-full flex-1 flex-col justify-end">
-              {period !== 'month' && <span className="tabular mb-1 text-center text-[10px] text-faint">{r.seconds ? (hours(r.seconds) >= 10 ? Math.round(hours(r.seconds)) : hours(r.seconds)) : ''}</span>}
+              {period !== 'month' && <span className="tabular mb-1 text-center text-[0.625rem] text-faint">{r.seconds ? (hours(r.seconds) >= 10 ? Math.round(hours(r.seconds)) : hours(r.seconds)) : ''}</span>}
               <span className="rounded-t-[4px] transition-opacity group-hover:opacity-80"
                 style={{ height: r.seconds ? `max(3px, ${(r.seconds / max) * 85}%)` : '0', background: 'var(--accent)' }} />
             </div>
           ))}
         </div>
-        <div className="mt-2 flex gap-1 border-t border-line pt-1.5 text-[10px] text-faint">{rows.map(r => <span key={r.key} className="tabular flex-1 text-center">{slotLabel(r.key, period)}</span>)}</div>
+        <div className="mt-2 flex gap-1 border-t border-line pt-1.5 text-[0.625rem] text-faint">{rows.map(r => <span key={r.key} className="tabular flex-1 text-center">{slotLabel(r.key, period)}</span>)}</div>
       </div>
       <p className="mt-2 text-xs text-faint">{t('Stunden; Sitzungen zählen am Tag, an dem sie begonnen haben')}</p>
     </div>
@@ -108,7 +108,7 @@ function Heat({ heat }: { heat: number[][] }) {
       <div className="min-w-[560px]">
         <div className="grid gap-[2px]" style={{ gridTemplateColumns: '2rem repeat(24, minmax(0, 1fr))' }}>
           <span />
-          {Array.from({ length: 24 }, (_, h) => <span key={h} className="tabular text-center text-[10px] text-faint">{h % 3 === 0 ? (hour12() ? fmtHour(h).replace(' ', '') : h) : ''}</span>)}
+          {Array.from({ length: 24 }, (_, h) => <span key={h} className="tabular text-center text-[0.625rem] text-faint">{h % 3 === 0 ? (hour12() ? fmtHour(h).replace(' ', '') : h) : ''}</span>)}
           {heat.map((row, d) => [
             <span key={`l${d}`} className="text-xs text-muted">{DAYS[d]}</span>,
             ...row.map((v, h) => (

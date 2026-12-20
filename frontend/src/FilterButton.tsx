@@ -15,7 +15,7 @@ export function FilterButton({ active, onReset, children }: { active: number; on
           aria-label={active ? t('Filter, {{v0}} aktiv', { v0: active }) : t('Filter')}
           className="pointer-events-auto relative flex h-14 items-center gap-2 rounded-full bg-accent-strong px-5 text-sm font-semibold text-on-accent shadow-xl transition-transform active:scale-95">
           <SlidersHorizontal size={19} aria-hidden />{t('Filter')}
-          {active > 0 && <span className="tabular -mr-1 min-w-5 rounded-full bg-on-accent px-1.5 text-center text-[11px] font-bold leading-5 text-accent-strong">{active}</span>}
+          {active > 0 && <span className="tabular -mr-1 min-w-5 rounded-full bg-on-accent px-1.5 text-center text-[0.6875rem] font-bold leading-5 text-accent-strong">{active}</span>}
         </button>
       </div>
       {/* Am Dokument, sonst liegt das Blatt in der Ebene des Knopfs unter Kopf und Leiste */}

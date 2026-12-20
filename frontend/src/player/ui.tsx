@@ -239,14 +239,14 @@ export function Controls({ st, size = 'big' }: { st: PlayerState; size?: 'big' |
     <div className="flex items-center justify-between">
       <button type="button" className={btn} onClick={() => chapterJump(-1)} aria-label={t('Kapitel zurück')}><SkipBack size={icon - 4} aria-hidden /></button>
       <button type="button" className={btn} onClick={() => skip(-s.skipBack)} aria-label={t('{{n}} Sekunden zurück', { n: s.skipBack })}>
-        <RotateCcw size={icon} aria-hidden /><span className="absolute text-[9px] font-bold">{s.skipBack}</span>
+        <RotateCcw size={icon} aria-hidden /><span className="absolute text-[0.5625rem] font-bold">{s.skipBack}</span>
       </button>
       <button type="button" onClick={toggle} aria-label={st.playing ? t('Pause') : t('Abspielen')} disabled={st.loading}
         className={`grid place-items-center rounded-full bg-text text-bg transition-transform active:scale-95 disabled:opacity-60 ${big ? 'h-16 w-16' : 'h-12 w-12'}`}>
         {st.playing ? <Pause size={big ? 28 : 22} fill="currentColor" aria-hidden /> : <Play size={big ? 28 : 22} fill="currentColor" aria-hidden className="translate-x-0.5" />}
       </button>
       <button type="button" className={btn} onClick={() => skip(s.skipForward)} aria-label={t('{{n}} Sekunden vor', { n: s.skipForward })}>
-        <RotateCw size={icon} aria-hidden /><span className="absolute text-[9px] font-bold">{s.skipForward}</span>
+        <RotateCw size={icon} aria-hidden /><span className="absolute text-[0.5625rem] font-bold">{s.skipForward}</span>
       </button>
       <button type="button" className={btn} onClick={() => chapterJump(1)} aria-label={t('Nächstes Kapitel')}><SkipForward size={icon - 4} aria-hidden /></button>
     </div>
@@ -540,7 +540,7 @@ function NextRow({ x, onPlay }: { x: NextEntry; onPlay?: () => void }) {
       <Cover src={x.cover ?? (b.abs_item_id ? `/api/cover/${b.abs_item_id}` : null)} alt={b.title} className="w-11 shrink-0 rounded-md" />
       {x.next_series ? (
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>
+          <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>
           <p className="truncate text-sm font-medium">{x.series ?? b.title}</p>
         </div>
       ) : (
@@ -650,7 +650,7 @@ function QueueDrawer({ next, loading, onPlay }: { next: NextEntry[]; loading: bo
           className="flex shrink-0 touch-none select-none flex-col items-center gap-1.5 px-5 pt-2 text-left" style={{ height: PEEK }}>
           <span className="h-1 w-9 rounded-full bg-line" aria-hidden />
           <span className="flex w-full items-center gap-2 text-sm">
-            <span className="shrink-0 text-[11px] uppercase tracking-wider text-faint">{t('Als Nächstes')}</span>
+            <span className="shrink-0 text-[0.6875rem] uppercase tracking-wider text-faint">{t('Als Nächstes')}</span>
             {/* Zugezogen: der nächste Titel; offen steht er ohnehin in der Liste */}
             <span className="min-w-0 flex-1 truncate font-medium transition-opacity duration-200" style={{ opacity: 1 - p }}>
               {first ? (first.next_series ? `${t('Nächste Serie')}: ${first.series ?? first.book.title}` : nextLabel(first)) : loading ? '' : t('Nichts weiter auf To Read.')}
@@ -685,7 +685,7 @@ export function FullPlayer({ onClose, onPopOut, leaving }: { onClose: () => void
   const bookLeft = (st.durationMs - st.positionMs) / st.speed
   const undo = st.undo && st.undo.until > Date.now() ? st.undo : null
   const subtitle = [st.info?.series && st.info?.sequence ? `${st.info.series} ${st.info.sequence}` : st.title, st.info?.narrator ?? st.author].filter(Boolean).join(' · ')
-  const icon = 'flex min-w-14 flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] text-muted transition-[color,transform] duration-150 hover:text-text active:scale-90'
+  const icon = 'flex min-w-14 flex-col items-center gap-1 rounded-lg py-1.5 text-[0.6875rem] text-muted transition-[color,transform] duration-150 hover:text-text active:scale-90'
   return (
     <div className={`fixed inset-0 z-50 overflow-hidden bg-bg ${leaving ? 'anim-player-out' : 'anim-player'}`} role="dialog" aria-modal="true" aria-label={t('Player')}>
       <div className="pointer-events-none absolute inset-0" aria-hidden
@@ -795,7 +795,7 @@ function SidePanel({ st, next }: { st: PlayerState; next: NextEntry[] }) {
         ))}
         {tab === 'next' && next.map(x => <NextRow key={x.key} x={x} />)}
       </ul>
-      <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
+      <p className="border-t border-line px-4 py-2 text-[0.6875rem] text-faint">
         <kbd>{t('Leertaste')}</kbd> {t('Play')} · <kbd>←</kbd><kbd>→</kbd> {t('Sprung')} · <kbd>B</kbd> {t('Lesezeichen')} · <kbd>[</kbd><kbd>]</kbd> {t('Tempo')}
       </p>
     </div>

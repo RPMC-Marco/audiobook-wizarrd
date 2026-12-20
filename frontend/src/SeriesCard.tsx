@@ -23,7 +23,7 @@ export function SeriesCard({ s }: { s: Series }) {
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
-          <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug group-hover:text-accent">{s.name}</h3>
+          <h3 className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug group-hover:text-accent">{s.name}</h3>
           <p className="truncate text-xs text-muted">{s.author}</p>
           {s.listened > 0 && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Headphones size={12} aria-hidden />{s.listened} {t('von')}{' '}{s.owned} {t('gehört')}</p>
@@ -59,7 +59,7 @@ export function SingleCard({ g }: { g: SingleGroup }) {
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
-          <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug group-hover:text-accent">{g.name}</h3>
+          <h3 className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug group-hover:text-accent">{g.name}</h3>
           <p className="truncate text-xs text-muted">{g.total} {g.total === 1 ? t('Buch') : t('Bücher')} {t('ohne Serie')}</p>
           {g.listened > 0 && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Headphones size={12} aria-hidden />{g.listened} {t('von')}{' '}{g.owned} {t('gehört')}</p>

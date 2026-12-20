@@ -23,7 +23,7 @@ export function Dot({ tone = 'off' }: { tone?: Tone }) {
 export function Origin({ source }: { source?: 'db' | 'env' | 'default' }) {
   if (!source) return null
   const text = source === 'env' ? t('aus .env') : source === 'db' ? t('geändert') : t('Standard')
-  return <span className="ml-1.5 rounded-md border border-line px-1.5 align-[1px] text-[11px] font-semibold text-faint"
+  return <span className="ml-1.5 rounded-md border border-line px-1.5 align-[1px] text-[0.6875rem] font-semibold text-faint"
     title={source === 'env' ? t('Kommt aus der Datei .env. Speichern hier überschreibt ihn.') : undefined}>{text}</span>
 }
 
@@ -191,5 +191,5 @@ export function Stack({ children }: { children: ReactNode }) {
 
 /** Überschrift einer Gruppe von Karten. */
 export function GroupLabel({ children }: { children: ReactNode }) {
-  return <h2 className="-mb-2 mt-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{children}</h2>
+  return <h2 className="-mb-2 mt-2 px-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">{children}</h2>
 }

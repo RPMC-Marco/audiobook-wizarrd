@@ -75,7 +75,7 @@ export default function MissingPage() {
                   <Cover src={e.cover} alt="" className="h-14 w-14 shrink-0 rounded-lg opacity-80 saturate-50" />
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-xs text-muted"><LangTag lang={e.lang} /><span className="truncate">{e.series}{e.sequence ? t(', Band {{v0}}', { v0: e.sequence }) : ''}</span></p>
-                    <p className="truncate text-[15px] font-semibold leading-snug">{e.title}</p>
+                    <p className="truncate text-[0.9375rem] font-semibold leading-snug">{e.title}</p>
                     <p className="truncate text-xs text-muted">{e.author}{e.group === 'other_lang' && <> · {t('Im Bestand auf {{v0}}', { v0: e.owned_langs.map(langWord).join(', ') })}</>}{e.group === 'off' && <> · {t('Abgeschaltet')}</>}{e.state === 'searching' && <> · {t('Sucht aktiv')}</>}{e.state === 'failed' && <> · {t('Fehlgeschlagen')}</>}{e.release_date && <span className="sm:hidden"> · {fmtDate(e.release_date)}</span>}</p>
                   </div>
                 </Link>

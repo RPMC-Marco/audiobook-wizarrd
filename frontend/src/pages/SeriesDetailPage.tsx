@@ -163,7 +163,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, o
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-faint">{b.sequence ? t('Band {{v0}}', { v0: b.sequence }) : note !== undefined ? t('Einzelbuch') : t('Ohne Bandnummer')}</p>
             <h3 title={b.full_title !== b.title ? b.full_title : undefined}
-              className="line-clamp-2 font-[family-name:var(--font-sans)] text-[15px] font-semibold leading-snug tracking-normal">{b.title}</h3>
+              className="line-clamp-2 font-[family-name:var(--font-sans)] text-[0.9375rem] font-semibold leading-snug tracking-normal">{b.title}</h3>
           </div>
           {link && (
             <a href={link} target="_blank" rel="noreferrer" aria-label={t('{{v0}} {{v1}} öffnen', { v0: b.title, v1: where })}
