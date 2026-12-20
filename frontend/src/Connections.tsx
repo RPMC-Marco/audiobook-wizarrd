@@ -133,6 +133,21 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    key: 'translate', title: t('Übersetzen beim Mitlesen'), test: 'translate', optional: true, later: true,
+    text: t('Im Mitlesen einen Satz antippen und «Übersetzen» wählen: Er erscheint in der Sprache der Oberfläche. Jeder Satz geht nur einmal an den Dienst, danach kommt er aus dem Speicher.'),
+    fields: [
+      { name: 'TRANSLATE_PROVIDER', label: t('Dienst'), type: 'select', options: [
+        { value: '', label: t('aus') }, { value: 'deepl', label: 'DeepL' }, { value: 'libretranslate', label: 'LibreTranslate' },
+        { value: 'llm', label: t('KI-Modell (OpenAI-kompatibel)') }] },
+      { name: 'DEEPL_API_KEY', label: t('DeepL-API-Schlüssel'), type: 'password', hint: t('Kostenlos bis 500 000 Zeichen im Monat unter deepl.com › API'), when: v => v.TRANSLATE_PROVIDER === 'deepl' },
+      { name: 'LIBRETRANSLATE_URL', label: t('Adresse'), hint: t('z. B. http://libretranslate:5000'), when: v => v.TRANSLATE_PROVIDER === 'libretranslate' },
+      { name: 'LIBRETRANSLATE_API_KEY', label: t('API-Schlüssel (falls verlangt)'), type: 'password', when: v => v.TRANSLATE_PROVIDER === 'libretranslate' },
+      { name: 'LLM_URL', label: t('Adresse der Schnittstelle'), hint: t('z. B. https://api.openai.com/v1, https://openrouter.ai/api/v1 oder http://ollama:11434/v1'), when: v => v.TRANSLATE_PROVIDER === 'llm' },
+      { name: 'LLM_API_KEY', label: t('API-Schlüssel'), type: 'password', when: v => v.TRANSLATE_PROVIDER === 'llm' },
+      { name: 'LLM_MODEL', label: t('Modell'), hint: t('z. B. gpt-4o-mini oder llama3.1'), when: v => v.TRANSLATE_PROVIDER === 'llm' },
+    ],
+  },
+  {
     key: 'extra', title: t('Weiteres'), test: 'extra', optional: true, text: t('FlareSolverr für Genres von Goodreads und für Erweiterungen.'),
     fields: [
       { name: 'FLARESOLVERR_URL', label: t('FlareSolverr-Adresse'), hint: t('z. B. http://flaresolverr:8191/v1') },

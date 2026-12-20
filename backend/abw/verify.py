@@ -304,6 +304,9 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
         tag_nums = set()  # Datei aus einem Sammelband: "Serie 14-16" in den Tags ist kein Widerspruch
     if want and "." in want and want.split(".")[0] in tag_nums and tag_nums <= {want, *want.split(".")}:
         tag_nums = set()  # Band 5.1 ist «Black Witch 5, Teil 1»: Band- und Teilnummer getrennt genannt (19.12.)
+    elif want and "." in want and tag_nums == {want.split(".")[1]} and re.search(
+            rf"\b(teil|part|partie)\s*0*{want.split('.')[1]}\b", " ".join(tags.get(k, "") for k in ("title", "album")), re.I):
+        tag_nums = set()  # nur die Teilnummer genannt («Offenbarung - Teil 1» für Band 5.1)
     # Titel eines anderen Bandes der Serie in Titel/Album, der eigene fehlt («Origin (Disc 02)» im Ordner von «The Lost Symbol», 17.11.)
     # Klammern zählen nicht: «(Das Große Spiel 6)» ist die Serie, nicht der gleichnamige Band 1
     named_tags = set(scoring.words(re.sub(r"[(\[][^)\]]*[)\]]", " ", " ".join(tags.get(k, "") for k in ("title", "album")))))

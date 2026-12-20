@@ -71,6 +71,7 @@ export const ENTRIES: Entry[] = [
   { label: t('Neue ABW-Version melden'), place: 'system', anchor: 'updates', words: t('update github version übersprungen'), keys: ['update_check', 'update_latest', 'update_checked', 'update_skipped'] },
   { label: t('Standard für Datum und Uhrzeit'), place: 'system', anchor: 'standards', words: t('format datum uhrzeit'), keys: ['date_format', 'time_format'] },
   { label: t('KI und Schnittstellen'), place: 'system', anchor: 'ki', words: t('mcp hermes claude prometheus home assistant kennzahlen'), keys: ['mcp_write', 'mcp_pick', 'mcp_pick_daily'] },
+  { label: t('Übersetzen beim Mitlesen'), place: 'system', anchor: 'uebersetzen', words: t('übersetzen deepl libretranslate ki modell openai ollama mitlesen'), keys: ['TRANSLATE_PROVIDER', 'DEEPL_API_KEY', 'LIBRETRANSLATE_URL', 'LIBRETRANSLATE_API_KEY', 'LLM_URL', 'LLM_API_KEY', 'LLM_MODEL'] },
   { label: t('Hilfsdienste'), place: 'system', anchor: 'hilfe', words: t('flaresolverr whisper audible abstand handimport eingang'), keys: ['FLARESOLVERR_URL', 'WHISPER_MODEL', 'WHISPER_CACHE', 'AUDIBLE_DELAY', 'IMPORT_ROOT'] },
   { label: t('Aufgaben und Läufe'), place: 'system', anchor: 'aufgaben', words: t('verlauf hintergrund abgleiche fehler') },
   { label: t('Werte aus .env'), place: 'system', anchor: 'env', words: t('env umgebung datenordner') },

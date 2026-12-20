@@ -9,6 +9,12 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.21.0', items: [
+      { text: t('Übersetzen beim Mitlesen: Satz antippen und «Übersetzen» wählen, er erscheint in der Sprache der Oberfläche. Dienst wählbar unter Verwaltung › System: DeepL, LibreTranslate oder ein KI-Modell.') },
+    ] },
+    { version: '0.20.5', items: [
+      { text: t('Die Ankunftsprüfung verwirft Teilband 5.1 nicht mehr, wenn die Tags nur «Teil 1» nennen.') },
+    ] },
     { version: '0.20.4', items: [
       { text: t('Downloads mit Unterordnern je CD und gleichen Dateinamen («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3») lassen sich ablegen; die Dateien bekommen die Nummer der CD vorangestellt.') },
     ] },

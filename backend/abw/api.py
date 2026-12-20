@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, search, setup, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -582,9 +582,9 @@ def external(request: Request) -> bool:
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
 USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|notes(/export)?|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
 USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
+                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -1407,6 +1407,7 @@ def config_test(body: ConfigTest):
         "notify": lambda: setup.notify(v("NTFY_URL"), v("WEBHOOK_URL")),
         "extra": lambda: setup.flaresolverr(v("FLARESOLVERR_URL")),
         "catalogs": lambda: fallback.check(v("HARDCOVER_TOKEN")),
+        "translate": lambda: translate.check(v),
     }
     if body.service.startswith("path:"):
         name = body.service[5:]
@@ -2112,6 +2113,25 @@ def note_add(book_id: int, body: NoteIn, request: Request):
     """Notiz an einer Stelle (aus dem Mitlesen): Zitat, eigener Text, Hörposition; dazu ein Lesezeichen in Audiobookshelf."""
     try:
         return notes.add(me(request)["id"], book_id, body.time, body.quote, body.text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class TranslateIn(BaseModel):
+    text: str
+    target: str = "en"
+
+
+@app.get("/api/player/translate")
+def translate_state():
+    return {"enabled": translate.enabled()}
+
+
+@app.post("/api/player/translate")
+def translate_text(body: TranslateIn, request: Request):
+    """Satz oder Absatz aus dem Mitlesen in die Sprache der Oberfläche übersetzen."""
+    try:
+        return translate.translate(me(request)["id"], body.text, body.target)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

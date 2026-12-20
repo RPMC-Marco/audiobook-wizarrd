@@ -1208,5 +1208,20 @@
  "Lesezeichen & Notizen": "Signets et notes",
  "Notiz nicht gefunden": "Note introuvable",
  "Notiz oder Zitat fehlt": "Note ou citation manquante",
- "Ungültige Hörposition": "Position d’écoute invalide"
+ "Ungültige Hörposition": "Position d’écoute invalide",
+ "Das DeepL-Kontingent für diesen Monat ist aufgebraucht": "Le quota DeepL de ce mois est épuisé",
+ "Das KI-Modell lehnt den API-Schlüssel ab": "Le modèle d’IA refuse la clé API",
+ "DeepL lehnt den API-Schlüssel ab": "DeepL refuse la clé API",
+ "Der Text ist zu lang zum Übersetzen": "Le texte est trop long pour être traduit",
+ "Der Übersetzungsdienst antwortet nicht: {0}": "Le service de traduction ne répond pas : {0}",
+ "Der Übersetzungsdienst lieferte keinen Text": "Le service de traduction n’a renvoyé aucun texte",
+ "Für DeepL fehlt der API-Schlüssel": "La clé API pour DeepL manque",
+ "Für LibreTranslate fehlt die Adresse": "L’adresse de LibreTranslate manque",
+ "Für das KI-Modell fehlen Adresse oder Modellname": "L’adresse ou le nom du modèle d’IA manque",
+ "Kein Text zum Übersetzen": "Aucun texte à traduire",
+ "LibreTranslate meldet: {0}": "LibreTranslate signale : {0}",
+ "Übersetzt: «{0}»": "Traduit : « {0} »",
+ "Übersetzen ist ausgeschaltet": "La traduction est désactivée",
+ "Übersetzen ist nicht eingerichtet (Verwaltung › System › Übersetzen beim Mitlesen)": "La traduction n’est pas configurée (Administration › Système › Traduire pendant la lecture synchronisée)",
+ "Zu viele Übersetzungen in kurzer Zeit, bitte kurz warten": "Trop de traductions en peu de temps, veuillez patienter un instant"
 }

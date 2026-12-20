@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.20.4-d23a63)
+![Version](https://img.shields.io/badge/version-0.21.0-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -42,7 +42,8 @@ your own indexers through Prowlarr, downloads with SABnzbd, NZBGet, qBittorrent,
 Since 0.9 ABW also **plays** your books: a player built around series (the next volume is always one tap away), with sleep timer,
 bookmarks, listening history and a *"Fell asleep?"* question in the morning. The **Android app** adds background playback, offline
 downloads that manage themselves, notifications and **read-along**: the e-book text highlighted word by word while you listen,
-with speech recognition running on your phone.
+with speech recognition running on your phone. Tap a sentence to translate it into your interface language (DeepL,
+LibreTranslate or an OpenAI-compatible AI model).
 
 Everything runs on your own server. ABW talks only to services you run yourself and to the public Audible catalogue.
 
@@ -532,6 +533,7 @@ ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (
 | **qBittorrent**, **Transmission**, **Deluge**, **Real-Debrid** or **TorBox** | optional | torrent downloads | wizard / `QBIT_*`, `ABW_TORRENT_CLIENT`, `DEBRID_API_KEY` |
 | **ntfy** / **webhook** | optional | notifications (browser push works without) | wizard / `NTFY_*`, `ABW_WEBHOOK_URL` |
 | **FlareSolverr** | optional | Goodreads genres, some extensions | wizard / `FLARESOLVERR_URL` |
+| **DeepL**, **LibreTranslate** or an **OpenAI-compatible AI model** | optional | translating sentences in read-along | *Admin → System* / `ABW_TRANSLATE_PROVIDER`, `DEEPL_API_KEY`, `LIBRETRANSLATE_*`, `ABW_LLM_*` |
 
 **Audible store:** ABW checks the English library against audible.com and the German one against audible.de. If
 Audiobookshelf matches your library against another store (e.g. audible.co.uk), pick the same store per library under

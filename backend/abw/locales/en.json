@@ -1209,5 +1209,20 @@
  "Lesezeichen & Notizen": "Bookmarks & notes",
  "Notiz nicht gefunden": "Note not found",
  "Notiz oder Zitat fehlt": "Note or quote missing",
- "Ungültige Hörposition": "Invalid listening position"
+ "Ungültige Hörposition": "Invalid listening position",
+ "Das DeepL-Kontingent für diesen Monat ist aufgebraucht": "The DeepL quota for this month is used up",
+ "Das KI-Modell lehnt den API-Schlüssel ab": "The AI model rejects the API key",
+ "DeepL lehnt den API-Schlüssel ab": "DeepL rejects the API key",
+ "Der Text ist zu lang zum Übersetzen": "The text is too long to translate",
+ "Der Übersetzungsdienst antwortet nicht: {0}": "The translation service does not respond: {0}",
+ "Der Übersetzungsdienst lieferte keinen Text": "The translation service returned no text",
+ "Für DeepL fehlt der API-Schlüssel": "The API key for DeepL is missing",
+ "Für LibreTranslate fehlt die Adresse": "The address for LibreTranslate is missing",
+ "Für das KI-Modell fehlen Adresse oder Modellname": "Address or model name for the AI model is missing",
+ "Kein Text zum Übersetzen": "No text to translate",
+ "LibreTranslate meldet: {0}": "LibreTranslate reports: {0}",
+ "Übersetzt: «{0}»": "Translated: “{0}”",
+ "Übersetzen ist ausgeschaltet": "Translation is turned off",
+ "Übersetzen ist nicht eingerichtet (Verwaltung › System › Übersetzen beim Mitlesen)": "Translation is not set up (Admin › System › Translate while reading along)",
+ "Zu viele Übersetzungen in kurzer Zeit, bitte kurz warten": "Too many translations in a short time, please wait a moment"
 }

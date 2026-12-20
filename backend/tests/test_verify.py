@@ -265,3 +265,10 @@ def test_opf_aus_ebook_ohne_asin_wird_uebergangen(tmp_path):
     from abw import verify
     (tmp_path / "Buch.opf").write_text('<dc:identifier opf:scheme="calibre">5</dc:identifier><dc:identifier opf:scheme="ISBN">9780345519597</dc:identifier>')
     assert verify.opf_asins(tmp_path) == set()
+
+
+def test_teilband_mit_nur_der_teilnummer_passt(monkeypatch, tmp_path):
+    """20.12.: «Black Witch - Offenbarung - Teil 1» galt als Band 1."""
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, "Black Witch - Offenbarung - Teil 1", [])["status"] != "fail"
+    assert _tag_check(monkeypatch, tmp_path, dict(BLACK_WITCH, sequence="5.2"), "Black Witch - Offenbarung - Teil 1", [])["status"] == "fail"
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, "Black Witch 1", [])["status"] == "fail"  # Band 1, nicht Teil 1

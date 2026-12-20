@@ -238,6 +238,9 @@ CREATE TABLE IF NOT EXISTS note (  -- Notizen an Sätzen im Mitlesen (notes.py),
     created TEXT NOT NULL, mark_time INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_note_user ON note(user_id, book_id);
+CREATE TABLE IF NOT EXISTS translation (  -- Übersetzungen beim Mitlesen (translate.py), je Dienst, Sprache und Text
+    key TEXT PRIMARY KEY, provider TEXT NOT NULL, target TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );

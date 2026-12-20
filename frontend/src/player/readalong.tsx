@@ -2,8 +2,8 @@
  *  Gesprochene selbst (Spracherkennung im Gerät) und meldet je Sekunde die Wörter der nächsten Sekunden mit ihrer Zeit;
  *  dazwischen rechnet die Seite mit dem Tempo weiter. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AArrowDown, AArrowUp, Check, ChevronDown, Crosshair, Download, NotebookPen, Palette, Play, Settings2, Trash } from 'lucide-react'
-import { t } from '../i18n'
+import { AArrowDown, AArrowUp, Check, ChevronDown, Crosshair, Download, Languages, Loader2, NotebookPen, Palette, Play, Settings2, Trash } from 'lucide-react'
+import { t, uiLang } from '../i18n'
 import { Controls, Sheet } from './ui'
 import { api } from '../api'
 import { readAlongCommand, readAlongText, readAlongTime, type PlayerState, type ReadAlong } from './store'
@@ -99,6 +99,11 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
   const [palette, setPalette] = useState(loadPalette)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [note, setNote] = useState<{ section: number; offset: number; quote: string } | null>(null)
+  const [canTranslate, setCanTranslate] = useState(false)
+  const [translating, setTranslating] = useState<string | null>(null)
+  useEffect(() => {
+    api<{ enabled: boolean }>('/player/translate').then(r => setCanTranslate(r.enabled)).catch(() => setCanTranslate(false))
+  }, [])
   const choose = (name: PaletteName) => {
     setPalette(name)
     try { localStorage.setItem('abw-readalong-colors', name) } catch { /* nur für diese Sitzung */ }
@@ -189,6 +194,9 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
     if (!picked) return
     setNote({ ...picked, quote: quoteAt(picked.offset) })
   }
+  const startTranslate = () => {
+    if (picked) setTranslating(quoteAt(picked.offset))
+  }
   const resize = (dir: number) => {
     const v = SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(size) + dir))]
     setSize(v)
@@ -237,6 +245,11 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
               <NotebookPen size={15} aria-hidden />{t('Notiz')}
             </button>
           )}
+          {picked && canTranslate && (
+            <button type="button" onClick={startTranslate} className="anim-rise inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm">
+              <Languages size={15} aria-hidden />{t('Übersetzen')}
+            </button>
+          )}
           {!follow && !picked && (
             <button type="button" onClick={() => { userScroll.current = 0; setFollow(true); mark.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}
               className="anim-rise inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm">
@@ -246,6 +259,7 @@ export function ReadAlongView({ st, onClose }: { st: PlayerState; onClose: () =>
         </div>
         <Controls st={st} size="small" />
       </div>
+      {translating !== null && <TranslateSheet quote={translating} onClose={() => { setTranslating(null); setPicked(null) }} />}
       {note && <NoteSheet bookId={bookId} note={note} fallbackMs={st.positionMs} onClose={() => { setNote(null); setPicked(null) }} />}
       {paletteOpen && (
         <Sheet title={t('Farben')} onClose={() => setPaletteOpen(false)}>
@@ -345,6 +359,29 @@ function NoteSheet({ bookId, note, fallbackMs, onClose }: {
         <button type="button" onClick={save} disabled={busy} className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60">
           {t('Notiz speichern')}
         </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Übersetzung eines Satzes in die Sprache der Oberfläche; Ton und Text des Buches bleiben, wie sie sind. */
+function TranslateSheet({ quote, onClose }: { quote: string; onClose: () => void }) {
+  const [out, setOut] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    api<{ translation: string }>('/player/translate', { method: 'POST', body: JSON.stringify({ text: quote, target: uiLang() }) })
+      .then(r => { if (live) setOut(r.translation) })
+      .catch(e => { if (live) setError(e instanceof Error ? e.message : t('Übersetzen fehlgeschlagen')) })
+    return () => { live = false }
+  }, [quote])
+  return (
+    <Sheet title={t('Übersetzung')} onClose={onClose}>
+      <div className="flex flex-col gap-3 text-sm">
+        <blockquote className="border-l-2 border-line pl-3 text-muted">{quote}</blockquote>
+        {error ? <p className="text-bad" role="alert">{error}</p>
+          : out === null ? <p className="inline-flex items-center gap-2 text-muted" role="status"><Loader2 size={15} className="animate-spin" aria-hidden />{t('Wird übersetzt …')}</p>
+          : <p className="border-l-2 border-accent pl-3 text-base" lang={uiLang()}>{out}</p>}
       </div>
     </Sheet>
   )

@@ -191,6 +191,12 @@ export default function SystemAdmin() {
       <StandardsCard />
       <AiCard />
 
+      <Card id="uebersetzen" title={t('Übersetzen beim Mitlesen')} hint={t('DeepL, LibreTranslate oder ein KI-Modell übersetzen Sätze aus dem Mitlesen in die Sprache der Oberfläche.')}>
+        <div className="border-t border-line p-4">
+          {cfg.data ? <GroupForm group={{ ...GROUPS.find(g => g.key === 'translate')!, text: '' }} cfg={cfg.data} bar bare onSaved={() => cfg.reload()} /> : <div className="skeleton h-32 rounded-xl" />}
+        </div>
+      </Card>
+
       <Card id="hilfe" title={t('Hilfsdienste')} hint={t('FlareSolverr für Genres von Goodreads und für Erweiterungen, die Spracherkennung der Ansage und seltene Feinheiten.')}>
         <div className="border-t border-line p-4">
           {cfg.data ? <GroupForm group={helpGroup()} cfg={cfg.data} bar bare onSaved={() => cfg.reload()} /> : <div className="skeleton h-32 rounded-xl" />}
