@@ -181,6 +181,7 @@ def test_ersatz_tauscht_nur_beschaedigte_dateien(fresh, tmp_path, monkeypatch):
     (dl / "01.mp3").write_bytes(noise(300 * KIB))  # andere Fassung derselben Datei: bleibt ungenutzt
     (dl / "02.mp3").write_bytes(good)
     monkeypatch.setattr(config, "IMPORT_ENABLED", True)
+    monkeypatch.setattr(config, "LIBRARY_TRASH", tmp_path / "lib" / ".abw-trash")  # sonst der Standard /library-root
     monkeypatch.setattr(importer, "source_dir", lambda d: dl)
     book = dict(c.execute("SELECT * FROM book WHERE id=?", (bid,)).fetchone())
     plan = importer.replace_plan(book, {})
