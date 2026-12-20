@@ -8,6 +8,7 @@ import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
 import SeriesDetailPage from './pages/SeriesDetailPage'
+import { GoalsProvider } from './Goals'
 import SinglesDetailPage from './pages/SinglesDetailPage'
 import AuthorsPage from './pages/AuthorsPage'
 import AuthorDetailPage from './pages/AuthorDetailPage'
@@ -35,6 +36,7 @@ import RatingsPage from './pages/RatingsPage'
 import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
+import ResumePage from './pages/ResumePage'
 import PlayerHost from './player/host'
 import { accountSettings, appCommand, getState, usePlayer } from './player/store'
 import { busyWhen } from './freshness'
@@ -241,8 +243,8 @@ function Shell() {
         <div id="abw-scroll" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-visible">
           <Routes>
             <Route path="/" element={<SeriesPage />} />
-            <Route path="/serie/:id" element={<SeriesDetailPage />} />
-            <Route path="/einzelbuecher/:key" element={<SinglesDetailPage />} />
+            <Route path="/serie/:id" element={<GoalsProvider><SeriesDetailPage /></GoalsProvider>} />
+            <Route path="/einzelbuecher/:key" element={<GoalsProvider><SinglesDetailPage /></GoalsProvider>} />
             <Route path="/autoren" element={gate('authors', <AuthorsPage />)} />
             <Route path="/autor/:key" element={gate('authors', <AuthorDetailPage />)} />
             <Route path="/entdecken" element={gate('discover', <DiscoverPage tab="foryou" />)} />
@@ -250,6 +252,7 @@ function Shell() {
             <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
             <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
             <Route path="/stelle/:token" element={gate('listen', <SharePage />)} />
+            <Route path="/weiterhoeren/:id" element={gate('listen', <ResumePage />)} />
             <Route path="/to-read" element={<Navigate to="/hoeren" replace />} />
             <Route path="/to-read/empfehlen" element={gate('listen', <ToReadPage />)} />
             <Route path="/bewertungen" element={gate('ratings', <RatingsPage tab="open" />)} />

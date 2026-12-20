@@ -32,6 +32,7 @@ export const langList = (ls: readonly string[]): string => {
 export type Flag = 'downloading' | 'review' | 'failed' | 'searching' | 'incomplete' | 'upcoming' | 'ended' | 'complete' | 'unknown' | 'single' | 'absent' | 'unmonitored'
 export type BookState = 'owned' | 'upcoming' | 'missing' | 'downloading' | 'searching' | 'review' | 'failed' | 'ignored'
 
+export interface AudibleRating { avg: number; count: number }
 export interface Book {
   id: number; asin: string | null; title: string; full_title: string; also: { title: string; owned: boolean; abs_item_id: string | null }[]
   subtitle: string | null; author: string | null; narrator: string | null
@@ -40,6 +41,8 @@ export interface Book {
   ebook: { state: 'loading' | 'none' | 'error' | null; message: string | null } | null
   download: { state: string; progress: number | null; release_title: string; source: string } | null; status_from: 'abw' | null
   rating: { mine: number | null; skipped: boolean; others: { name: string; stars: number }[] } | null
+  /** Wertung bei Audible (Schnitt und Anzahl) */
+  audible?: AudibleRating | null
   /** Band aus einem weiteren Katalog, weil Audible ihn nicht führt; date = Erscheinen als Buch (Hardcover) */
   source?: { key: string; name: string; url: string | null; date: string | null; out: boolean } | null
 }
@@ -54,6 +57,8 @@ export interface Series {
   id: number; name: string; author: string; author_key: string; cover: string | null; flags: Flag[]; primary: Flag; added_at: string
   next_release: string | null; missing: number; hours: number; hours_editions?: number; listened: number; owned: number; started?: number; auto: boolean; ended?: boolean; editions: Edition[]
   rating: { avg: number; count: number; mine: number | null } | null
+  /** Schnitt der Audible-Wertungen aller Bände, gewichtet mit der Zahl der Bewertungen */
+  audible?: AudibleRating | null
   /** Sortierschlüssel wie im Backend (ohne Artikel), damit Einzelbuch-Karten richtig einsortiert werden */
   sort?: string
 }
@@ -64,6 +69,7 @@ export interface SingleGroup {
   langs: { lang: Lang; owned: number; total: number; upcoming: number }[]
   titles: string[]
   rating: { avg: number; count: number; mine: number | null } | null
+  audible?: AudibleRating | null
 }
 export interface SingleDetail extends SingleGroup {
   books: (Book & { lang: Lang; added_by: string | null; added_at: string | null })[]; abs_url: string; can_mark?: CanMark

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, search, setup, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -98,6 +98,21 @@ def _mean_editions(eds: list[dict]) -> float:
     mins = [sum(b["runtime_min"] or 0 for b in e["_books"] if b["owned"]) for e in eds]
     mins = [m for m in mins if m]
     return sum(mins) / len(mins) if mins else 0
+
+
+def audible_summary(books) -> dict | None:
+    """Schnitt der Audible-Wertungen mehrerer Bücher, gewichtet mit der Zahl der Bewertungen (jede ASIN einmal)."""
+    seen, total, n = set(), 0.0, 0
+    for b in books:
+        if b["audible_rating"] and b["audible_ratings"] and b["asin"] not in seen:
+            seen.add(b["asin"])
+            total += b["audible_rating"] * b["audible_ratings"]
+            n += b["audible_ratings"]
+    return {"avg": round(total / n, 1), "count": n} if n else None
+
+
+def audible_of(b) -> dict | None:
+    return {"avg": b["audible_rating"], "count": b["audible_ratings"]} if b["audible_rating"] and b["audible_ratings"] else None
 
 
 def series_weights(c) -> dict[int, int]:
@@ -208,6 +223,7 @@ def load(user_id: int | None = None) -> dict:
             "started": sum(1 for b in owned_books if _started(prog.get(b["id"]))),
             "auto": series_auto.get(s["id"], True), "ended": s["id"] in series_ended,
             "rating": ratings.summary([x for b in allb for x in stars_all.get(b["id"], [])], [x for b in allb for x in stars_mine.get(b["id"], [])]),
+            "audible": audible_summary(allb),
             "editions": eds,
         }
     return out
@@ -231,7 +247,7 @@ def public(s: dict, with_books: bool = False, user_id: int | None = None) -> dic
                 "size": b["size"], "num_files": b["num_files"], "progress": e["_prog"].get(b["id"], (None, False))[0],
                 "finished": e["_prog"].get(b["id"], (None, False))[1],
                 "added_at": b["added_at"], "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]),
-                "rating": rated.get(b["id"]),
+                "rating": rated.get(b["id"]), "audible": audible_of(b),
                 "source": {"key": b["src"], "name": fallback.NAMES.get(b["src"], b["src"]), "url": b["src_url"], "date": b["src_date"],
                            "out": bool(b["src_date"]) and b["src_date"] <= date.today().isoformat()} if b["src"] else None,
                 "status_from": "abw" if b["id"] in dl or (auto_on() and s["auto"] and e["monitored"]) else None,
@@ -308,6 +324,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
             "started": sum(1 for b in owned if _started(prog.get(b["id"]))),
             "langs": langs, "titles": [b["title"] for b, _ in items],  # für die Suche der Serienansicht
             "rating": ratings.summary([x for b, _ in items for x in stars_all.get(b["id"], [])], [x for b, _ in items for x in stars_mine.get(b["id"], [])]),
+            "audible": audible_summary([b for b, _ in items]),
         }
         if with_books:
             g["books"] = [{
@@ -319,7 +336,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
                 "finished": prog.get(b["id"], (None, False))[1], "added_at": b["added_at"] if b["owned"] else b["wanted"],
                 "added_by": None if b["owned"] else users.get(b["wanted_by"]),
                 "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]), "rating": rated.get(b["id"]),
-                "status_from": "abw" if b["id"] in dl or (auto and not b["owned"]) else None,
+                "audible": audible_of(b), "status_from": "abw" if b["id"] in dl or (auto and not b["owned"]) else None,
             } for b, st in items]
         out[key] = g
     return out
@@ -581,10 +598,10 @@ def external(request: Request) -> bool:
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
-USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|notes(/export)?|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
+USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|me/goodreads/runs(/\d+)?|notes(/export)?|push|listened"
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?|goals|shelves)$")
 USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
+                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -1002,7 +1019,8 @@ def me_info(request: Request):
     return {"id": u["id"], "user": u["name"], "role": u["role"], "auth_enabled": auth.enabled(), "session_days": auth.SESSION_DAYS,
             "min_length": auth.MIN_LENGTH, "goodreads": wishlist.overview(u["id"]),
             "abs_name": row["abs_name"] if row and row["abs_user_id"] else None, "has_password": bool(row) and "$" in row["hash"],
-            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"]), **_display_info(u["id"])}
+            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"]),
+            "goals_show": goals.shown(u["id"]), **_display_info(u["id"])}
 
 
 def _display_info(user_id: int) -> dict:
@@ -1013,6 +1031,7 @@ def _display_info(user_id: int) -> dict:
 
 class Prefs(BaseModel):
     follow_on_add: bool | None = None
+    goals_show: bool | None = None
     date_format: str | None = None  # "" = Standard des Administrators
     time_format: str | None = None
 
@@ -1026,11 +1045,13 @@ def me_prefs(body: Prefs, request: Request):
             raise HTTPException(400, "Unbekanntes Format")
     if body.follow_on_add is not None:
         c.execute("UPDATE user SET follow_on_add=? WHERE id=?", (int(body.follow_on_add), uid))
+    if body.goals_show is not None:
+        goals.set_shown(uid, body.goals_show)
     if body.date_format is not None:
         c.execute("UPDATE user SET date_format=? WHERE id=?", (body.date_format or None, uid))
     if body.time_format is not None:
         c.execute("UPDATE user SET time_format=? WHERE id=?", (body.time_format or None, uid))
-    return {"follow_on_add": library.follows_on_add(uid), **_display_info(uid), **_display(uid)}
+    return {"follow_on_add": library.follows_on_add(uid), "goals_show": goals.shown(uid), **_display_info(uid), **_display(uid)}
 
 
 class Display(BaseModel):
@@ -1088,6 +1109,20 @@ def me_goodreads_csv(body: Csv, request: Request):
     if r["new"]:
         tasks.request("wishlist")
     return {**r, **wishlist.overview(uid)}
+
+
+@app.get("/api/me/goodreads/runs")
+def me_goodreads_runs(request: Request):
+    """Letzte Abgleiche des eigenen Regals mit den Zahlen je Ergebnis."""
+    return runlog.runs("goodreads", me(request)["id"])
+
+
+@app.get("/api/me/goodreads/runs/{run_id}")
+def me_goodreads_run(run_id: int, request: Request):
+    try:
+        return runlog.items(run_id, me(request)["id"])
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @app.post("/api/me/goodreads/sync")
@@ -2562,6 +2597,121 @@ class PlayerTime(BaseModel):
 
 
 PLAYER_KEYS = {"skipBack", "skipForward", "rewind", "autoNext", "sleepMinutes", "smartFrom", "smartTo", "fade", "tone", "shake", "repeat", "night"}
+
+
+@app.get("/api/journal")
+def journal_list():
+    return journal.batches()
+
+
+@app.get("/api/journal/{batch_id}")
+def journal_items(batch_id: int):
+    return journal.items(batch_id)
+
+
+@app.post("/api/journal/{batch_id}/undo")
+def journal_undo(batch_id: int):
+    try:
+        return journal.undo(batch_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.get("/api/gaps")
+def gaps_overview():
+    return gaps.overview()
+
+
+@app.get("/api/gaps/{kind}")
+def gaps_items(kind: str):
+    try:
+        return gaps.items(kind)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+
+
+class GapFill(BaseModel):
+    ids: list[int]
+
+
+@app.post("/api/gaps/fill")
+def gaps_fill(body: GapFill):
+    try:
+        return gaps.start_fill(body.ids)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@app.get("/api/shelves")
+def shelves_list(request: Request):
+    return shelves.listing(me(request)["id"])
+
+
+@app.post("/api/shelves/preview")
+def shelves_preview(body: dict, request: Request):
+    try:
+        return shelves.preview(me(request)["id"], body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/shelves/order")
+def shelves_order(body: dict, request: Request):
+    shelves.order(me(request)["id"], [int(x) for x in body.get("ids") or []])
+    return shelves_list(request)
+
+
+@app.post("/api/shelves")
+def shelves_create(body: dict, request: Request):
+    try:
+        shelves.save(me(request)["id"], body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return shelves_list(request)
+
+
+@app.put("/api/shelves/{shelf_id}")
+def shelves_update(shelf_id: int, body: dict, request: Request):
+    try:
+        shelves.save(me(request)["id"], body, shelf_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
+    return shelves_list(request)
+
+
+@app.delete("/api/shelves/{shelf_id}")
+def shelves_delete(shelf_id: int, request: Request):
+    shelves.delete(me(request)["id"], shelf_id)
+    return shelves_list(request)
+
+
+class GoalIn(BaseModel):
+    target: str  # JJJJ-MM-TT
+
+
+@app.get("/api/goals")
+def goals_list(request: Request):
+    uid = me(request)["id"]
+    return {"show": goals.shown(uid), "goals": goals.status(uid)}
+
+
+@app.put("/api/goals/{kind}/{ref}")
+def goals_put(kind: str, ref: int, body: GoalIn, request: Request):
+    try:
+        goals.put(me(request)["id"], kind, ref, body.target)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return goals_list(request)
+
+
+@app.delete("/api/goals/{kind}/{ref}")
+def goals_delete(kind: str, ref: int, request: Request):
+    goals.remove(me(request)["id"], kind, ref)
+    return goals_list(request)
 
 
 @app.put("/api/player/settings")

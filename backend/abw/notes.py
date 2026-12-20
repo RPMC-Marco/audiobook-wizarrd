@@ -139,22 +139,55 @@ def clock(seconds: float) -> str:
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
 
 
+def _chapters(user_id: int, abs_item: str | None) -> list[tuple[float, str]]:
+    """Kapitelanfänge eines Buchs aus Audiobookshelf; leer, wenn es keine gibt oder Audiobookshelf nicht antwortet."""
+    if not abs_item:
+        return []
+    try:
+        with listened._client_for(user_id) as http:
+            it = http.get(f"/api/items/{abs_item}").raise_for_status().json()
+    except (listened.NeedLogin, httpx.HTTPError, ConnectionError, ValueError):
+        return []
+    out = [(_num(ch.get("start")), str(ch.get("title") or "")) for ch in (it.get("media") or {}).get("chapters") or []]
+    return sorted((st, title) for st, title in out if st is not None)
+
+
+def chapter_at(chapters: list[tuple[float, str]], time: float) -> str | None:
+    title = None
+    for start, name in chapters:
+        if start > time + 0.5:
+            break
+        title = name
+    return title or None
+
+
 def markdown(user_id: int, book_id: int | None = None) -> str:
-    """Export für Notizen-Apps: je Buch eine Überschrift, darunter Stellen mit Zeit, Zitat und Notiz."""
+    """Export für Notizen-Apps (Obsidian): je Buch eine Überschrift, darunter jede Stelle mit Zeit, Kapitel, Zitat, Notiz
+    und einem Link, der in ABW an dieser Stelle weiterspielt (nur mit eingetragener öffentlicher Adresse von ABW)."""
+    from . import config
     from .i18n import tr
     data = overview(user_id)
+    base = (config.PUBLIC_URL or "").rstrip("/")
+    c = db.conn()
     lines = [f"# {tr('Lesezeichen & Notizen')}", ""]
     for b in data["books"]:
         if book_id and b["book_id"] != book_id:
             continue
         head = b["title"] + (f" ({b['series']} {b['sequence']})" if b["series"] and b["sequence"] else "")
         lines += [f"## {head}"] + ([f"*{b['author']}*"] if b["author"] else []) + [""]
+        row = c.execute("SELECT abs_item_id FROM book WHERE id=?", (b["book_id"],)).fetchone()
+        chapters = _chapters(user_id, row["abs_item_id"] if row else None)
         for e in b["entries"]:
+            at = clock(e["time"])
+            if base:
+                at = f"[{at}]({base}/weiterhoeren/{b['book_id']}?t={int(e['time'])})"
+            ch = chapter_at(chapters, e["time"])
+            where = f"**{at}**" + (f" · {ch}" if ch else "")
             if e["kind"] == "note":
-                lines.append(f"- **{clock(e['time'])}**" + (f" {e['text']}" if e["text"] else ""))
+                lines.append(f"- {where}" + (f" {e['text']}" if e["text"] else ""))
                 if e["quote"]:
                     lines.append(f"  > {e['quote']}")
             else:
-                lines.append(f"- **{clock(e['time'])}** {e['title']}")
+                lines.append(f"- {where} {e['title']}")
         lines.append("")
     return "\n".join(lines)

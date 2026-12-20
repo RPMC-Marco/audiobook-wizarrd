@@ -10,6 +10,8 @@ import { openPlayer } from '../player/host'
 import { clock, endsAt, hoursLeft } from '../player/ui'
 import { ToReadList, type Overview as ToRead } from './ToReadPage'
 import { OfflineMark } from '../player/offline'
+import { GoalsCard } from '../Goals'
+import { ShelvesSection } from '../Shelves'
 
 interface Entry {
   key: string; series: string | null; series_id?: number | null; author: string | null; cover: string | null; from?: string[]; pinned?: boolean; next_series?: boolean
@@ -61,6 +63,8 @@ export default function HoerenPage() {
         )}
       </section>
 
+      <GoalsCard />
+
       {queue.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-2 text-lg font-semibold">{t('Als Nächstes')}</h2>
@@ -80,6 +84,8 @@ export default function HoerenPage() {
           </ul>
         </section>
       )}
+
+      <ShelvesSection />
 
       <ToReadList src={toread} />
 

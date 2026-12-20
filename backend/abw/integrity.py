@@ -6,6 +6,7 @@ Strecken aus Null-Bytes, die in komprimiertem Ton nie vorkommen. Die Prüfung li
 und läuft nur nachts. Ein beschädigtes Buch wird wie ein fehlender Band gesucht; die neue Fassung ersetzt es nach der
 Ankunftsprüfung, das alte geht in den Papierkorb.
 """
+import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,7 @@ from . import config, db, libraries, verify
 BLOCK = 16 * 1024
 ZERO = bytes(BLOCK)
 MIN_RUN = 8 * BLOCK  # ab 128 KiB Nullen am Stück gilt eine Datei als beschädigt (kleinstes Torrent-Stück: 256 KiB)
+MAX_RUNS = 20
 WINDOW = (1, 7)  # nur zwischen 01 und 07 Uhr Ortszeit
 BUDGET_S = 9 * 60  # pro Lauf höchstens so lange lesen; die Aufgabe läuft alle 10 Minuten
 
@@ -54,10 +56,12 @@ def padding(path: Path) -> list[tuple[int, int]]:
 
 
 def zero_runs(path: Path) -> dict:
-    """Längste Null-Strecke und Summe aller Null-Strecken ab MIN_RUN, in Bytes. Liest die Datei einmal.
-    Nullen in Polsterbereichen des Formats (siehe padding) zählen nicht: sie sind kein fehlendes Torrent-Stück."""
+    """Längste Null-Strecke und Summe aller Null-Strecken ab MIN_RUN, in Bytes, dazu die Strecken selbst (Anfang, Ende;
+    höchstens MAX_RUNS). Liest die Datei einmal. Nullen in Polsterbereichen des Formats (siehe padding) zählen nicht:
+    sie sind kein fehlendes Torrent-Stück."""
     skip = padding(path)
     longest = total = run = 0
+    runs: list[tuple[int, int]] = []
     pos = 0  # Anfang des aktuellen Blocks
 
     def counted(start: int, length: int) -> int:
@@ -70,6 +74,8 @@ def zero_runs(path: Path) -> dict:
             if n >= MIN_RUN:
                 total += n
                 longest = max(longest, n)
+                if len(runs) < MAX_RUNS:
+                    runs.append((end - run, end))
         run = 0
 
     with open(path, "rb", buffering=0) as f:
@@ -82,7 +88,7 @@ def zero_runs(path: Path) -> dict:
                     close(pos + i)
             pos += len(chunk)
     close(pos)
-    return {"longest": longest, "total": total}
+    return {"longest": longest, "total": total, "runs": runs}
 
 
 def signature(files: list[Path]) -> str:
@@ -99,19 +105,52 @@ def check_folder(folder: Path) -> dict:
     if not files:
         return {"state": "missing", "detail": "Keine Audiodateien im Ordner", "sig": ""}
     sig = signature(files)
-    bad, zeros, size = [], 0, 0
-    for f in files:
+    bad, zeros, size, gaps, offset = [], 0, 0, [], 0.0
+    for i, f in enumerate(files, 1):
         z = zero_runs(f)
-        size += f.stat().st_size
+        fsize = f.stat().st_size
+        size += fsize
+        dur = _duration(f)
         if z["longest"] >= MIN_RUN:
             bad.append(f.name)
             zeros += z["total"]
+            # Zeit grob aus der Lage in der Datei (gleichmässige Datenrate angenommen), auf das ganze Buch bezogen
+            for a, b in z["runs"]:
+                gaps.append({"file": f.name, "index": i, "of": len(files),
+                             "from": round(offset + a / fsize * dur) if dur and fsize else None,
+                             "to": round(offset + b / fsize * dur) if dur and fsize else None})
+        offset += dur or 0
     if not bad:
-        return {"state": "ok", "detail": f"{len(files)} Dateien ohne Lücken", "sig": sig}
+        return {"state": "ok", "detail": f"{len(files)} Dateien ohne Lücken", "sig": sig, "gaps": []}
     share = zeros / size * 100 if size else 0
     names = ", ".join(bad[:3]) + (f" und {len(bad) - 3} weitere" if len(bad) > 3 else "")
-    return {"state": "damaged", "sig": sig,
-            "detail": f"{len(bad)} von {len(files)} Dateien mit Lücken aus Null-Bytes ({zeros / 1e6:.1f} MB, {share:.1f} %): {names}"}
+    first = gaps[0]
+    where = f"Datei {first['index']} von {first['of']}" + (f", etwa {clock(first['from'])} bis {clock(first['to'])}" if first["from"] is not None else "")
+    return {"state": "damaged", "sig": sig, "gaps": gaps,
+            "detail": f"{len(bad)} von {len(files)} Dateien mit Lücken aus Null-Bytes ({zeros / 1e6:.1f} MB, {share:.1f} %): {names}. Erste Lücke: {where}"}
+
+
+def _duration(f: Path) -> float:
+    try:
+        return float(verify.probe(f).get("duration") or 0)
+    except Exception:  # noqa: BLE001 — ohne Dauer nur ohne Zeitangabe
+        return 0.0
+
+
+def clock(sec: float | None) -> str:
+    s = int(sec or 0)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
+
+
+def _chapters(book) -> list[tuple[float, str]]:
+    """Kapitel aus Audiobookshelf, um eine Lücke einem Kapitel zuzuordnen; leer ohne Antwort."""
+    try:
+        from . import abs as abs_mod
+        with abs_mod._client() as http:
+            media = http.get(f"/api/items/{book['abs_item_id']}").raise_for_status().json().get("media") or {}
+        return sorted((float(ch["start"]), str(ch.get("title") or "")) for ch in media.get("chapters") or [] if ch.get("start") is not None)
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def folder_of(book) -> Path:
@@ -121,19 +160,38 @@ def folder_of(book) -> Path:
 def check_book(book_id: int) -> dict:
     """Ein Buch sofort prüfen und das Ergebnis speichern."""
     c = db.conn()
-    b = c.execute("SELECT id, lang, rel_path, title FROM book WHERE id=? AND owned=1 AND rel_path IS NOT NULL", (book_id,)).fetchone()
+    b = c.execute("SELECT id, lang, rel_path, title, abs_item_id FROM book WHERE id=? AND owned=1 AND rel_path IS NOT NULL", (book_id,)).fetchone()
     if not b:
         raise LookupError("Buch nicht im Bestand")
     res = check_folder(folder_of(b))
-    c.execute("INSERT INTO integrity(book_id, checked_at, sig, state, detail) VALUES(?,?,?,?,?)"
-              " ON CONFLICT(book_id) DO UPDATE SET checked_at=excluded.checked_at, sig=excluded.sig, state=excluded.state, detail=excluded.detail",
-              (book_id, _now(), res["sig"], res["state"], res["detail"]))
+    if res.get("gaps") and b["abs_item_id"]:
+        from .notes import chapter_at
+        chapters = _chapters(b)
+        for g in res["gaps"]:
+            g["chapter"] = chapter_at(chapters, g["from"]) if g["from"] is not None and chapters else None
+    c.execute("INSERT INTO integrity(book_id, checked_at, sig, state, detail, gaps) VALUES(?,?,?,?,?,?)"
+              " ON CONFLICT(book_id) DO UPDATE SET checked_at=excluded.checked_at, sig=excluded.sig, state=excluded.state,"
+              " detail=excluded.detail, gaps=excluded.gaps",
+              (book_id, _now(), res["sig"], res["state"], res["detail"], json.dumps(res.get("gaps") or [], ensure_ascii=False)))
     if res["state"] == "damaged":
         # sofort suchen, nicht erst nach der Wartezeit eines früheren Suchlaufs
         c.execute("UPDATE book_search SET next_search=NULL WHERE book_id=?", (book_id,))
         from . import notify
         notify.send("Beschädigt im Bestand", f"{b['title']}: {res['detail']}"[:200], "/verwaltung/bestand#schaeden", "warning")
     return res
+
+
+def damaged_files(book_id: int) -> set[str]:
+    """Namen der beschädigten Dateien eines Buchs laut letzter Prüfung."""
+    row = db.conn().execute("SELECT gaps FROM integrity WHERE book_id=? AND state='damaged'", (book_id,)).fetchone()
+    return {g["file"] for g in json.loads(row["gaps"])} if row and row["gaps"] else set()
+
+
+def partial_ok(book_id: int) -> bool:
+    """Lohnt das Ersetzen einzelner Dateien? Nur bei Büchern aus mehreren Dateien, von denen nicht alle beschädigt sind."""
+    bad = damaged_files(book_id)
+    row = db.conn().execute("SELECT num_files FROM book WHERE id=?", (book_id,)).fetchone()
+    return bool(bad) and bool(row) and (row["num_files"] or 0) > len(bad)
 
 
 def damaged_ids() -> set[int]:
@@ -182,7 +240,7 @@ def auto(progress=lambda msg: None) -> str:
         try:
             res = check_book(b["id"])
         except Exception as exc:
-            c.execute("INSERT OR REPLACE INTO integrity(book_id, checked_at, sig, state, detail) VALUES(?,?,?,?,?)",
+            c.execute("INSERT OR REPLACE INTO integrity(book_id, checked_at, sig, state, detail, gaps) VALUES(?,?,?,?,?,NULL)",
                       (b["id"], _now(), "", "error", str(exc)[:300]))
             continue
         checked += 1
@@ -201,9 +259,12 @@ def stats() -> dict:
     rows = {r["state"]: r["n"] for r in c.execute(
         "SELECT i.state, COUNT(*) n FROM integrity i JOIN book b ON b.id=i.book_id WHERE b.owned=1 GROUP BY i.state")}
     damaged = [dict(r) for r in c.execute(
-        "SELECT b.id book_id, b.title, b.lang, e.name series, e.series_id, i.detail, i.checked_at,"
+        "SELECT b.id book_id, b.title, b.lang, e.name series, e.series_id, i.detail, i.checked_at, i.gaps,"
         " (SELECT state FROM download d WHERE d.book_id=b.id ORDER BY d.id DESC LIMIT 1) download_state"
         " FROM integrity i JOIN book b ON b.id=i.book_id LEFT JOIN edition e ON e.id=b.edition_id"
         " WHERE i.state='damaged' AND b.owned=1 ORDER BY b.title")]
+    for d in damaged:
+        d["gaps"] = json.loads(d["gaps"]) if d["gaps"] else []
+        d["files_only"] = partial_ok(d["book_id"])
     return {"total": total, "checked": sum(rows.values()), "ok": rows.get("ok", 0), "errors": rows.get("error", 0) + rows.get("missing", 0),
             "damaged": damaged}

@@ -72,6 +72,19 @@ def test_notiz_mit_lesezeichen_uebersicht_und_export(monkeypatch):
     assert not c.execute("SELECT 1 FROM note").fetchone()
 
 
+def test_export_mit_kapitel_und_link_zum_weiterhoeren(monkeypatch):
+    c, a, b = _setup(monkeypatch)
+    _Abs.me["media"] = {"chapters": [{"start": 0, "title": "Prolog"}, {"start": 3600, "title": "Kapitel 12"}, {"start": 4000, "title": "Kapitel 13"}]}
+    notes.add(1, a, 3725.4, "Ein Satz.", "Merken")
+    monkeypatch.setattr(notes.listened, "_client_for", lambda uid: _Abs())
+    from abw import config
+    monkeypatch.setattr(config, "PUBLIC_URL", "https://abw.example/")
+    md = notes.markdown(1, a)
+    assert f"- **[1:02:05](https://abw.example/weiterhoeren/{a}?t=3725)** · Kapitel 12 Merken" in md
+    monkeypatch.setattr(config, "PUBLIC_URL", "")
+    assert "- **1:02:05** · Kapitel 12 Merken" in notes.markdown(1, a)
+
+
 def test_notizen_api(monkeypatch):
     c, a, b = _setup(monkeypatch)
     client = TestClient(api.app)
