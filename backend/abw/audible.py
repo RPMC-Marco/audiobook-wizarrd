@@ -204,19 +204,24 @@ def sync_edition(edition_id: int) -> str:
 
 
 def fill_runtimes(c, edition_id: int, lang: str) -> int:
-    """Laufzeit laut Audible für Bücher im Bestand, die keine Serie liefert (Einzelbücher, Ausgabe ausserhalb
-    der Serienliste): einzeln über ihre ASIN abfragen. Ohne Wert vergleicht die Ankunftsprüfung nur mit dem Bestand."""
-    rows = c.execute("SELECT id, asin FROM book WHERE edition_id=? AND owned=1 AND audible_min IS NULL AND asin IS NOT NULL",
-                     (edition_id,)).fetchall()
+    """Laufzeit und Wertung laut Audible für Bücher im Bestand, die keine Serie liefert (Einzelbücher, Ausgabe ausserhalb
+    der Serienliste): einzeln über ihre ASIN abfragen. Ohne Laufzeit vergleicht die Ankunftsprüfung nur mit dem Bestand."""
+    rows = c.execute("SELECT id, asin FROM book WHERE edition_id=? AND owned=1 AND (audible_min IS NULL OR audible_ratings IS NULL)"
+                     " AND asin IS NOT NULL", (edition_id,)).fetchall()
     by_asin = {r["asin"]: r["id"] for r in rows if ASIN_OK.match(r["asin"])}
     if not by_asin:
         return 0
-    n = 0
+    seen = set()
     for p in products(lang, list(by_asin)):
-        if p.get("asin") in by_asin and p.get("runtime_length_min"):
-            c.execute("UPDATE book SET audible_min=? WHERE id=?", (p["runtime_length_min"], by_asin[p["asin"]]))
-            n += 1
-    return n
+        if p.get("asin") not in by_asin:
+            continue
+        seen.add(p["asin"])
+        b = brief(p, lang)
+        c.execute("UPDATE book SET audible_min=COALESCE(?, audible_min), audible_rating=?, audible_ratings=? WHERE id=?",
+                  (p.get("runtime_length_min"), b["rating"], b["ratings"] or 0, by_asin[p["asin"]]))
+    # Im Store unbekannt: keine Wertung, nicht bei jedem Abgleich neu fragen
+    c.executemany("UPDATE book SET audible_ratings=0 WHERE id=? AND audible_ratings IS NULL", [(i,) for a, i in by_asin.items() if a not in seen])
+    return len(seen)
 
 
 def pick(cands: list[dict]) -> dict:
@@ -258,8 +263,9 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
         if ch["asin"] in by_asin:
             b = by_asin[ch["asin"]]
             c.execute("UPDATE book SET release_date=?, cover_url=?, sequence=COALESCE(sequence, ?), seq=COALESCE(seq, ?),"
-                      " narrator=COALESCE(narrator, ?), audible_min=?, series_all=? WHERE id=?",
-                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], ch.get("series_all"), b["id"]))
+                      " narrator=COALESCE(narrator, ?), audible_min=?, series_all=?, audible_rating=?, audible_ratings=? WHERE id=?",
+                      (ch["release_date"], ch["cover_url"], ch["sequence"], seq, ch["narrator"], ch["runtime_min"], ch.get("series_all"),
+                       ch.get("rating"), ch.get("ratings") or 0, b["id"]))
             if b["owned"] and seq is not None:
                 owned_seqs.add(seq)
                 if part(b["title"]) is None:
@@ -289,12 +295,14 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                                           (ed["id"], ch["asin"], seq)), ch["asin"], ch["title"])
         if old:
             c.execute("UPDATE book SET asin=?, title=?, subtitle=?, author=?, narrator=?, sequence=?, seq=?, release_date=?,"
-                      " runtime_min=?, cover_url=?, audible_min=?, series_all=?, src=NULL, src_url=NULL, src_date=NULL WHERE id=?",
-                      (ch["asin"], *vals, ch["runtime_min"], ch.get("series_all"), old["id"]))
+                      " runtime_min=?, cover_url=?, audible_min=?, series_all=?, audible_rating=?, audible_ratings=?, src=NULL, src_url=NULL,"
+                      " src_date=NULL WHERE id=?",
+                      (ch["asin"], *vals, ch["runtime_min"], ch.get("series_all"), ch.get("rating"), ch.get("ratings") or 0, old["id"]))
         else:
             c.execute("INSERT INTO book(edition_id, lang, asin, title, subtitle, author, narrator, sequence, seq,"
-                      " release_date, runtime_min, cover_url, owned, audible_min, series_all) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)",
-                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"], ch.get("series_all")))
+                      " release_date, runtime_min, cover_url, owned, audible_min, series_all, audible_rating, audible_ratings)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)",
+                      (ed["id"], lang, ch["asin"], *vals, ch["runtime_min"], ch.get("series_all"), ch.get("rating"), ch.get("ratings") or 0))
             new_id = c.execute("SELECT last_insert_rowid()").fetchone()[0]
             if ed["synced_at"]:
                 # Neuer Band in einer als beendet markierten Serie: die Markierung stimmt nicht mehr
@@ -347,7 +355,36 @@ def sync_series(progress=lambda msg: None, max_age_days: float = 3) -> str:
         SYNC["done"] = i
         if i % 5 == 0 or i == len(ids):
             progress(f"{i} von {len(ids)} Serien abgeglichen")
+    try:
+        single_ratings()
+    except Exception:  # Wertungen der Einzelbücher beim nächsten Lauf
+        pass
     return f"{len(ids)} Serien abgeglichen, {errors} ohne Audible-Treffer"
+
+
+SINGLE_RATINGS_PER_RUN = 500
+RATING_AGE_DAYS = 30
+
+
+def single_ratings() -> int:
+    """Wertung laut Audible für Einzelbücher (ohne Serie), die der Serienabgleich nicht erfasst: noch nie abgefragte
+    zuerst, sonst monatlich neu. Höchstens SINGLE_RATINGS_PER_RUN Bücher je Lauf."""
+    c = db.conn()
+    old = (datetime.now(timezone.utc) - timedelta(days=RATING_AGE_DAYS)).isoformat()
+    rows = c.execute("SELECT id, lang, asin FROM book WHERE edition_id IS NULL AND (owned=1 OR wanted IS NOT NULL) AND length(asin)=10"
+                     " AND (audible_ratings IS NULL OR COALESCE(rating_at, '') < ?) ORDER BY audible_ratings IS NOT NULL, rating_at LIMIT ?",
+                     (old, SINGLE_RATINGS_PER_RUN)).fetchall()
+    by_lang: dict[str, dict[str, int]] = {}
+    for r in rows:
+        if ASIN_OK.match(r["asin"]):
+            by_lang.setdefault(r["lang"], {})[r["asin"]] = r["id"]
+    now = _now()
+    for lang, by_asin in by_lang.items():
+        got = {p["asin"]: brief(p, lang) for p in products(lang, list(by_asin)) if p.get("asin") in by_asin}
+        c.executemany("UPDATE book SET audible_rating=?, audible_ratings=?, rating_at=? WHERE id=?",
+                      [((got[a]["rating"] if a in got else None), (got[a]["ratings"] or 0) if a in got else 0, now, i)
+                       for a, i in by_asin.items()])
+    return len(rows)
 
 
 # ---------- Autoren ----------

@@ -146,6 +146,8 @@ for f in (repo / "backend/abw").glob("*.py"):
                 cands += list(node.args) + [k.value for k in node.keywords]
         elif isinstance(node, (ast.Tuple, ast.List)):
             cands += node.elts
+        elif isinstance(node, ast.ListComp):  # errors += [f"{name(i)} ist … gesperrt" for i in …]
+            cands.append(node.elt)
         elif isinstance(node, ast.Dict):
             cands += [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and isinstance(k.value, str)
                       and k.value in ("name", "text", "why", "hint", "error", "message", "reason", "note", "label", "description", "title")]

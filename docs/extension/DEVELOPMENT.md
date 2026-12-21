@@ -1,6 +1,6 @@
 # Development and releases
 
-Baseline is official **v0.17.2**, integrated on `sync/upstream-v0.17.2` and released as `ext-v0.2.0`. Remotes:
+Live baseline remains official **v0.17.2** with extended release `ext-v0.2.0`. Local W03 candidate is official **v0.22.1** on `sync/upstream-v0.22.1`. Remotes:
 
 - `origin` — this fork
 - `upstream` — `moritzfrey95-beep/audiobook-wizarrd` (fetch only; push is disabled)

@@ -34,9 +34,16 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   books 4 weeks after they were last played, and when the limit is full the one not played for longest – never the current
   book, planned volumes, books played in the last week or pinned books. Downloaded books play from the files, also when the
   network drops mid-stream; listening time is sent to Audiobookshelf as a local session, and waits on the device without network.
+  Every finished file is checked against the size from the server, and resuming after a network drop only continues while the
+  file on the server is unchanged (`ETag`/`If-Match`); otherwise, and when the server reports a new version of a book, the app
+  downloads it again. If a book was listened to offline here and somewhere else in the meantime (more than 2 minutes apart),
+  the interface asks where to continue.
   The app keeps its own copy of the interface, the *Listen* data and the covers of downloaded books (`ShellCache`), so
   the normal interface and player open without network. If nothing is stored yet, it shows its own list of the downloaded
   books instead; tap one to play it. When the network comes back, the app loads the interface again.
+- **Backup of listening progress:** *Settings → Listening & player → Back up listening progress* saves position, finished state
+  and bookmarks of all books plus listening that has not been sent yet as a JSON file in *Downloads*. Restoring happens in the
+  interface, with a preview, and only takes progress that is newer than in Audiobookshelf.
 - **Notifications** (`Notifier`, `NotifyJob`): WebView can't do Web Push, so the app registers its own device key with the
   server (only its hash is stored) and fetches a per-device inbox about every 15 minutes with JobScheduler. No Google services needed.
 - **Read-along** (`Whisper`, `ReadAlong`, `Aligner`, `BookText`): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5,

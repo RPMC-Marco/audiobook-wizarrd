@@ -21,6 +21,7 @@ def fresh(monkeypatch, tmp_path):
         c.execute(f"DELETE FROM {t}")
     monkeypatch.setitem(config.LIBRARY_ROOT, "en", tmp_path / "lib")
     monkeypatch.setattr("abw.notify.send", lambda *a, **k: None)
+    monkeypatch.setattr("abw.space.check", lambda: None)  # der Testordner liegt oft auf einem kleinen /tmp
     yield c
     c.execute("DELETE FROM integrity")  # Buch-IDs werden in anderen Tests neu vergeben
 
@@ -151,3 +152,39 @@ def test_ankunftspruefung_findet_luecken(tmp_path):
     good.write_bytes(noise(100 * KIB))
     torn.write_bytes(noise(100 * KIB) + bytes(256 * KIB))
     assert verify._holes([good]) == "" and verify._holes([good, torn]) == "2.mp3"
+
+
+def test_diagnose_nennt_datei_und_ungefaehre_zeit(fresh, tmp_path, monkeypatch):
+    c = fresh
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 1000.0})  # jede Datei 1000 s
+    bid = book_in(c, tmp_path, {"01.mp3": noise(400 * KIB), "02.mp3": noise(200 * KIB) + bytes(200 * KIB)})
+    c.execute("UPDATE book SET num_files=2 WHERE id=?", (bid,))
+    res = integrity.check_book(bid)
+    g = res["gaps"][0]
+    assert (g["file"], g["index"], g["of"]) == ("02.mp3", 2, 2)
+    assert 1490 <= g["from"] <= 1530 and g["to"] == 2000  # zweite Hälfte der zweiten Datei
+    assert "Datei 2 von 2, etwa 0:2" in res["detail"]
+    assert integrity.damaged_files(bid) == {"02.mp3"} and integrity.partial_ok(bid)
+    assert integrity.stats()["damaged"][0]["files_only"] is True
+
+
+def test_ersatz_tauscht_nur_beschaedigte_dateien(fresh, tmp_path, monkeypatch):
+    c = fresh
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 100.0})
+    keep = noise(300 * KIB)
+    bid = book_in(c, tmp_path, {"01.mp3": keep, "02.mp3": noise(10 * KIB) + bytes(300 * KIB)})
+    c.execute("UPDATE book SET num_files=2 WHERE id=?", (bid,))
+    integrity.check_book(bid)
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    good = noise(310 * KIB)
+    (dl / "01.mp3").write_bytes(noise(300 * KIB))  # andere Fassung derselben Datei: bleibt ungenutzt
+    (dl / "02.mp3").write_bytes(good)
+    monkeypatch.setattr(config, "IMPORT_ENABLED", True)
+    monkeypatch.setattr(importer, "source_dir", lambda d: dl)
+    book = dict(c.execute("SELECT * FROM book WHERE id=?", (bid,)).fetchone())
+    plan = importer.replace_plan(book, {})
+    assert plan["only"] == ["02.mp3"]
+    target = importer.replace(book, {})
+    from pathlib import Path
+    assert (Path(target) / "01.mp3").read_bytes() == keep and (Path(target) / "02.mp3").read_bytes() == good

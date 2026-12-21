@@ -44,6 +44,26 @@ def _pat() -> list[re.Pattern[str]]:
     return [re.compile(p, re.I) for p in (lan, ten, priv172, users, share, qpkg, key, ident, bearer)]
 
 
+def _example_addrs() -> set[str]:
+    # Documentation and unit-test addresses already used by upstream. Not a live server.
+    return {
+        "192.168.1.5",
+        "192.168.0.10",
+        "192.168.1.20",
+        "10.0.0.3",
+        "172.18.0.1",
+    }
+
+
+def _private_hit(line: str, patterns: list[re.Pattern[str]]) -> bool:
+    examples = _example_addrs()
+    for pat in patterns:
+        for match in pat.finditer(line):
+            if match.group(0) not in examples:
+                return True
+    return False
+
+
 def _denylist() -> list[str]:
     path = ROOT / "security" / "denylist.local"
     if not path.is_file():
@@ -84,7 +104,7 @@ def main() -> int:
             continue
         rel = path.relative_to(ROOT).as_posix()
         for i, line in enumerate(text.splitlines(), 1):
-            if any(p.search(line) for p in patterns) or any(n and n in line for n in needles):
+            if _private_hit(line, patterns) or any(n and n in line for n in needles):
                 bad.append(f"{rel}:{i}")
     if bad:
         print("privacy scan failed:")

@@ -10,6 +10,8 @@ import { openPlayer } from '../player/host'
 import { clock, endsAt, hoursLeft } from '../player/ui'
 import { ToReadList, type Overview as ToRead } from './ToReadPage'
 import { OfflineMark } from '../player/offline'
+import { GoalsCard } from '../Goals'
+import { ShelvesSection } from '../Shelves'
 
 interface Entry {
   key: string; series: string | null; series_id?: number | null; author: string | null; cover: string | null; from?: string[]; pinned?: boolean; next_series?: boolean
@@ -45,7 +47,7 @@ export default function HoerenPage() {
           <div className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
             {/* Ein Tipp auf die Kachel öffnet den Player mit dem Buch, ohne abzuspielen */}
             <button type="button" onClick={() => { cue(resume.book.id); openPlayer() }} className="flex min-w-0 flex-1 items-center gap-4 text-left" aria-label={t('Player öffnen')}>
-              <Cover src={resume.cover ?? `/api/cover/${resume.book.abs_item_id}`} alt={resume.book.title} className="w-20 shrink-0 rounded-xl sm:w-24" />
+              <Cover src={resume.cover ?? `/api/cover/${resume.book.abs_item_id}`} alt={resume.book.title} className="w-[80px] shrink-0 rounded-xl sm:w-[96px]" />
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-semibold uppercase tracking-wider text-accent">{(resume.book.progress ?? 0) > 0 ? t('Weiterhören') : t('Als Nächstes')}</span>
                 <span className="mt-1 flex items-center gap-2 text-lg font-semibold"><span className="truncate">{resume.series && resume.book.sequence ? `${resume.series} ${resume.book.sequence}` : resume.book.title}</span><OfflineMark bookId={resume.book.id} /></span>
@@ -54,12 +56,14 @@ export default function HoerenPage() {
               </span>
             </button>
             <button type="button" onClick={() => start(resume.book.id)} aria-label={t('{{v0}} abspielen', { v0: resume.book.title })}
-              className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-text text-bg"><Play size={24} fill="currentColor" aria-hidden className="translate-x-0.5" /></button>
+              className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-full bg-text text-bg"><Play size={24} fill="currentColor" aria-hidden className="translate-x-0.5" /></button>
           </div>
         ) : loading ? <SkeletonGrid n={2} /> : (
           <Empty title={t('Nichts zum Hören geplant')} text={t('Setze eine Serie auf «To Read», dann erscheint hier der nächste Band zum Abspielen.')} />
         )}
       </section>
+
+      <GoalsCard />
 
       {queue.length > 0 && (
         <section className="mb-8">
@@ -67,9 +71,9 @@ export default function HoerenPage() {
           <ul className="overflow-hidden rounded-xl border border-line bg-surface">
             {queue.slice(0, 8).map(x => (
               <li key={x.key} className="flex items-center gap-3 border-t border-line px-3 py-2.5 first:border-t-0">
-                <Cover src={x.cover ?? `/api/cover/${x.book.abs_item_id}`} alt={x.book.title} className="w-12 shrink-0 rounded-md" />
+                <Cover src={x.cover ?? `/api/cover/${x.book.abs_item_id}`} alt={x.book.title} className="w-[48px] shrink-0 rounded-md" />
                 <div className="min-w-0 flex-1">
-                  {x.next_series && <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>}
+                  {x.next_series && <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>}
                   <p className="flex items-center gap-1.5 text-sm font-semibold"><span className="truncate">{x.next_series ? x.series ?? x.book.title : x.series && x.book.sequence ? `${x.series} ${x.book.sequence}` : x.book.title}</span><OfflineMark bookId={x.book.id} /></p>
                   <p className="truncate text-xs text-muted">{[x.series && x.book.title, x.author, x.book.runtime_min && t('{{n}} h', { n: Math.round(x.book.runtime_min / 60) })].filter(Boolean).join(' · ')}</p>
                 </div>
@@ -80,6 +84,8 @@ export default function HoerenPage() {
           </ul>
         </section>
       )}
+
+      <ShelvesSection />
 
       <ToReadList src={toread} />
 
@@ -138,7 +144,7 @@ function Current() {
   return (
     <div className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
       <button type="button" onClick={openPlayer} className="flex min-w-0 flex-1 items-center gap-4 text-left" aria-label={t('Player öffnen')}>
-        <Cover src={st.cover} alt={st.title} className="w-20 shrink-0 rounded-xl sm:w-24" />
+        <Cover src={st.cover} alt={st.title} className="w-[80px] shrink-0 rounded-xl sm:w-[96px]" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-accent"><Headphones size={13} aria-hidden />{st.playing ? t('Läuft') : t('Pausiert')}</span>
           <span className="mt-1 block truncate text-lg font-semibold">{st.title}</span>
@@ -149,7 +155,7 @@ function Current() {
           <span className="tabular mt-1 block text-xs text-faint">{clock(st.positionMs)} · {t('Buch endet {{v0}}', { v0: endsAt(left) })}</span>
         </span>
       </button>
-      <button type="button" onClick={toggle} aria-label={st.playing ? t('Pause') : t('Abspielen')} className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-text text-bg">
+      <button type="button" onClick={toggle} aria-label={st.playing ? t('Pause') : t('Abspielen')} className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-full bg-text text-bg">
         {st.playing ? <Pause size={22} fill="currentColor" aria-hidden /> : <Play size={24} fill="currentColor" aria-hidden className="translate-x-0.5" />}
       </button>
     </div>

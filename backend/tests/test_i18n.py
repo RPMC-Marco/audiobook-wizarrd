@@ -316,3 +316,13 @@ def test_zusammengesetzte_meldungen_ganz_uebersetzt():
     nested = i18n.tr("Sammelband Band 1–9 aufgeteilt (nach Titel im Datei- oder Ordnernamen; nicht im Audible-Katalog der Serie, bleibt im Sammelband: Book 8; "
                      "Laufzeit passt nicht zu Audible, einzeln unter «Entscheiden»: Band 2, 4); schon im Bestand, wird mit dem Bestand verglichen: Band 1, 3", "en")
     assert nested.startswith("Omnibus volumes 1–9 split (") and nested.endswith("compared with the library copy: volume 1, 3") and "Sammelband" not in nested
+
+
+def test_gesperrter_indexer_in_der_gefuehrten_suche():
+    """«ABB ist in Prowlarr bis … gesperrt» kam auf Englisch halb deutsch an (GitHub #44): der Sammler übersah Listen-Ausdrücke, und das Feld «errors» lief nicht durch die Übersetzung."""
+    from abw import api
+    assert api.TRANSLATE.match("/api/books/12/search/source/torrent")
+    tree = i18n.tr_tree({"errors": ["ABB ist in Prowlarr bis 20.12. 15:56 gesperrt"]}, "en")
+    assert tree["errors"] == ["ABB is blocked in Prowlarr until 20.12. 15:56"]
+    assert i18n.tr("ABB ist in Prowlarr bis 15:56 gesperrt", "fr") == "ABB est bloqué dans Prowlarr jusqu’à 15:56"
+    assert i18n.tr_tree({"errors": ["Suche «Dune»: ReadTimeout"]}, "en")["errors"] == ["Search “Dune”: ReadTimeout"]

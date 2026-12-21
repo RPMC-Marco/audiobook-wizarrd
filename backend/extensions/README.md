@@ -1,5 +1,5 @@
 # abw_ext
 
-GPL-3.0. Written to run inside AudioBook Wizarrd by Moritz Frey. The BiffstaGaming MCP server (MIT) was used as a behavioural checklist and its source is not vendored here.
+GPL-3.0. Remaining read-only tools after upstream 0.22.1 adopted the personal and administrator listening MCP tools.
 
-Phase 4 implements read-only tools. Metadata application, rollback, and unattended changes are not in this package yet. See `docs/extension/`.
+This package currently provides `list_series`, `catalogue_status`, and metadata/chapter previews. See `docs/extension/`.

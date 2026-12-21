@@ -55,6 +55,17 @@ def test_tags_ohne_fremden_band_bleiben(monkeypatch, tmp_path, book, album, sibl
     assert _tag_check(monkeypatch, tmp_path, book, album, siblings)["status"] != "fail"
 
 
+BLACK_WITCH = dict(LANGDON, lang="de", title="Offenbarung - Teil 1", author="Laurie Forest", series="Black Witch", sequence="5.1")
+
+
+def test_teilband_mit_getrennter_band_und_teilnummer_passt(monkeypatch, tmp_path):
+    """19.12.: Band 5.1 verworfen, weil «Offenbarung, Teil 1 (Black Witch 5)» Band 1 und 5 nennt."""
+    album = "Offenbarung, Teil 1 (Black Witch 5) (Ungekürzt)"
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, album, [])["status"] != "fail"
+    assert _tag_check(monkeypatch, tmp_path, dict(BLACK_WITCH, sequence="5.2"), album, [])["status"] == "fail"
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, "Sturm, Teil 1 (Black Witch 4)", [])["status"] == "fail"
+
+
 JANE = dict(id=7605, lang="en", title="Judicator Jane 5", author="Brian Rouleau", series="Judicator Jane", sequence="5", runtime_min=943)
 
 
@@ -196,3 +207,68 @@ def test_spoken_lang_from_intro_phrases():
     assert spoken_lang("James Islington Hierarchy The Strength of the Few Aus dem Englischen übersetzt von Gerda M. Pum Gelesen von Stefan Kaminski") == "de"
     assert spoken_lang("Written by Sean Sears, read by Tim Drew") == "en"
     assert spoken_lang("The Strength of the Few") is None
+
+
+OPF = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+<dc:identifier opf:scheme="ISBN">9798855434477</dc:identifier>
+<dc:identifier opf:scheme="ASIN">{asin}</dc:identifier></metadata></package>"""
+
+
+def _opf(monkeypatch, tmp_path, album, asin, book=None):
+    from abw import verify
+    (tmp_path / "metadata.opf").write_text(OPF.format(asin=asin), encoding="utf-8")
+    book = book or dict(LANGDON, asin="B0LOSTSYM1")
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": book["runtime_min"] * 60, "tags": {"album": album, "artist": "Dan Brown"}})
+    monkeypatch.setattr(verify, "decodes", lambda f, end: True)
+    monkeypatch.setattr(verify, "_holes", lambda files: "")
+    (tmp_path / "Track01.mp3").write_bytes(b"x")
+    return verify.verify(book, tmp_path, speech=False)
+
+
+def _check(r, name):
+    return next((x for x in r["checks"] if x["name"] == name), None)
+
+
+def test_opf_mit_gesuchter_asin_bestaetigt_unklare_tags(monkeypatch, tmp_path):
+    """Scout-Idee 1: Release-Gruppen legen eine metadata.opf mit ASIN bei."""
+    r = _opf(monkeypatch, tmp_path, "Symbol", "B0LOSTSYM1")
+    assert _check(r, "OPF")["status"] == "ok" and _check(r, "Tags")["status"] == "ok" and r["verdict"] == "passed"
+
+
+def test_opf_entschaerft_falschen_band_im_tag(monkeypatch, tmp_path):
+    r = _opf(monkeypatch, tmp_path, "Robert Langdon 4", "B0LOSTSYM1")
+    assert _check(r, "Tags")["status"] == "warn" and r["verdict"] == "review"
+
+
+def test_opf_mit_anderem_band_der_serie_faellt_durch(monkeypatch, tmp_path):
+    from abw import db
+    db.init()
+    c = db.conn()
+    sid = c.execute("INSERT INTO series(name, norm) VALUES('OPF Serie', 'opfserie')").lastrowid
+    eid = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?, 'en', 'OPF Serie', 'opfserieen')", (sid,)).lastrowid
+    own = c.execute("INSERT INTO book(edition_id, lang, title, asin, sequence) VALUES(?, 'en', 'The Lost Symbol', 'B0LOSTSYM1', '3')", (eid,)).lastrowid
+    c.execute("INSERT INTO book(edition_id, lang, title, asin, sequence) VALUES(?, 'en', 'Inferno', 'B0INFERNO1', '4')", (eid,))
+    try:
+        r = _opf(monkeypatch, tmp_path, "The Lost Symbol", "B0INFERNO1", dict(LANGDON, id=own, asin="B0LOSTSYM1", edition_id=eid))
+        assert _check(r, "OPF")["status"] == "fail" and "Band 4" in _check(r, "OPF")["text"] and r["verdict"] == "rejected"
+        # Unbekannte andere ASIN (andere Ausgabe, E-Book): ohne Wirkung
+        r = _opf(monkeypatch, tmp_path, "The Lost Symbol", "B0UNBEKANN", dict(LANGDON, id=own, asin="B0LOSTSYM1", edition_id=eid))
+        assert _check(r, "OPF")["status"] == "ok" and r["verdict"] == "passed"
+    finally:
+        c.execute("DELETE FROM book WHERE edition_id=?", (eid,))
+        c.execute("DELETE FROM edition WHERE id=?", (eid,))
+        c.execute("DELETE FROM series WHERE id=?", (sid,))
+
+
+def test_opf_aus_ebook_ohne_asin_wird_uebergangen(tmp_path):
+    from abw import verify
+    (tmp_path / "Buch.opf").write_text('<dc:identifier opf:scheme="calibre">5</dc:identifier><dc:identifier opf:scheme="ISBN">9780345519597</dc:identifier>')
+    assert verify.opf_asins(tmp_path) == set()
+
+
+def test_teilband_mit_nur_der_teilnummer_passt(monkeypatch, tmp_path):
+    """20.12.: «Black Witch - Offenbarung - Teil 1» galt als Band 1."""
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, "Black Witch - Offenbarung - Teil 1", [])["status"] != "fail"
+    assert _tag_check(monkeypatch, tmp_path, dict(BLACK_WITCH, sequence="5.2"), "Black Witch - Offenbarung - Teil 1", [])["status"] == "fail"
+    assert _tag_check(monkeypatch, tmp_path, BLACK_WITCH, "Black Witch 1", [])["status"] == "fail"  # Band 1, nicht Teil 1

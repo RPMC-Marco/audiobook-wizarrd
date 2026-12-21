@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
   PenLine, Search, Settings, Settings2, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
 import SeriesDetailPage from './pages/SeriesDetailPage'
+import { GoalsProvider } from './Goals'
 import SinglesDetailPage from './pages/SinglesDetailPage'
 import AuthorsPage from './pages/AuthorsPage'
 import AuthorDetailPage from './pages/AuthorDetailPage'
@@ -25,6 +26,7 @@ import { SavedHost } from './settings/blocks'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
 import WrappedPage from './pages/WrappedPage'
+import NotesPage from './pages/NotesPage'
 import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import { InvitePage } from './Invite'
@@ -34,6 +36,7 @@ import RatingsPage from './pages/RatingsPage'
 import ToReadPage from './pages/ToReadPage'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
+import ResumePage from './pages/ResumePage'
 import PlayerHost from './player/host'
 import { accountSettings, appCommand, getState, usePlayer } from './player/store'
 import { busyWhen } from './freshness'
@@ -82,6 +85,7 @@ const AREAS: Area[] = [
   { key: 'ich', label: t('Ich'), icon: CircleUser, items: [
     { to: '/hoerverlauf', label: t('Hörverlauf'), icon: History, also: ['/rueckblick'], feature: 'history' },
     { to: '/statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats' },
+    { to: '/notizen', label: t('Lesezeichen & Notizen'), icon: Bookmark, feature: 'listen' },
     { to: '/bewertungen/meine', label: t('Bewertungen'), icon: Star, feature: 'ratings' },
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags, feature: 'ratings' },
   ] },
@@ -239,8 +243,8 @@ function Shell() {
         <div id="abw-scroll" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-visible">
           <Routes>
             <Route path="/" element={<SeriesPage />} />
-            <Route path="/serie/:id" element={<SeriesDetailPage />} />
-            <Route path="/einzelbuecher/:key" element={<SinglesDetailPage />} />
+            <Route path="/serie/:id" element={<GoalsProvider><SeriesDetailPage /></GoalsProvider>} />
+            <Route path="/einzelbuecher/:key" element={<GoalsProvider><SinglesDetailPage /></GoalsProvider>} />
             <Route path="/autoren" element={gate('authors', <AuthorsPage />)} />
             <Route path="/autor/:key" element={gate('authors', <AuthorDetailPage />)} />
             <Route path="/entdecken" element={gate('discover', <DiscoverPage tab="foryou" />)} />
@@ -248,6 +252,7 @@ function Shell() {
             <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
             <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
             <Route path="/stelle/:token" element={gate('listen', <SharePage />)} />
+            <Route path="/weiterhoeren/:id" element={gate('listen', <ResumePage />)} />
             <Route path="/to-read" element={<Navigate to="/hoeren" replace />} />
             <Route path="/to-read/empfehlen" element={gate('listen', <ToReadPage />)} />
             <Route path="/bewertungen" element={gate('ratings', <RatingsPage tab="open" />)} />
@@ -275,6 +280,7 @@ function Shell() {
             {inApp && <Route path="/downloads" element={gate('listen', <DownloadsPage />)} />}
             <Route path="/hoerverlauf" element={gate('history', <ListeningPage />)} />
             <Route path="/rueckblick" element={gate('history', <WrappedPage />)} />
+            <Route path="/notizen" element={gate('listen', <NotesPage />)} />
             <Route path="/einstellungen" element={<SettingsPage />} />
             <Route path="/einstellungen/:section" element={<SettingsPage />} />
             <Route path="*" element={<div className="p-8"><Empty title={t('Seite nicht gefunden')} text={t('Diese Adresse gibt es nicht. Über die Navigation kommst du zurück.')} /></div>} />
@@ -301,7 +307,7 @@ function SideBar({ areas, counts }: { areas: Area[]; counts: Counts }) {
       className="sticky top-[60px] hidden h-[calc(100dvh-60px)] w-56 shrink-0 overflow-y-auto border-r border-line px-3 pb-4 pt-3 [scrollbar-width:thin] lg:block">
       {areas.map(a => (
         <div key={a.key} className="mb-3">
-          <h2 className="px-3 pb-1 font-[family-name:var(--font-sans)] text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{a.label}</h2>
+          <h2 className="px-3 pb-1 font-[family-name:var(--font-sans)] text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">{a.label}</h2>
           <ul>
             {a.items.map(it => {
               const on = isOn(it, pathname)
@@ -357,7 +363,7 @@ function BottomBar({ areas, counts, current }: { areas: Area[]; counts: Counts; 
         return (
           <Link key={a.key} to={on ? a.items[0].to : lastVisit[a.key] ?? a.items[0].to} aria-current={on ? 'page' : undefined}
             title={a.label}
-            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
+            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[0.6875rem] transition-colors duration-150 ${big ? 'font-semibold' : 'font-medium'} ${
               on ? 'text-accent' : big ? 'text-text' : 'text-muted hover:text-text'}`}>
             {/* «Hören» als flache Pille in der Leiste, nicht herausgehoben */}
             <span className={`relative ${big ? `grid h-8 w-16 place-items-center rounded-full transition-colors ${on ? 'bg-accent-strong text-on-accent' : 'bg-surface-2'}` : ''}`}>

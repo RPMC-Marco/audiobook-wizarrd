@@ -63,7 +63,7 @@ export function NotificationBell() {
         aria-label={unread ? t('Benachrichtigungen, {{v0}} ungelesen', { v0: unread }) : t('Benachrichtigungen')} title={t('Benachrichtigungen')}
         className="relative flex h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-text">
         <Bell size={18} aria-hidden />
-        {unread > 0 && <span className="tabular absolute right-1 top-1 min-w-5 rounded-full bg-accent-strong px-1 text-center text-[11px] font-bold leading-5 text-on-accent">{unread > 99 ? '99+' : unread}</span>}
+        {unread > 0 && <span className="tabular absolute right-1 top-1 min-w-5 rounded-full bg-accent-strong px-1 text-center text-[0.6875rem] font-bold leading-5 text-on-accent">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <div role="dialog" aria-label={t('Neuste Benachrichtigungen')}

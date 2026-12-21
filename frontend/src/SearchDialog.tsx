@@ -86,7 +86,7 @@ function Gauge({ score, stop, busy, size: px }: { score: number | null; stop: nu
       )}
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-label={score == null ? undefined : t('{{v0}} von 100 Punkten', { v0: score })}>
         <span className="tabular font-display font-bold leading-none" style={{ fontSize: px * 0.29, color: score == null ? 'var(--faint)' : tone(shown) }}>{score == null ? '–' : shown}</span>
-        <span className="mt-1 text-[11px] text-muted">{score == null ? t('Punkte') : t('von 100')}</span>
+        <span className="mt-1 text-[0.6875rem] text-muted">{score == null ? t('Punkte') : t('von 100')}</span>
       </div>
     </div>
   )
@@ -126,10 +126,10 @@ function HitRow({ r, srcName, busy, canStart, onStart, onHide }: { r: Row; srcNa
   return (
     <li className={`anim-rise rounded-xl border border-line bg-surface ${r.old ? 'opacity-45' : 'search-new'} ${r.verdict === 'verworfen' || r.hidden_until ? 'opacity-70' : ''}`}>
       <div className="flex items-center gap-3 py-1.5 pl-2.5 pr-1.5">
-        <span className="tabular inline-flex h-[26px] min-w-[38px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-bold"
+        <span className="tabular inline-flex h-[26px] min-w-[38px] shrink-0 items-center justify-center rounded-full px-1.5 text-[0.8125rem] font-bold"
           style={{ background: `color-mix(in srgb, ${c} 16%, transparent)`, color: c }} aria-label={t('{{v0}} von 100 Punkten', { v0: r.score })}>{r.score}</span>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="min-w-0 flex-1 py-1 text-left">
-          <span className="line-clamp-2 break-words text-[13px] font-semibold leading-snug sm:line-clamp-1">{r.title}</span>
+          <span className="line-clamp-2 break-words text-[0.8125rem] font-semibold leading-snug sm:line-clamp-1">{r.title}</span>
           <Meta r={r} srcName={srcName} busy={busy} />
         </button>
         <button type="button" onClick={onStart} disabled={!canStart} aria-label={t('«{{v0}}» herunterladen', { v0: r.title })}
@@ -364,7 +364,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
                 <span className={`truncate ${s.st === 'done' || s.st === 'active' ? 'text-text' : 'text-muted'}`}>{s.name}</span>
                 {s.best != null && <span className="tabular" style={{ color: tone(s.best) }}>{s.best}</span>}
               </p>
-              <p className="truncate text-[11px] leading-tight" style={{ color: s.st === 'active' ? 'var(--search)' : s.halt ? 'var(--ok)' : s.st === 'error' ? 'var(--bad)' : 'var(--muted)' }}>{s.short}</p>
+              <p className="truncate text-[0.6875rem] leading-tight" style={{ color: s.st === 'active' ? 'var(--search)' : s.halt ? 'var(--ok)' : s.st === 'error' ? 'var(--bad)' : 'var(--muted)' }}>{s.short}</p>
             </li>
           ))}
         </ol>
@@ -372,7 +372,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
         <div className="grid min-h-0 flex-1 sm:grid-cols-[236px_minmax(0,1fr)]">
           {/* Desktop: Quellen als Zeitleiste */}
           <aside aria-label={t('Quellen in Suchreihenfolge')} className="hidden flex-col gap-3 border-r border-line p-4 sm:flex" style={{ background: 'color-mix(in srgb, var(--surface) 55%, var(--bg))' }}>
-            <p className="mx-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">{t('Quellen')}</p>
+            <p className="mx-1.5 text-[0.6875rem] font-bold uppercase tracking-wider text-muted">{t('Quellen')}</p>
             <ol>
               {view.map((s, i) => (
                 <li key={s.key} title={s.title} className={`relative flex gap-3 rounded-xl px-2 py-2.5 transition-colors duration-300 ${s.st === 'active' ? 'bg-surface-2' : ''}`}
@@ -397,7 +397,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
               ))}
             </ol>
             <div className="mt-auto rounded-xl border border-line bg-bg p-3">
-              <p className="text-[13px] font-semibold">{t('Halt ab {{v0}} Punkten', { v0: stop })}</p>
+              <p className="text-[0.8125rem] font-semibold">{t('Halt ab {{v0}} Punkten', { v0: stop })}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted">{t('Bringt eine Quelle einen Treffer ab {{v0}} Punkten, hält die Suche an. Sonst fragt ABW die nächste. Ändern unter Verwaltung › Suchen & Laden › Reihenfolge der Quellen.', { v0: stop })}</p>
             </div>
           </aside>
@@ -409,10 +409,10 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
                 <span className="sm:hidden"><Gauge score={top?.score ?? null} stop={stop} busy={running && !error} size={104} /></span>
                 <span className="hidden sm:block"><Gauge score={top?.score ?? null} stop={stop} busy={running && !error} size={140} /></span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: kickerColor }}>{kicker}</p>
-                  <p className="mt-1 line-clamp-3 break-words font-display text-base font-bold leading-snug sm:text-[19px]">{heroTitle}</p>
+                  <p className="text-[0.6875rem] font-bold uppercase tracking-wider" style={{ color: kickerColor }}>{kicker}</p>
+                  <p className="mt-1 line-clamp-3 break-words font-display text-base font-bold leading-snug sm:text-[1.1875rem]">{heroTitle}</p>
                   {top && <div className="mt-1.5 hidden sm:block"><Meta r={top} srcName={srcName(top.source)} /></div>}
-                  {heroSub && <p className="mt-1.5 hidden text-[13px] text-muted sm:block">{heroSub}</p>}
+                  {heroSub && <p className="mt-1.5 hidden text-[0.8125rem] text-muted sm:block">{heroSub}</p>}
                   {top && !running && (
                     <div className="anim-rise mt-3.5 hidden flex-wrap gap-2 sm:flex">
                       <Button variant={good ? 'primary' : 'ghost'} disabled={!plan?.can_start} onClick={() => start(top)} title={plan?.can_start ? undefined : t('Kein Download-Programm eingerichtet')}>
@@ -424,7 +424,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
                 </div>
               </div>
               {top && <div className="mt-2.5 sm:hidden"><Meta r={top} srcName={srcName(top.source)} /></div>}
-              {heroSub && <p className="mt-1.5 text-[13px] text-muted sm:hidden">{heroSub}</p>}
+              {heroSub && <p className="mt-1.5 text-[0.8125rem] text-muted sm:hidden">{heroSub}</p>}
               {top && !running && <button type="button" onClick={() => setWhy(!why)} aria-expanded={why} className="mt-1 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-muted hover:text-text sm:hidden">
                 <ChevronDown size={14} aria-hidden className={`transition-transform ${why ? 'rotate-180' : ''}`} />{t('Begründung')}</button>}
               {top && why && (
@@ -440,7 +440,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
 
             {phase === 'stopped' && (
               <div className="anim-rise mt-2.5 hidden items-center gap-3 rounded-xl border border-dashed border-line py-2.5 pl-4 pr-3 sm:flex">
-                <p className="flex-1 text-[13px] text-muted"><span className="font-semibold text-text">{t('Nicht das Richtige?')}</span>{' '}{t('{{v0}} noch nicht gefragt.', { v0: names(rest) })}</p>
+                <p className="flex-1 text-[0.8125rem] text-muted"><span className="font-semibold text-text">{t('Nicht das Richtige?')}</span>{' '}{t('{{v0}} noch nicht gefragt.', { v0: names(rest) })}</p>
                 <Button onClick={more}>{t('In {{v0}} weitersuchen', { v0: nextName })}<ArrowRight size={15} aria-hidden /></Button>
               </div>
             )}
@@ -456,7 +456,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
             </div>
 
             <div className="mb-2 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 className="font-display text-[15px] font-bold">{t('Weitere Treffer')}</h3>
+              <h3 className="font-display text-[0.9375rem] font-bold">{t('Weitere Treffer')}</h3>
               <span className="text-xs text-muted">{t('{{v0}} angezeigt', { v0: rows.length })}{filtered > 0 ? t(' ({{v0}} ausgeblendet)', { v0: filtered }) : ''}</span>
               {all.length > 1 && (
                 <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
@@ -478,7 +478,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
             <ul className="space-y-1.5 pb-4">
               {rows.map(r => <HitRow key={(r.old ? 'alt-' : '') + r.guid} r={r} srcName={srcName(r.source)} busy={running} canStart={!!plan?.can_start} onStart={() => start(r)} onHide={() => toggleHide(r)} />)}
               {rows.length === 0 && (
-                <li className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-[13px] text-muted">
+                <li className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-[0.8125rem] text-muted">
                   {running ? t('Hier sammeln sich die übrigen Treffer, beste zuerst.') : t('Keine weiteren Treffer.')}
                 </li>
               )}
@@ -498,7 +498,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
         {/* Handy: Knöpfe unten am Daumen */}
         <footer className="border-t border-line px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5 sm:hidden" style={{ background: 'color-mix(in srgb, var(--surface) 55%, var(--bg))' }}>
           {running ? (
-            <p className="flex min-h-12 items-center justify-center gap-2 text-[13px] text-muted">
+            <p className="flex min-h-12 items-center justify-center gap-2 text-[0.8125rem] text-muted">
               <RefreshCw size={14} aria-hidden className="animate-spin" style={{ color: 'var(--search)' }} />
               {t('Sucht in {{v0}} · hält an ab {{v1}} Punkten', { v0: cur, v1: stop })}
             </p>
@@ -512,7 +512,7 @@ export function SearchDialog({ books, initial, onClose, onStarted, kind = 'audio
               )}
               {phase === 'stopped' ? (
                 <button type="button" onClick={more} className="flex min-h-12 flex-1 flex-col items-center justify-center rounded-xl border border-line bg-surface text-[13.5px] font-semibold leading-tight">
-                  {t('Weitersuchen')}<span className="text-[11px] font-medium text-muted">{t('in {{v0}}', { v0: nextName })}</span>
+                  {t('Weitersuchen')}<span className="text-[0.6875rem] font-medium text-muted">{t('in {{v0}}', { v0: nextName })}</span>
                 </button>
               ) : (
                 <button type="button" onClick={() => setNonce(nonce + 1)} className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface text-[13.5px] font-semibold">

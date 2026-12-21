@@ -2,7 +2,11 @@
 
 Place optional acquisition plugins here. At runtime, set `ABW_PLUGINS_DIR` to this directory (production: bind-mount `/plugins`).
 
-Each `*.py` module must expose `register(abw)` and call `abw.add_source(...)`.
+Each `*.py` module must expose `register(abw)`. Acquisition plugins call `abw.add_source(...)`. Read-only MCP plugins call `abw.add_mcp_tool(...)`.
+
+## Remaining preview tools (`abw_preview.py`)
+
+Optional. Registers `list_series`, `catalogue_status`, and the metadata/chapter preview tools when they are not already loaded from the image package `abw_ext`. `ABW_EXT=0` disables this plugin.
 
 ## Real-Debrid Inventory (`rdinventory.py`)
 

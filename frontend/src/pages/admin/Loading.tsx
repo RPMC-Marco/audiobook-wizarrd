@@ -6,6 +6,8 @@ import { CleanupPanel } from '../../Cleanup'
 import { Card, FieldRow, More, Need, Row, ServiceRow, SwitchRow, selectClass } from '../../settings/blocks'
 import { TaskCard, useAutomation } from '../../settings/automation'
 import { href } from '../../settings/registry'
+import { PreflightCard } from '../../Preflight'
+import { RssCard } from '../../Rss'
 import { AdminFrame, GroupSheet, Loading, sourceHint, sourceTone, useCfg, useSettings } from './shared'
 
 const BATCH = [3, 5, 10, 20, 30, 50]
@@ -44,6 +46,8 @@ export default function LoadingAdmin() {
         </FieldRow>
       </TaskCard>
 
+      <RssCard a={a} />
+
       <Card id="quellen" title={t('Quellen und Programme')} hint={t('Ein Tipp öffnet Zugang und Test.')}>
         <ServiceRow tone={sourceTone(src('prowlarr'))} title={t('Prowlarr')} hint={sourceHint(src('prowlarr'), t('Suche nach Hörbüchern und E-Books'))} onClick={() => setSheet('prowlarr')} />
         <ServiceRow tone={sourceTone(src('newznab'))} title={t('Newznab-Indexer')} hint={src('newznab')?.hint ?? t('optional, nicht eingerichtet')} onClick={() => setSheet('newznab')} />
@@ -53,6 +57,8 @@ export default function LoadingAdmin() {
         <Row title={t('Reihenfolge der Quellen')} onClick={() => setSheet('sources')}
           hint={`${custom ? t('eigene Reihenfolge') : t('Grundreihenfolge')} · ${order.filter(s => s.active).map(s => s.name).join(', ') || t('noch keine Quelle eingerichtet')}`} />
       </Card>
+
+      <PreflightCard />
 
       <TaskCard id="upgrade" a={a} task="upgrade" sw="auto_upgrade" title={t('Qualitäts-Upgrade')}
         hint={t('Sucht stündlich für bis zu drei Bücher mit schwacher Tonqualität eine bessere Fassung und ersetzt nur, wenn die Prüfung sie eindeutig besser findet.')}>

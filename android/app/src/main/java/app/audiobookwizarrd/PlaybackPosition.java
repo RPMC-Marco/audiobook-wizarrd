@@ -6,6 +6,18 @@ final class PlaybackPosition {
     static long globalMs(long[] offsets, int index, long localMs) {
         return (index >= 0 && index < offsets.length ? offsets[index] : 0) + Math.max(0, localMs);
     }
+    /** Ab diesem Abstand fragt die App, wo es weitergehen soll. */
+    static final long CONFLICT_MS = 120_000;
+    /** Hörstand-Konflikt: offline gehört (noch nicht übertragen) und seit dessen Beginn anderswo weitergehört, mit
+     *  mehr als CONFLICT_MS Abstand. pendingSince: Beginn der ältesten wartenden Sitzung, 0 ohne. */
+    static boolean conflict(long localMs, long serverMs, long serverUpdated, long pendingSince) {
+        return pendingSince > 0 && serverUpdated > pendingSince && Math.abs(localMs - serverMs) > CONFLICT_MS;
+    }
+    /** Gilt ein erneuter Start als derselbe? Dann lädt der Dienst nicht neu (Doppeltipp beim Puffern), ausser nach
+     *  einem Fehler, am Buchende oder wenn noch nichts geladen ist. */
+    static boolean sameStart(int book, int current, boolean sameServer, boolean loading, boolean hasItems, boolean noError, boolean ended) {
+        return book > 0 && book == current && sameServer && noError && !ended && (loading || hasItems);
+    }
     /** Used only on PlaybackService's single network executor, in submission order. */
     static final class Progress {
         interface Transport { void send(String id, boolean close, long position, long listened) throws Exception; }

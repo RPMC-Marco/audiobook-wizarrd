@@ -1,11 +1,12 @@
 {
-  "source": "tools/list on the isolated extended instance after the API-key link fix",
+  "source": "tools/list on the local 0.22.1 candidate with remaining preview tools loaded",
   "protocol": "MCP 2025-06-18, JSON-RPC over POST",
-  "authentication": "Bearer API key of one local user. The key has that user rights. Write tools stay hidden unless mcp_write or mcp_pick is enabled. Extension tools do not use those switches.",
-  "permissions": "Personal tools follow the caller. An unlinked user gets empty progress, sessions, stats, ratings and queue. Admin-only original tools: unsure_books, book_hits, pick_history. Admin-only extension tools: list_users, user_listening, listening_overview. Those need an explicit user or scope=all and do not switch the personal session.",
-  "total": 34,
+  "authentication": "Bearer API key of one local user. The key has that user rights. Write tools stay hidden unless mcp_write or mcp_pick is enabled.",
+  "permissions": "Personal tools follow the caller. MCP library_stats hours stay on the signed-in linked account. Admin-only tools: unsure_books, book_hits, pick_history, list_users, user_listening, listening_overview, open_reports. user_listening needs an explicit user. listening_overview needs scope=all.",
+  "total": 35,
   "original_count": 9,
-  "added_count": 25,
+  "native_added_count": 19,
+  "remaining_custom_count": 7,
   "original_tools": [
     "find_series",
     "series_missing",
@@ -17,12 +18,11 @@
     "book_hits",
     "pick_history"
   ],
-  "added_tools": [
+  "native_added_tools": [
     "server_info",
     "search_library",
     "get_item",
     "series_detail",
-    "list_series",
     "my_progress",
     "my_sessions",
     "my_stats",
@@ -34,33 +34,26 @@
     "binge_ready",
     "stalled_report",
     "start_next",
+    "list_users",
+    "user_listening",
+    "listening_overview",
+    "open_reports"
+  ],
+  "remaining_custom_tools": [
+    "list_series",
     "catalogue_status",
     "maintain_queue",
     "maintain_report",
     "series_audit",
     "maintain_preview",
-    "chapter_preview",
-    "list_users",
-    "user_listening",
-    "listening_overview"
+    "chapter_preview"
   ],
-  "pagination": {
-    "list_series": "limit default 30, max 100, offset",
-    "search_library": "max 30",
-    "my_sessions": "limit default 20, max 50, offset",
-    "my_progress": "at most 100 books, no offset",
-    "series_gaps": "at most 50",
-    "binge_ready": "at most 30",
-    "maintain_queue": "at most 100 listed; count is the full number",
-    "maintain_report": "counts every match; lists at most 50"
-  },
-  "output_schemas": "The server publishes input schemas only. Outputs are JSON objects or arrays described by each tool. Preview tools always include apply false.",
   "limitations": [
     "No separate output JSON Schema.",
     "Genres and tags stay empty unless taste is called with include_catalogue.",
     "Collections, playlists and Audiobookshelf author ids are not tools.",
     "Chapter and catalogue preview can call public shop endpoints. They do not write.",
-    "ABW_EXT=0 removes the added tools. Bugfixes in the core package stay."
+    "ABW_EXT=0 removes only the remaining custom tools. Native listening tools stay."
   ],
   "tools": [
     {
@@ -146,7 +139,7 @@
     },
     {
       "name": "library_stats",
-      "description": "Key figures: books in the library, missing volumes, running downloads, open reviews, listening hours this week, next release.",
+      "description": "Key figures: books in the library, missing volumes, running downloads, open reviews, listening hours this week for the signed-in account, next release.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -265,7 +258,7 @@
     },
     {
       "name": "server_info",
-      "description": "Extension version, your role, whether an account is linked, and the configured libraries.",
+      "description": "ABW version, the signed-in account with its role, and whether an Audiobookshelf account is linked.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -277,7 +270,7 @@
     },
     {
       "name": "search_library",
-      "description": "Search visible books by title, author, series, or narrator. At most 30.",
+      "description": "Search library books by title, author, series or narrator, with the user's listening progress. At most 30.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -305,7 +298,7 @@
     },
     {
       "name": "get_item",
-      "description": "One visible book, including this user's progress.",
+      "description": "One book (book_id) with its state and the user's listening progress.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -324,7 +317,7 @@
     },
     {
       "name": "series_detail",
-      "description": "One series: editions, book states, and this user's progress.",
+      "description": "One series (series_id from find_series): editions and all volumes with state and the user's listening progress.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -335,6 +328,328 @@
         "required": [
           "series_id"
         ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_progress",
+      "description": "The user's listening progress, most recent first: finished, in progress or both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "in_progress",
+              "all"
+            ],
+            "default": "all"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_sessions",
+      "description": "Listening sessions of the linked Audiobookshelf account, newest first. Empty when no account is linked.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_stats",
+      "description": "Listening hours of the linked account over the last 7, 30 and 365 days and in total.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "reading_queue",
+      "description": "The user's “To Read” list with the next volume of each entry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "my_ratings",
+      "description": "The user's star ratings and finished books not rated yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "check_owned",
+      "description": "Check whether titles are already in the library (book title or series name, optionally with author). At most 20.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "queries"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "taste",
+      "description": "Taste from finished books: authors, narrators and series, plus the books in progress. With include_catalogue also genres and tags from the Audible catalogue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "top_n": {
+            "type": "integer",
+            "description": "How many entries per list (default 15)"
+          },
+          "include_catalogue": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "series_gaps",
+      "description": "Started series with a released volume missing from the library. Series with no unheard volume on the shelf first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "binge_ready",
+      "description": "Started series with several owned volumes not finished yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "binge_unheard": {
+            "type": "integer",
+            "description": "Minimum number of such volumes (default 4)"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "stalled_report",
+      "description": "Stalled books (barely started or paused, also close to the end) and finished series waiting for a volume.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stalled_days": {
+            "type": "number",
+            "description": "Days without listening after which a book counts as stalled (default 60)"
+          },
+          "abandoned_percent": {
+            "type": "number",
+            "description": "Up to this percentage a book counts as barely started (default 5)"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "start_next",
+      "description": "Owned series not started yet by authors the user already enjoys. Complete series first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "top_n": {
+            "type": "integer",
+            "description": "How many entries per list (default 15)"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "list_users",
+      "description": "List accounts: id, name, role and linked Audiobookshelf account. No passwords or keys.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "user_listening",
+      "description": "Listening data of an explicitly named member (user or user_id from list_users): progress, sessions, hours, ratings, “To Read”, series gaps, stalled books and taste. Applies to this request only; the personal tools stay with the signed-in account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "progress",
+                "sessions",
+                "stats",
+                "ratings",
+                "queue",
+                "series",
+                "taste"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "in_progress",
+              "all"
+            ],
+            "default": "all"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "stalled_days": {
+            "type": "number",
+            "description": "Days without listening after which a book counts as stalled (default 60)"
+          },
+          "abandoned_percent": {
+            "type": "number",
+            "description": "Up to this percentage a book counts as barely started (default 5)"
+          },
+          "top_n": {
+            "type": "integer",
+            "description": "How many entries per list (default 15)"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "listening_overview",
+      "description": "Listening activity across all users. Required: scope=all. Without scope there is no all-user report. Do not use this as input for personal recommendations. Administrators only, read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all"
+            ],
+            "description": "Required: all. Without this value there is no all-user report."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "open_reports",
+      "description": "Problems members reported with books (reason, note, listening position in seconds, who). Open ones by default, closed ones with state=closed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "default": "open"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
       },
       "annotations": {
         "readOnlyHint": true,
@@ -364,235 +679,11 @@
       }
     },
     {
-      "name": "my_progress",
-      "description": "This user's progress only. status: finished, in_progress, or all.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "my_sessions",
-      "description": "Listening sessions for the linked account. Empty when the account is not linked.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "integer"
-          },
-          "offset": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "my_stats",
-      "description": "Listening hours for the linked account over 7, 30, and 365 days, and all time.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {}
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "reading_queue",
-      "description": "This user's reading queue and the next book in each entry.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {}
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "my_ratings",
-      "description": "This user's star ratings and finished books that are still unrated.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {}
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "check_owned",
-      "description": "Whether titles are in the library. Matches a book title or a series name. Up to 20.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "queries": {
-            "type": "array"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "taste",
-      "description": "Finished-book taste: authors, narrators, and series. Pass include_catalogue for shop tags. Probabilistic.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "series_gaps",
-      "description": "Started series with a released volume missing. Nothing left unheard on the shelf ranks first.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "binge_ready",
-      "description": "Started series with several owned books still unfinished.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "stalled_report",
-      "description": "Barely started, paused (including books at 90 to 99 percent), and series waiting on a release.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "start_next",
-      "description": "Unstarted owned series by an author who already appears in taste.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
       "name": "catalogue_status",
       "description": "Catalogue coverage for one series: unmatched, caught_up, gap, or upcoming.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "stalled_days": {
-            "type": "number"
-          },
-          "abandoned_percent": {
-            "type": "number"
-          },
-          "binge_unheard": {
-            "type": "number"
-          },
-          "top_n": {
-            "type": "integer"
-          },
           "series_id": {
             "type": "integer"
           }
@@ -703,78 +794,6 @@
         },
         "required": [
           "book_id"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "list_users",
-      "description": "List accounts (id, name, role, linked Audiobookshelf account). No passwords or keys. Administrators only. This request only.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "query": {
-            "type": "string"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "user_listening",
-      "description": "Listening data for an explicitly named user (user or user_id required). Progress, sessions, ratings, queue, series gaps, and taste. This request only, read-only. Personal tools stay on the authenticated account.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "user": {
-            "type": "string"
-          },
-          "user_id": {
-            "type": "integer"
-          },
-          "include": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "status": {
-            "type": "string"
-          },
-          "limit": {
-            "type": "integer"
-          },
-          "offset": {
-            "type": "integer"
-          }
-        }
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
-    {
-      "name": "listening_overview",
-      "description": "Listening activity across all users. Required: scope=all. Without scope there is no all-user report. Do not use this as input for personal recommendations. Administrators only, read-only.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "type": "string",
-            "enum": [
-              "all"
-            ]
-          }
-        },
-        "required": [
-          "scope"
         ]
       },
       "annotations": {

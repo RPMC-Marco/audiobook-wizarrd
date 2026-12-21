@@ -56,4 +56,14 @@ public class PlaybackPositionTest {
         assertEquals(1_500_000, PlaybackPosition.chapterEndMs(starts, ends, 1, 2_000_000));  // ohne Ende: nächster Beginn
         assertEquals(2_000_000, PlaybackPosition.chapterEndMs(starts, ends, 2, 2_000_000));  // letztes: Buchende
     }
+
+    @Test public void secondStartOfSameBookDoesNotReload() {
+        assertTrue(PlaybackPosition.sameStart(5, 5, true, true, false, true, false));
+        assertTrue(PlaybackPosition.sameStart(5, 5, true, false, true, true, false));
+        assertFalse(PlaybackPosition.sameStart(6, 5, true, false, true, true, false));
+        assertFalse(PlaybackPosition.sameStart(5, 5, false, false, true, true, false));
+        assertFalse(PlaybackPosition.sameStart(5, 5, true, false, true, false, false));
+        assertFalse(PlaybackPosition.sameStart(5, 5, true, false, true, true, true));
+        assertFalse(PlaybackPosition.sameStart(5, 5, true, false, false, true, false));
+    }
 }

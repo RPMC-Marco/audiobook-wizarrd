@@ -9,6 +9,27 @@ import { locale, t } from '../i18n'
 interface RBook {
   id: number; asin: string | null; lang: string; title: string; author: string | null; sequence: string | null; cover: string | null
   series: string | null; series_id: number | null; edition_id: number | null; finished_at?: string; stars?: number | null; rated_at?: string
+  narrator?: string | null; narrator_stars?: number | null
+}
+
+const firstNarrator = (b: RBook) => b.narrator?.split(',')[0].trim() || null
+
+/** Sterne für den Sprecher, klein unter dem Buch. Freiwillig, getrennt von der Geschichte. */
+function NarratorStars({ b, value, onPick }: { b: RBook; value: number | null | undefined; onPick: (n: number) => void }) {
+  const name = firstNarrator(b)
+  if (!name) return null
+  return (
+    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <span className="w-16 shrink-0">{t('Sprecher')}</span>
+      <Stars small value={value} onPick={onPick} label={t('Sprecher von {{v0}} bewerten', { v0: b.title })} />
+      <span className="min-w-0 truncate text-faint">{name}</span>
+    </div>
+  )
+}
+
+/** Sterne der Geschichte; mit kleiner Beschriftung, wenn darüber auch der Sprecher bewertet werden kann. */
+function StoryLabel({ b }: { b: RBook }) {
+  return firstNarrator(b) ? <span className="w-16 text-xs text-muted sm:w-auto">{t('Geschichte')}</span> : null
 }
 interface Group { key: string; edition_id: number | null; series_id: number | null; series: string | null; last: string; books: RBook[] }
 interface TagEntry extends Omit<RBook, 'id'> { id: number | string; kind: 'book' | 'series'; stars: number; rated?: number; volumes?: number }
@@ -34,6 +55,8 @@ function OpenTab({ onChange }: { onChange: () => void }) {
   const { data, error, loading, reload } = useData<Group[]>('/ratings/open')
   const [gone, setGone] = useState<Set<number>>(new Set())
   const [err, setErr] = useState<string | null>(null)
+  // Sprechersterne vor den Sternen der Geschichte gewählt: gehen mit dieser zusammen an den Server
+  const [voice, setVoice] = useState<Record<number, number>>({})
   // Aus der Meldung «Wie war es?»: dieses Buch zuoberst und hervorgehoben
   const focus = Number(useSearchParams()[0].get('buch')) || null
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
@@ -49,7 +72,8 @@ function OpenTab({ onChange }: { onChange: () => void }) {
       setGone(s => { const n = new Set(s); ids.forEach(i => n.delete(i)); return n })
     }
   }
-  const one = (b: RBook, stars: number | null) => rate([b.id], () => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars }) }))
+  const one = (b: RBook, stars: number | null) => rate([b.id], () => api(`/ratings/book/${b.id}`, { method: 'POST',
+    body: JSON.stringify(voice[b.id] ? { stars, narrator: voice[b.id] } : { stars }) }))
   const all = (g: Group, stars: number | null) => rate(g.books.map(b => b.id), () => api(`/ratings/edition/${g.edition_id}`, { method: 'POST', body: JSON.stringify({ stars }) }))
   return (
     <>
@@ -71,7 +95,11 @@ function OpenTab({ onChange }: { onChange: () => void }) {
             )}
             <ul>
               {g.books.map(b => (
-                <Line key={b.id} b={b} focus={b.id === focus} sub={b.finished_at && <p className="text-xs text-faint">{t('Fertig gehört')}{' '}{fmtDate(b.finished_at.slice(0, 10))}</p>}>
+                <Line key={b.id} b={b} focus={b.id === focus} sub={<>
+                  {b.finished_at && <p className="text-xs text-faint">{t('Fertig gehört')}{' '}{fmtDate(b.finished_at.slice(0, 10))}</p>}
+                  <NarratorStars b={b} value={voice[b.id]} onPick={n => setVoice(v => ({ ...v, [b.id]: n }))} />
+                </>}>
+                  <StoryLabel b={b} />
                   <Stars value={null} onPick={n => one(b, n)} label={t('{{v0}} bewerten', { v0: b.title })} />
                   <button type="button" onClick={() => one(b, null)} className="min-h-11 px-2 text-xs text-muted hover:text-text">{t('Nicht bewerten')}</button>
                 </Line>
@@ -108,7 +136,11 @@ function MineTab({ onChange }: { onChange: () => void }) {
       {err && <ErrorBox message={err} plain />}
       <ul className="overflow-hidden rounded-xl border border-line bg-surface">
         {shown.map(b => (
-          <Line key={b.id} b={b} sub={b.series && <p className="truncate text-xs text-faint">{b.series}</p>}>
+          <Line key={b.id} b={b} sub={<>
+            {b.series && <p className="truncate text-xs text-faint">{b.series}</p>}
+            <NarratorStars b={b} value={b.narrator_stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: b.stars ?? null, narrator: n }) }))} />
+          </>}>
+            <StoryLabel b={b} />
             <Stars value={b.stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: n }) }))} label={t('{{v0}} bewerten', { v0: b.title })} />
             <button type="button" title={t('Zurück unter «Bewerten»')} aria-label={t('Bewertung von {{v0}} zurücknehmen', { v0: b.title })}
               onClick={() => change(() => api(`/ratings/book/${b.id}`, { method: 'DELETE' }))}

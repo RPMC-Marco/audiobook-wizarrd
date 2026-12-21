@@ -367,3 +367,12 @@ def test_numbers_spelled_out_after_volume_word():
     assert numbers("Die Chroniken Band drei") == {"3"}
     assert numbers("Tome deux") == {"2"}
     assert numbers("One Piece") == set()
+
+
+def test_teilband_mit_getrennter_band_und_teilnummer():
+    book = {"title": "Offenbarung - Teil 1", "author": "Laurie Forest", "series": "Black Witch", "sequence": "5.1", "lang": "de"}
+    sib = ["Offenbarung - Teil 2", "Die Rebellion"]
+    hit = lambda t: score(book, {"title": t, "size": 700_000_000}, sib)
+    r = hit("Laurie Forest - Black Witch 05 - Offenbarung - Teil 1 (Ungekürzt) [German]")
+    assert any("Bandnummer 5.1 passt" in x["text"] for x in r["reasons"]) and r["verdict"] != "verworfen"
+    assert any("Andere Bandnummer" in x["text"] for x in hit("Laurie Forest - Black Witch 05 - Offenbarung - Teil 2 (Ungekürzt) [German]")["reasons"])

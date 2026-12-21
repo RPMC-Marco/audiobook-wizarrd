@@ -3,6 +3,8 @@ import ipaddress
 import json
 import os
 import re
+import secrets
+import time
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -17,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, i18n, icsfeed, importer, integrity, invites, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notifications, notify, placement, player, plugins, push, ratings, readalong, restructure, search, setup, tasks, titles, toread, torrent, updates, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -96,6 +98,21 @@ def _mean_editions(eds: list[dict]) -> float:
     mins = [sum(b["runtime_min"] or 0 for b in e["_books"] if b["owned"]) for e in eds]
     mins = [m for m in mins if m]
     return sum(mins) / len(mins) if mins else 0
+
+
+def audible_summary(books) -> dict | None:
+    """Schnitt der Audible-Wertungen mehrerer Bücher, gewichtet mit der Zahl der Bewertungen (jede ASIN einmal)."""
+    seen, total, n = set(), 0.0, 0
+    for b in books:
+        if b["audible_rating"] and b["audible_ratings"] and b["asin"] not in seen:
+            seen.add(b["asin"])
+            total += b["audible_rating"] * b["audible_ratings"]
+            n += b["audible_ratings"]
+    return {"avg": round(total / n, 1), "count": n} if n else None
+
+
+def audible_of(b) -> dict | None:
+    return {"avg": b["audible_rating"], "count": b["audible_ratings"]} if b["audible_rating"] and b["audible_ratings"] else None
 
 
 def series_weights(c) -> dict[int, int]:
@@ -206,6 +223,7 @@ def load(user_id: int | None = None) -> dict:
             "started": sum(1 for b in owned_books if _started(prog.get(b["id"]))),
             "auto": series_auto.get(s["id"], True), "ended": s["id"] in series_ended,
             "rating": ratings.summary([x for b in allb for x in stars_all.get(b["id"], [])], [x for b in allb for x in stars_mine.get(b["id"], [])]),
+            "audible": audible_summary(allb),
             "editions": eds,
         }
     return out
@@ -229,7 +247,7 @@ def public(s: dict, with_books: bool = False, user_id: int | None = None) -> dic
                 "size": b["size"], "num_files": b["num_files"], "progress": e["_prog"].get(b["id"], (None, False))[0],
                 "finished": e["_prog"].get(b["id"], (None, False))[1],
                 "added_at": b["added_at"], "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]),
-                "rating": rated.get(b["id"]),
+                "rating": rated.get(b["id"]), "audible": audible_of(b),
                 "source": {"key": b["src"], "name": fallback.NAMES.get(b["src"], b["src"]), "url": b["src_url"], "date": b["src_date"],
                            "out": bool(b["src_date"]) and b["src_date"] <= date.today().isoformat()} if b["src"] else None,
                 "status_from": "abw" if b["id"] in dl or (auto_on() and s["auto"] and e["monitored"]) else None,
@@ -306,6 +324,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
             "started": sum(1 for b in owned if _started(prog.get(b["id"]))),
             "langs": langs, "titles": [b["title"] for b, _ in items],  # für die Suche der Serienansicht
             "rating": ratings.summary([x for b, _ in items for x in stars_all.get(b["id"], [])], [x for b, _ in items for x in stars_mine.get(b["id"], [])]),
+            "audible": audible_summary([b for b, _ in items]),
         }
         if with_books:
             g["books"] = [{
@@ -317,7 +336,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
                 "finished": prog.get(b["id"], (None, False))[1], "added_at": b["added_at"] if b["owned"] else b["wanted"],
                 "added_by": None if b["owned"] else users.get(b["wanted_by"]),
                 "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]), "rating": rated.get(b["id"]),
-                "status_from": "abw" if b["id"] in dl or (auto and not b["owned"]) else None,
+                "audible": audible_of(b), "status_from": "abw" if b["id"] in dl or (auto and not b["owned"]) else None,
             } for b, st in items]
         out[key] = g
     return out
@@ -579,10 +598,10 @@ def external(request: Request) -> bool:
 # Benutzer mit der Rolle «user» dürfen ansehen, hinzufügen, markieren, die automatische Suche für Serien und Bücher
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
-USER_READ = re.compile(r"^/api/(news|wrapped|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?)$")
-USER_WRITE = re.compile(r"^/api/(news/seen|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|finished|rate|offline))|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/apikeys(/\d+)?|calendar/feed|books/\d+/listened|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?)$")
+USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|me/goodreads/runs(/\d+)?|notes(/export)?|push|listened"
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?|goals|shelves)$")
+USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
+                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -594,7 +613,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
-TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
                        r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*|system/env)$")
 
@@ -1000,7 +1019,8 @@ def me_info(request: Request):
     return {"id": u["id"], "user": u["name"], "role": u["role"], "auth_enabled": auth.enabled(), "session_days": auth.SESSION_DAYS,
             "min_length": auth.MIN_LENGTH, "goodreads": wishlist.overview(u["id"]),
             "abs_name": row["abs_name"] if row and row["abs_user_id"] else None, "has_password": bool(row) and "$" in row["hash"],
-            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"]), **_display_info(u["id"])}
+            "abs_url": config.ABS_PUBLIC_URL or config.ABS_URL, "follow_on_add": library.follows_on_add(u["id"]),
+            "goals_show": goals.shown(u["id"]), **_display_info(u["id"])}
 
 
 def _display_info(user_id: int) -> dict:
@@ -1011,6 +1031,7 @@ def _display_info(user_id: int) -> dict:
 
 class Prefs(BaseModel):
     follow_on_add: bool | None = None
+    goals_show: bool | None = None
     date_format: str | None = None  # "" = Standard des Administrators
     time_format: str | None = None
 
@@ -1024,11 +1045,13 @@ def me_prefs(body: Prefs, request: Request):
             raise HTTPException(400, "Unbekanntes Format")
     if body.follow_on_add is not None:
         c.execute("UPDATE user SET follow_on_add=? WHERE id=?", (int(body.follow_on_add), uid))
+    if body.goals_show is not None:
+        goals.set_shown(uid, body.goals_show)
     if body.date_format is not None:
         c.execute("UPDATE user SET date_format=? WHERE id=?", (body.date_format or None, uid))
     if body.time_format is not None:
         c.execute("UPDATE user SET time_format=? WHERE id=?", (body.time_format or None, uid))
-    return {"follow_on_add": library.follows_on_add(uid), **_display_info(uid), **_display(uid)}
+    return {"follow_on_add": library.follows_on_add(uid), "goals_show": goals.shown(uid), **_display_info(uid), **_display(uid)}
 
 
 class Display(BaseModel):
@@ -1086,6 +1109,20 @@ def me_goodreads_csv(body: Csv, request: Request):
     if r["new"]:
         tasks.request("wishlist")
     return {**r, **wishlist.overview(uid)}
+
+
+@app.get("/api/me/goodreads/runs")
+def me_goodreads_runs(request: Request):
+    """Letzte Abgleiche des eigenen Regals mit den Zahlen je Ergebnis."""
+    return runlog.runs("goodreads", me(request)["id"])
+
+
+@app.get("/api/me/goodreads/runs/{run_id}")
+def me_goodreads_run(run_id: int, request: Request):
+    try:
+        return runlog.items(run_id, me(request)["id"])
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @app.post("/api/me/goodreads/sync")
@@ -1405,6 +1442,7 @@ def config_test(body: ConfigTest):
         "notify": lambda: setup.notify(v("NTFY_URL"), v("WEBHOOK_URL")),
         "extra": lambda: setup.flaresolverr(v("FLARESOLVERR_URL")),
         "catalogs": lambda: fallback.check(v("HARDCOVER_TOKEN")),
+        "translate": lambda: translate.check(v),
     }
     if body.service.startswith("path:"):
         name = body.service[5:]
@@ -2006,6 +2044,212 @@ def integrity_check(book_id: int):
     return res
 
 
+# ---------- Sicherheitsprüfung der Downloads ----------
+
+@app.get("/api/preflight")
+def preflight_view():
+    from . import preflight
+    return preflight.overview()
+
+
+class PreflightMode(BaseModel):
+    mode: str = Field(pattern="^(log|enforce)$")
+
+
+@app.post("/api/preflight")
+def preflight_set(body: PreflightMode):
+    from . import preflight
+    db.set_setting("preflight_mode", body.mode)
+    return preflight.overview()
+
+
+@app.get("/api/rss")
+def rss_view():
+    from . import rss
+    return rss.overview()
+
+
+class RssMode(BaseModel):
+    mode: str = Field(pattern="^(off|log|on)$")
+
+
+@app.post("/api/rss")
+def rss_set(body: RssMode):
+    from . import rss
+    db.set_setting("rss_mode", body.mode)
+    return rss.overview()
+
+
+# ---------- Kapitelnamen von Audible ----------
+
+@app.get("/api/chapters/names")
+def chapter_names_view():
+    return chapters.names_overview()
+
+
+class ChapterNamesAuto(BaseModel):
+    auto: bool
+
+
+@app.post("/api/chapters/names")
+def chapter_names_auto(body: ChapterNamesAuto):
+    db.set_setting("auto_chapter_names", "1" if body.auto else "0")
+    return chapters.names_overview()
+
+
+@app.post("/api/chapters/names/{book_id}")
+def chapter_names_apply(book_id: int):
+    try:
+        return {"message": chapters.apply_names(book_id)}
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.delete("/api/chapters/names/{book_id}")
+def chapter_names_dismiss(book_id: int):
+    chapters.dismiss_names(book_id)
+    return {"ok": True}
+
+
+# ---------- Probleme melden ----------
+
+class ReportIn(BaseModel):
+    reason: str = Field(max_length=20)
+    note: str = Field(default="", max_length=1000)
+    position: float | None = Field(default=None, ge=0, le=10_000_000, allow_inf_nan=False)
+
+
+@app.post("/api/books/{book_id}/report")
+def report_create(book_id: int, body: ReportIn, request: Request):
+    """Problem an einem Buch melden (alle Benutzer). Ersetzt eine eigene offene Meldung zum selben Buch."""
+    try:
+        return {"id": reports.create(me(request)["id"], book_id, body.reason, body.note, body.position)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/books/{book_id}/report")
+def report_mine(book_id: int, request: Request):
+    return {"report": reports.mine(me(request)["id"], book_id), "reasons": [{"key": k, "label": v} for k, v in reports.REASONS.items()]}
+
+
+class NoteIn(BaseModel):
+    time: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    quote: str = Field(default="", max_length=4000)
+    text: str = Field(default="", max_length=4000)
+
+
+@app.post("/api/player/book/{book_id}/notes")
+def note_add(book_id: int, body: NoteIn, request: Request):
+    """Notiz an einer Stelle (aus dem Mitlesen): Zitat, eigener Text, Hörposition; dazu ein Lesezeichen in Audiobookshelf."""
+    try:
+        return notes.add(me(request)["id"], book_id, body.time, body.quote, body.text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class TranslateIn(BaseModel):
+    text: str
+    target: str = "en"
+
+
+@app.get("/api/player/translate")
+def translate_state():
+    return {"enabled": translate.enabled()}
+
+
+@app.post("/api/player/translate")
+def translate_text(body: TranslateIn, request: Request):
+    """Satz oder Absatz aus dem Mitlesen in die Sprache der Oberfläche übersetzen."""
+    try:
+        return translate.translate(me(request)["id"], body.text, body.target)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/notes")
+def note_overview(request: Request):
+    return notes.overview(me(request)["id"])
+
+
+@app.get("/api/notes/export")
+def note_export(request: Request, book: int | None = None):
+    md = notes.markdown(me(request)["id"], book)
+    return Response(md, media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="abw-notizen.md"'})
+
+
+class NoteText(BaseModel):
+    text: str = Field(default="", max_length=4000)
+
+
+@app.post("/api/notes/{note_id}")
+def note_update(note_id: int, body: NoteText, request: Request):
+    try:
+        notes.update(me(request)["id"], note_id, body.text)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.delete("/api/notes/{note_id}")
+def note_delete(note_id: int, request: Request):
+    try:
+        notes.delete(me(request)["id"], note_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.get("/api/me/progress/export")
+def progress_export(request: Request):
+    """Sicherung aller Hörstände und Lesezeichen als JSON-Datei."""
+    data = _abs_call(progress_backup.export, me(request)["id"])
+    day = datetime.now().strftime("%Y-%m-%d")
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="abw-hoerstaende-{day}.json"'})
+
+
+class ProgressRestore(BaseModel):
+    data: dict
+    apply: bool = False
+    only: list[int] | None = Field(default=None, max_length=20000)
+
+
+@app.post("/api/me/progress/restore")
+def progress_restore(body: ProgressRestore, request: Request):
+    """Vorschau oder Übernahme einer Sicherung: nur Stände, die neuer sind als in Audiobookshelf."""
+    try:
+        return _abs_call(progress_backup.restore, me(request)["id"], body.data, body.apply, body.only)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/reports")
+def report_list(state: str = "open"):
+    return {"count": reports.count(), "items": reports.listing(state)}
+
+
+class ReportDone(BaseModel):
+    state: str = Field(max_length=10)
+    answer: str = Field(default="", max_length=500)
+
+
+@app.post("/api/reports/{report_id}")
+def report_resolve(report_id: int, body: ReportDone, request: Request):
+    try:
+        reports.resolve(report_id, body.state, me(request)["id"], body.answer)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True, "count": reports.count()}
+
+
 # ---------- E-Books ----------
 
 @app.post("/api/books/{book_id}/ebook")
@@ -2293,6 +2537,11 @@ def discover(kind: str, lang: str, request: Request):
 
 class Rate(BaseModel):
     stars: int | None = None  # None = «nicht bewerten»
+    narrator: int | None = None  # Sterne für den Sprecher; fehlt das Feld, bleibt die bisherige Sprecherwertung
+
+
+def _narrator(body: Rate):
+    return body.narrator if "narrator" in body.model_fields_set else ratings.KEEP
 
 
 @app.get("/api/ratings/count")
@@ -2326,7 +2575,7 @@ def ratings_stats(request: Request, scope: str = "me"):
 @app.post("/api/ratings/book/{book_id}")
 def ratings_set(book_id: int, body: Rate, request: Request):
     try:
-        ratings.set_rating(me(request)["id"], book_id, body.stars)
+        ratings.set_rating(me(request)["id"], book_id, body.stars, _narrator(body))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except LookupError as exc:
@@ -2348,6 +2597,121 @@ class PlayerTime(BaseModel):
 
 
 PLAYER_KEYS = {"skipBack", "skipForward", "rewind", "autoNext", "sleepMinutes", "smartFrom", "smartTo", "fade", "tone", "shake", "repeat", "night"}
+
+
+@app.get("/api/journal")
+def journal_list():
+    return journal.batches()
+
+
+@app.get("/api/journal/{batch_id}")
+def journal_items(batch_id: int):
+    return journal.items(batch_id)
+
+
+@app.post("/api/journal/{batch_id}/undo")
+def journal_undo(batch_id: int):
+    try:
+        return journal.undo(batch_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.get("/api/gaps")
+def gaps_overview():
+    return gaps.overview()
+
+
+@app.get("/api/gaps/{kind}")
+def gaps_items(kind: str):
+    try:
+        return gaps.items(kind)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+
+
+class GapFill(BaseModel):
+    ids: list[int]
+
+
+@app.post("/api/gaps/fill")
+def gaps_fill(body: GapFill):
+    try:
+        return gaps.start_fill(body.ids)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@app.get("/api/shelves")
+def shelves_list(request: Request):
+    return shelves.listing(me(request)["id"])
+
+
+@app.post("/api/shelves/preview")
+def shelves_preview(body: dict, request: Request):
+    try:
+        return shelves.preview(me(request)["id"], body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/shelves/order")
+def shelves_order(body: dict, request: Request):
+    shelves.order(me(request)["id"], [int(x) for x in body.get("ids") or []])
+    return shelves_list(request)
+
+
+@app.post("/api/shelves")
+def shelves_create(body: dict, request: Request):
+    try:
+        shelves.save(me(request)["id"], body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return shelves_list(request)
+
+
+@app.put("/api/shelves/{shelf_id}")
+def shelves_update(shelf_id: int, body: dict, request: Request):
+    try:
+        shelves.save(me(request)["id"], body, shelf_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
+    return shelves_list(request)
+
+
+@app.delete("/api/shelves/{shelf_id}")
+def shelves_delete(shelf_id: int, request: Request):
+    shelves.delete(me(request)["id"], shelf_id)
+    return shelves_list(request)
+
+
+class GoalIn(BaseModel):
+    target: str  # JJJJ-MM-TT
+
+
+@app.get("/api/goals")
+def goals_list(request: Request):
+    uid = me(request)["id"]
+    return {"show": goals.shown(uid), "goals": goals.status(uid)}
+
+
+@app.put("/api/goals/{kind}/{ref}")
+def goals_put(kind: str, ref: int, body: GoalIn, request: Request):
+    try:
+        goals.put(me(request)["id"], kind, ref, body.target)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return goals_list(request)
+
+
+@app.delete("/api/goals/{kind}/{ref}")
+def goals_delete(kind: str, ref: int, request: Request):
+    goals.remove(me(request)["id"], kind, ref)
+    return goals_list(request)
 
 
 @app.put("/api/player/settings")
@@ -2511,7 +2875,7 @@ def player_finished(book_id: int, request: Request):
 
 @app.post("/api/player/book/{book_id}/rate")
 def player_rate(book_id: int, body: Rate, request: Request):
-    _abs_call(player.rate, me(request)["id"], book_id, body.stars)
+    _abs_call(player.rate, me(request)["id"], book_id, body.stars, _narrator(body))
     return {"ok": True}
 
 
@@ -2547,7 +2911,15 @@ def player_file(book_id: int, index: int, request: Request):
     if range_header and (len(range_header) > 100 or not re.fullmatch(r"bytes=\d+-\d*", range_header)):
         raise HTTPException(400, "Ungültiger Byte-Bereich")
     uid = me(request)["id"]
-    path, mime = _abs_call(player.file_source, uid, book_id, index)
+    path, mime, tag = _abs_call(player.file_source, uid, book_id, index)
+    etag = f'"{tag}"'
+    # Fortsetzen nur bei unveränderter Datei; sonst setzte der Download die neue Datei an den Anfang der alten
+    if_match = request.headers.get("if-match")
+    if if_match and if_match.strip() not in ("*", etag):
+        raise HTTPException(412, "Datei hat sich geändert")
+    if_range = request.headers.get("if-range")
+    if range_header and if_range and if_range.strip() != etag:
+        range_header = None
     try:
         http = listened._client_for(uid)
         try:
@@ -2571,7 +2943,7 @@ def player_file(book_id: int, index: int, request: Request):
             http.close()
 
     headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in upstream.headers}
-    return StreamingResponse(chunks(), status_code=upstream.status_code, media_type=mime, headers=headers)
+    return StreamingResponse(chunks(), status_code=upstream.status_code, media_type=mime, headers=headers | {"etag": etag})
 
 
 @app.post("/api/player/book/{book_id}/offline")
@@ -3202,8 +3574,8 @@ def listening_overview(request: Request, period: str = "week", offset: int = 0, 
 
 
 @app.get("/api/wrapped")
-def wrapped_view(request: Request, year: int = 0, user: str = ""):
-    """Jahresrückblick. Benutzer sehen ihr eigenes Konto, Administratoren jedes oder alle zusammen (user leer)."""
+def wrapped_view(request: Request, year: int = 0, user: str = "", month: int = 0):
+    """Jahres- oder Monatsrückblick (month 1–12). Benutzer sehen ihr eigenes Konto, Administratoren jedes oder alle zusammen (user leer)."""
     u = me(request)
     if u["role"] == "admin":
         who = user or None
@@ -3215,9 +3587,39 @@ def wrapped_view(request: Request, year: int = 0, user: str = ""):
     avail = wrapped.years(who)
     year = year or (avail[0] if avail else date.today().year)
     try:
-        return {**wrapped.build(year, who), "years": avail}
+        return {**wrapped.build(year, who, month=month), "years": avail, "months_avail": wrapped.months(who)}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+# Fertige Collage aus dem Browser, kurz aufbewahrt: Die App lädt Dateien nur über eine Adresse des Servers herunter.
+_collages: dict[str, tuple[int, float, bytes]] = {}
+
+
+@app.post("/api/wrapped/image")
+async def wrapped_image_put(request: Request):
+    """PNG der Collage ablegen; liefert die Adresse zum Herunterladen (10 Minuten gültig, nur für denselben Benutzer)."""
+    u = me(request)
+    body = await request.body()
+    if not body.startswith(b"\x89PNG") or len(body) > 12_000_000:
+        raise HTTPException(400, "Kein gültiges Bild")
+    now = time.time()
+    for k in [k for k, v in _collages.items() if v[1] < now]:
+        _collages.pop(k, None)
+    while len(_collages) >= 20:
+        _collages.pop(next(iter(_collages)))
+    token = secrets.token_urlsafe(12)
+    _collages[token] = (u["id"], now + 600, body)
+    return {"url": f"/api/wrapped/image/{token}"}
+
+
+@app.get("/api/wrapped/image/{token}")
+def wrapped_image_get(request: Request, token: str):
+    u = me(request)
+    hit = _collages.get(token)
+    if not hit or hit[0] != u["id"] or hit[1] < time.time():
+        raise HTTPException(404, "Das Bild ist abgelaufen, bitte neu erzeugen")
+    return Response(hit[2], media_type="image/png", headers={"Content-Disposition": 'attachment; filename="abw-rueckblick.png"'})
 
 
 # ---------- Cover und Oberfläche ----------

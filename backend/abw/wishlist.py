@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from . import abs as abs_mod
-from . import audible, auth, config, db, library
+from . import audible, auth, config, db, library, runlog
 
 WIDGET = "https://www.goodreads.com/review/custom_widget/{uid}.js"
 RETRY_DAYS = 14  # nicht gefundene Bücher so oft erneut bei Audible suchen
@@ -151,24 +151,40 @@ def sync(progress=lambda msg: None) -> str:
     if not any_user and not todo:
         return "Keine Goodreads-Wunschliste eingerichtet"
     added = 0
+    logs = {u: runlog.Run("goodreads", u) for u in {u for u, _ in todo}}
     for n, (user_id, it) in enumerate(todo, 1):
         progress(f"{n} von {len(todo)} Büchern bei Audible gesucht")
+        log = logs[user_id]
         try:
             b = find(dict(it))
-        except Exception:
+        except Exception as exc:
+            log.add("failed", it["title"], it["author"], f"Audible nicht erreichbar ({str(exc)[:120]}), der nächste Lauf versucht es wieder")
             continue  # Audible gerade nicht erreichbar: beim nächsten Lauf wieder
         state = "missing"
         if b:
             owned = c.execute("SELECT 1 FROM book WHERE asin=? AND owned=1", (b["asin"],)).fetchone()
             state = "owned" if owned else "added"
-            if not owned:
-                library.add({"asin": b["asin"], "lang": b["lang"], "title": b["title"], "author": b["author"], "series": b["series"],
-                             "cover_url": b["cover_url"], "kind": "book"}, user_id)
-                added += 1
+            found = {"asin": b["asin"], "lang": b["lang"], "found": b["title"]}
+            if owned:
+                log.add("skipped", it["title"], it["author"], "Schon im Bestand", **found)
+            else:
+                try:
+                    library.add({"asin": b["asin"], "lang": b["lang"], "title": b["title"], "author": b["author"], "series": b["series"],
+                                 "cover_url": b["cover_url"], "kind": "book"}, user_id)
+                    log.add("added", it["title"], it["author"], None, series=b["series"], **found)
+                    added += 1
+                except Exception as exc:  # noqa: BLE001 — Eintrag bleibt «gefunden», die anderen laufen weiter
+                    log.add("failed", it["title"], it["author"], str(exc)[:200], **found)
+        else:
+            log.add("unclear", it["title"], it["author"], "Kein sicherer Treffer bei Audible: Haupttitel und Autor müssen stimmen",
+                    query=f"{re.sub(r'[(][^)]*[)]', ' ', it['title']).strip()} {it['author'] or ''}".strip())
         c.execute("UPDATE wishlist_item SET asin=?, lang=?, state=?, checked_at=? WHERE source=? AND ext_id=?",
                   (b["asin"] if b else None, b["lang"] if b else None, state, _now(), it["source"], it["ext_id"]))
     head = f"{seen} Bücher in den Goodreads-Regalen gelesen, " if seen is not None else ""
-    return f"{head}{len(todo)} bei Audible gesucht, {added} in die Bibliothek aufgenommen"
+    summary = f"{head}{len(todo)} bei Audible gesucht, {added} in die Bibliothek aufgenommen"
+    for log in logs.values():
+        log.close(summary)
+    return summary
 
 
 def overview(user_id: int = 1) -> dict:

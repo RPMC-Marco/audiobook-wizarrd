@@ -338,6 +338,8 @@ class Qbit:
 def submit(guid: str, marker: str, force: bool = False) -> str:
     """force: sofort starten, auch wenn die Warteschlange von qBittorrent voll ist (für kleine E-Books)."""
     item = fetch(guid)
+    from . import preflight
+    preflight.on_fetch(marker, item)  # Sicherheitsprüfung, falls der Start sie angemeldet hat
     from . import dlclients
     if dlclients.torrent_client() != "qbittorrent":
         cid = dlclients.torrent().add(item, marker, force)

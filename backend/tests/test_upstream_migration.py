@@ -89,6 +89,8 @@ def test_legacy_library_survives_upstream_migrations(tmp_path, monkeypatch):
         assert dl["source"] == "rdinventory" and dl["state"] == "imported"
         cols = {r["name"] for r in c.execute("PRAGMA table_info(user)")}
         assert {"app_version", "abs_libs", "player_settings"} <= cols
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {"shelf", "listen_goal", "book_report", "preflight_log"} <= tables
         assert c.execute("SELECT value FROM setting WHERE key='auto_search'").fetchone()["value"] == "0"
     finally:
         try:

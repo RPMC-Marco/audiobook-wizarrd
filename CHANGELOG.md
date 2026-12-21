@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Local candidate on upstream **0.22.1**. Not tagged, not published, not deployed.
+
+- Adopt native personal and administrator MCP tools from upstream
+- Keep caller-scoped MCP `library_stats`, explicit `listening_overview` `scope=all`, linked API-key identity, technical retry, RD Inventory, and `unar`
+- Remaining custom tools: `list_series`, `catalogue_status`, and metadata/chapter previews
+
 ## [0.2.0] - 2026-12-18
 
 Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a`. AudioBook Wizarrd **0.17.2** with MCP extension **0.1.1**. Review commit `d89ed65`. Rollback is `ext-v0.1.3` at `sha256:16800fc5a164bb888a560dfbbac8bd9ad21cb278cf8d7c15d3ea9de285f9c26e` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.

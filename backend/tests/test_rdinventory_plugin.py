@@ -408,3 +408,4 @@ def test_missing_credentials(monkeypatch, tmp_path):
     plugins.load(str(PLUGIN_DIR))
     src = plugins.get("rdinventory")
     assert src and not src.configured()
+    plugins.reset()

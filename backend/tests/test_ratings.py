@@ -196,3 +196,29 @@ def test_serienliste_kennt_den_hoerstand():
     _setup()
     s = next(x for x in TestClient(api.app).get("/api/series").json() if x["name"] == "Serie")
     assert (s["owned"], s["listened"], s["started"]) == (3, 2, 3)
+
+
+def test_sprecher_getrennt_bewerten():
+    c, eid, ids = _setup()
+    c.execute("UPDATE book SET narrator='Sprecher A' WHERE id IN (?, ?)", ids[:2])
+    client = TestClient(api.app)
+    assert client.post(f"/api/ratings/book/{ids[0]}", json={"stars": 2, "narrator": 5}).status_code == 200
+    # Ohne Feld «narrator» bleibt die Sprecherwertung, mit null wird sie gelöscht
+    assert client.post(f"/api/ratings/book/{ids[0]}", json={"stars": 3}).status_code == 200
+    mine = {b["id"]: b for b in client.get("/api/ratings/mine").json()}
+    assert (mine[ids[0]]["stars"], mine[ids[0]]["narrator_stars"]) == (3, 5)
+    assert client.post(f"/api/ratings/book/{ids[0]}", json={"stars": 3, "narrator": 6}).status_code == 400
+    client.post(f"/api/ratings/book/{ids[1]}", json={"stars": 3, "narrator": 5})
+    # Statistik: Sprecher nach Sprechersternen, Geschichte unverändert
+    st = ratings.stats(1)
+    assert st["narrators"][0] == {"name": "Sprecher A", "avg": 5.0, "count": 2, "id": None} and st["narrators_rated"] == 2
+    assert st["average"] == 3.0
+    assert c.execute("SELECT narrator_stars FROM rating WHERE user_id=1 AND book_id=?", (ids[0],)).fetchone()[0] == 5
+    client.post(f"/api/ratings/book/{ids[1]}", json={"stars": 3, "narrator": None})
+    assert ratings.narrator_stars_of(1) == {ids[0]: 5}
+
+
+def test_sprechersterne_wirken_auf_bekannte_sprecher():
+    srcs = [{"authors": set(), "narrators": {"gut", "schlecht", "neutral"}, "narrator_stars": {"gut": [5], "schlecht": [1]}}]
+    _, narrators = foryou.known_people(srcs)
+    assert narrators["gut"] == 2 and "schlecht" not in narrators and narrators["neutral"] == 1

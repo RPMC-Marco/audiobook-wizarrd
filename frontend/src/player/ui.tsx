@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  BookOpenText, Bookmark, BookmarkPlus, ChevronDown, CloudCheck, CloudUpload, Copy, Ellipsis, Gauge, History, ListOrdered, Minus, Moon, Pause,
+  BookOpenText, Bookmark, BookmarkPlus, ChevronDown, CloudCheck, CloudUpload, Copy, Ellipsis, Flag, Gauge, History, ListOrdered, Minus, Moon, Pause,
   PictureInPicture2, Play, Plus, RotateCcw, RotateCw, Search, Settings2, Share2, SkipBack, SkipForward, ThumbsUp, Trash, Undo2, X,
 } from 'lucide-react'
 import { api, useData } from '../api'
@@ -14,9 +14,10 @@ import { RecommendDialog, type Heard } from '../pages/ToReadPage'
 import { OfflineMark, PinRow } from './offline'
 import { ReadAlongView } from './readalong'
 import { SessionsSheet } from './sessions'
+import { ReportSheet } from './report'
 import {
   addBookmark, answerRating, canReadAlong, chapterIndex, chapterJump, deleteBookmark, extendSleep, getSettings, getState, isDeviceOnly, nightActive, play, seek, setSettings,
-  setDeviceOnly, setSleep, setSpeed, skip, sleepLeft, sleepTarget, SPEEDS, stop, toggle, undoJump, usePlayer, type PlayerState, type Settings, type SleepMode,
+  resolveConflict, setDeviceOnly, setSleep, setSpeed, skip, sleepLeft, sleepTarget, SPEEDS, stop, toggle, undoJump, usePlayer, type PlayerState, type Settings, type SleepMode,
 } from './store'
 
 // ---------- Formate ----------
@@ -72,7 +73,7 @@ function chapterOf(st: PlayerState) {
 }
 
 /** Zeigt der Player Lesezeichen oder Timer offen, merkt er sich das Blatt hier. */
-type SheetKey = 'chapters' | 'speed' | 'sleep' | 'bookmarks' | 'more' | 'share' | 'settings' | 'recommend' | 'history' | null
+type SheetKey = 'chapters' | 'speed' | 'sleep' | 'bookmarks' | 'more' | 'share' | 'settings' | 'recommend' | 'history' | 'report' | null
 
 // ---------- Allgemeine Bausteine ----------
 
@@ -238,14 +239,14 @@ export function Controls({ st, size = 'big' }: { st: PlayerState; size?: 'big' |
     <div className="flex items-center justify-between">
       <button type="button" className={btn} onClick={() => chapterJump(-1)} aria-label={t('Kapitel zurück')}><SkipBack size={icon - 4} aria-hidden /></button>
       <button type="button" className={btn} onClick={() => skip(-s.skipBack)} aria-label={t('{{n}} Sekunden zurück', { n: s.skipBack })}>
-        <RotateCcw size={icon} aria-hidden /><span className="absolute text-[9px] font-bold">{s.skipBack}</span>
+        <RotateCcw size={icon} aria-hidden /><span className="absolute text-[0.5625rem] font-bold">{s.skipBack}</span>
       </button>
       <button type="button" onClick={toggle} aria-label={st.playing ? t('Pause') : t('Abspielen')} disabled={st.loading}
         className={`grid place-items-center rounded-full bg-text text-bg transition-transform active:scale-95 disabled:opacity-60 ${big ? 'h-16 w-16' : 'h-12 w-12'}`}>
         {st.playing ? <Pause size={big ? 28 : 22} fill="currentColor" aria-hidden /> : <Play size={big ? 28 : 22} fill="currentColor" aria-hidden className="translate-x-0.5" />}
       </button>
       <button type="button" className={btn} onClick={() => skip(s.skipForward)} aria-label={t('{{n}} Sekunden vor', { n: s.skipForward })}>
-        <RotateCw size={icon} aria-hidden /><span className="absolute text-[9px] font-bold">{s.skipForward}</span>
+        <RotateCw size={icon} aria-hidden /><span className="absolute text-[0.5625rem] font-bold">{s.skipForward}</span>
       </button>
       <button type="button" className={btn} onClick={() => chapterJump(1)} aria-label={t('Nächstes Kapitel')}><SkipForward size={icon - 4} aria-hidden /></button>
     </div>
@@ -512,6 +513,7 @@ function MoreSheet({ st, open, onClose, onRead, onPopOut }: { st: PlayerState; o
       {onPopOut && <button type="button" className={row} onClick={() => { onPopOut(); onClose() }}><PictureInPicture2 size={18} aria-hidden className="text-accent" />{t('Kleines Fenster (bleibt im Vordergrund)')}</button>}
       {st.bookId && <PinRow bookId={st.bookId} className={row} />}
       <button type="button" className={row} onClick={() => open('settings')}><Settings2 size={18} aria-hidden className="text-accent" />{t('Player-Einstellungen')}</button>
+      {st.bookId && <button type="button" className={row} onClick={() => open('report')}><Flag size={18} aria-hidden className="text-accent" />{t('Problem melden')}</button>}
       <button type="button" className={row} onClick={() => { stop(); onClose() }}><X size={18} aria-hidden className="text-bad" />{t('Wiedergabe beenden')}</button>
     </Sheet>
   )
@@ -538,7 +540,7 @@ function NextRow({ x, onPlay }: { x: NextEntry; onPlay?: () => void }) {
       <Cover src={x.cover ?? (b.abs_item_id ? `/api/cover/${b.abs_item_id}` : null)} alt={b.title} className="w-11 shrink-0 rounded-md" />
       {x.next_series ? (
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>
+          <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-accent">{t('Nächste Serie')}</p>
           <p className="truncate text-sm font-medium">{x.series ?? b.title}</p>
         </div>
       ) : (
@@ -648,7 +650,7 @@ function QueueDrawer({ next, loading, onPlay }: { next: NextEntry[]; loading: bo
           className="flex shrink-0 touch-none select-none flex-col items-center gap-1.5 px-5 pt-2 text-left" style={{ height: PEEK }}>
           <span className="h-1 w-9 rounded-full bg-line" aria-hidden />
           <span className="flex w-full items-center gap-2 text-sm">
-            <span className="shrink-0 text-[11px] uppercase tracking-wider text-faint">{t('Als Nächstes')}</span>
+            <span className="shrink-0 text-[0.6875rem] uppercase tracking-wider text-faint">{t('Als Nächstes')}</span>
             {/* Zugezogen: der nächste Titel; offen steht er ohnehin in der Liste */}
             <span className="min-w-0 flex-1 truncate font-medium transition-opacity duration-200" style={{ opacity: 1 - p }}>
               {first ? (first.next_series ? `${t('Nächste Serie')}: ${first.series ?? first.book.title}` : nextLabel(first)) : loading ? '' : t('Nichts weiter auf To Read.')}
@@ -683,7 +685,7 @@ export function FullPlayer({ onClose, onPopOut, leaving }: { onClose: () => void
   const bookLeft = (st.durationMs - st.positionMs) / st.speed
   const undo = st.undo && st.undo.until > Date.now() ? st.undo : null
   const subtitle = [st.info?.series && st.info?.sequence ? `${st.info.series} ${st.info.sequence}` : st.title, st.info?.narrator ?? st.author].filter(Boolean).join(' · ')
-  const icon = 'flex min-w-14 flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] text-muted transition-[color,transform] duration-150 hover:text-text active:scale-90'
+  const icon = 'flex min-w-14 flex-col items-center gap-1 rounded-lg py-1.5 text-[0.6875rem] text-muted transition-[color,transform] duration-150 hover:text-text active:scale-90'
   return (
     <div className={`fixed inset-0 z-50 overflow-hidden bg-bg ${leaving ? 'anim-player-out' : 'anim-player'}`} role="dialog" aria-modal="true" aria-label={t('Player')}>
       <div className="pointer-events-none absolute inset-0" aria-hidden
@@ -754,6 +756,7 @@ export function FullPlayer({ onClose, onPopOut, leaving }: { onClose: () => void
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
       {sheet === 'recommend' && <RecommendFromPlayer st={st} onClose={() => setSheet(null)} />}
       {sheet === 'history' && st.bookId && <SessionsSheet bookId={st.bookId} chapters={st.info?.chapters ?? []} onClose={() => setSheet(null)} />}
+      {sheet === 'report' && st.bookId && <ReportSheet bookId={st.bookId} title={st.info?.title ?? st.title} positionMs={st.positionMs} onClose={() => setSheet(null)} />}
       {sheet === 'more' && <MoreSheet st={st} open={setSheet} onClose={() => setSheet(null)} onRead={() => setReading(true)} onPopOut={onPopOut} />}
       {reading && <ReadAlongView st={st} onClose={() => setReading(false)} />}
     </div>
@@ -792,7 +795,7 @@ function SidePanel({ st, next }: { st: PlayerState; next: NextEntry[] }) {
         ))}
         {tab === 'next' && next.map(x => <NextRow key={x.key} x={x} />)}
       </ul>
-      <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
+      <p className="border-t border-line px-4 py-2 text-[0.6875rem] text-faint">
         <kbd>{t('Leertaste')}</kbd> {t('Play')} · <kbd>←</kbd><kbd>→</kbd> {t('Sprung')} · <kbd>B</kbd> {t('Lesezeichen')} · <kbd>[</kbd><kbd>]</kbd> {t('Tempo')}
       </p>
     </div>
@@ -832,21 +835,68 @@ export function RatingPrompt() {
   const { state: st } = usePlayer()
   const ratings = useFeature('ratings')
   const a = st.ask[0]
+  // Zweiter Schritt, falls ein Sprecher bekannt ist: Sterne der Geschichte gewählt, Sprecher freiwillig
+  const [story, setStory] = useState<{ bookId: number; stars: number } | null>(null)
   if (!a || !ratings) return null
+  const step = story?.bookId === a.bookId ? story : null
+  const pick = (n: number) => { if (a.narrator) setStory({ bookId: a.bookId, stars: n }); else answerRating(a.bookId, n) }
+  const narrator = a.narrator?.split(',')[0].trim()
   return (
     <div className="anim-fade fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-bg/95 p-6 text-center backdrop-blur" role="dialog" aria-modal="true" aria-labelledby="rate-title">
       <Cover src={a.cover} alt={a.title} className="w-48 max-w-[60vw] rounded-2xl shadow-2xl" />
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-accent">{t('Fertig gehört')}</p>
         <h2 id="rate-title" className="mt-1 font-[family-name:var(--font-display)] text-2xl font-bold">{a.title}</h2>
-        <p className="mt-1 text-sm text-muted">{t('Wie hat es dir gefallen?')}</p>
+        <p className="mt-1 text-sm text-muted">{step ? t('Und wie war {{v0}} als Sprecher?', { v0: narrator }) : t('Wie hat es dir gefallen?')}</p>
       </div>
-      <div className="scale-125"><Stars value={null} onPick={n => answerRating(a.bookId, n)} label={t('Bewertung für {{v0}}', { v0: a.title })} /></div>
+      {step
+        ? <>
+          <div className="scale-125"><Stars value={null} onPick={n => answerRating(a.bookId, step.stars, n)} label={t('Sprecher von {{v0}} bewerten', { v0: a.title })} /></div>
+          <button type="button" onClick={() => answerRating(a.bookId, step.stars)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Sprecher nicht bewerten')}</button>
+        </>
+        : <>
+      <div className="scale-125"><Stars value={null} onPick={pick} label={t('Bewertung für {{v0}}', { v0: a.title })} /></div>
       <div className="flex gap-2">
         <button type="button" onClick={() => answerRating(a.bookId, undefined)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Später')}</button>
         <button type="button" onClick={() => answerRating(a.bookId, null)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Nicht bewerten')}</button>
       </div>
+        </>}
       <p className="max-w-xs text-xs text-faint">{t('Ohne Netz wird die Bewertung gespeichert und später übertragen.')}</p>
+    </div>
+  )
+}
+
+/** Stand mit Kapitel und Zeitpunkt: «Kap. 12 · 3:14:05 · heute 07:10». */
+function standLine(ms: number, at: number, st: PlayerState) {
+  const chapters = st.info?.chapters ?? []
+  const i = chapters.findIndex(c => ms / 1000 >= c.start && ms / 1000 < c.end)
+  const when = at > 0 ? new Date(at) : null
+  const day = when && (when.toDateString() === new Date().toDateString() ? t('heute') : weekday(when))
+  return [i >= 0 ? t('Kap. {{v0}}', { v0: i + 1 }) : null, clock(ms), when ? `${day} ${fmtTime(when)}` : null].filter(Boolean).join(' · ')
+}
+
+/** Offline auf diesem Handy und anderswo getrennt weitergehört: fragen, wo es weitergeht. */
+export function ConflictPrompt() {
+  const { state: st } = usePlayer()
+  const c = st.conflict
+  if (!c || c.bookId !== st.bookId) return null
+  return (
+    <div className="anim-fade fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-bg/95 p-6 text-center backdrop-blur" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+      {st.cover && <Cover src={st.cover} alt={st.title} className="w-36 max-w-[45vw] rounded-2xl shadow-2xl" />}
+      <div>
+        <h2 id="conflict-title" className="font-[family-name:var(--font-display)] text-xl font-bold">{t('Wo weiter?')}</h2>
+        <p className="mt-1 max-w-sm text-sm text-muted">{t('Du hast «{{v0}}» auf diesem Handy offline und anderswo weitergehört.', { v0: st.title })}</p>
+      </div>
+      <div className="flex w-full max-w-sm flex-col gap-2">
+        <button type="button" onClick={() => resolveConflict('local')} className="min-h-14 rounded-xl border border-line bg-surface px-4 py-2 text-left">
+          <span className="block text-sm font-semibold">{t('Auf diesem Handy')}</span>
+          <span className="tabular block text-xs text-muted">{standLine(c.localMs, c.localAt, st)}</span>
+        </button>
+        <button type="button" onClick={() => resolveConflict('server')} className="min-h-14 rounded-xl border border-line bg-surface px-4 py-2 text-left">
+          <span className="block text-sm font-semibold">{t('Anderswo')}</span>
+          <span className="tabular block text-xs text-muted">{standLine(c.serverMs, c.serverAt, st)}</span>
+        </button>
+      </div>
     </div>
   )
 }

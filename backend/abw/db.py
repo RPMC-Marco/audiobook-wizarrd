@@ -155,6 +155,32 @@ CREATE TABLE IF NOT EXISTS push_inbox (
     id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, payload TEXT NOT NULL, created TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_push_inbox ON push_inbox(endpoint, id);
+-- Eigene Regale auf «Hören» (abw/shelves.py)
+CREATE TABLE IF NOT EXISTS shelf (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, rules TEXT NOT NULL, match TEXT NOT NULL DEFAULT 'all',
+    sort TEXT NOT NULL DEFAULT 'added', position INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL
+);
+-- Rückgängig für Stapeländerungen in Audiobookshelf (abw/journal.py)
+CREATE TABLE IF NOT EXISTS change_batch (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, created TEXT NOT NULL, undone TEXT, undo_note TEXT
+);
+CREATE TABLE IF NOT EXISTS change_item (
+    batch_id INTEGER NOT NULL, book_id INTEGER NOT NULL, abs_item_id TEXT NOT NULL, before TEXT NOT NULL, cover_file TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_change_item ON change_item(batch_id);
+-- Importläufe je Titel (abw/runlog.py)
+CREATE TABLE IF NOT EXISTS import_run (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER, started TEXT NOT NULL, finished TEXT, summary TEXT
+);
+CREATE TABLE IF NOT EXISTS import_run_item (
+    run_id INTEGER NOT NULL, outcome TEXT NOT NULL, title TEXT NOT NULL, author TEXT, reason TEXT, extra TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_import_run_item ON import_run_item(run_id);
+-- Tagespensum: bis zu einem Datum ein Buch oder eine Serie fertig hören (kind «book» oder «series», ref deren ID)
+CREATE TABLE IF NOT EXISTS listen_goal (
+    user_id INTEGER NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, target TEXT NOT NULL, created TEXT NOT NULL,
+    PRIMARY KEY(user_id, kind, ref)
+);
 CREATE TABLE IF NOT EXISTS listen_session (
     id TEXT PRIMARY KEY, abs_user_id TEXT NOT NULL, username TEXT, item_id TEXT, lang TEXT, title TEXT, author TEXT,
     day TEXT NOT NULL, started TEXT NOT NULL, updated TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, raw_seconds INTEGER,
@@ -214,6 +240,33 @@ CREATE TABLE IF NOT EXISTS folder_ignore (  -- Ordnerstruktur: ausgeblendeter Vo
 CREATE TABLE IF NOT EXISTS probe (  -- ffprobe-Ergebnis je Datei, gilt solange Grösse und Änderungszeit gleich sind; übersteht Neustarts
     path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chapter_names (  -- Kapitelnamen von Audible: Vorschlag, übernommen, passt nicht (chapters.py)
+    book_id INTEGER PRIMARY KEY, state TEXT NOT NULL, message TEXT, preview TEXT, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rss_seen (guid TEXT PRIMARY KEY, at TEXT NOT NULL);  -- schon gelesene Indexer-Einträge (rss.py)
+CREATE TABLE IF NOT EXISTS rss_hit (  -- Treffer neuer Indexer-Einträge für fehlende Bände (rss.py)
+    id INTEGER PRIMARY KEY, at TEXT NOT NULL, guid TEXT NOT NULL, release_title TEXT, indexer TEXT, size INTEGER, book_id INTEGER,
+    score INTEGER, verdict TEXT, blocked INTEGER NOT NULL DEFAULT 0, action TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rss_hit_at ON rss_hit(at);
+CREATE TABLE IF NOT EXISTS preflight_log (  -- Sicherheitsprüfung der Downloads (preflight.py), vor dem Start und nach der Ankunft
+    id INTEGER PRIMARY KEY, at TEXT NOT NULL, stage TEXT NOT NULL, book_id INTEGER, source TEXT, release_title TEXT, guid TEXT,
+    marker TEXT, verdict TEXT NOT NULL, findings TEXT, mode TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_preflight_at ON preflight_log(at);
+CREATE TABLE IF NOT EXISTS book_report (  -- Mitglieder melden ein Problem an einem Buch im Bestand (reports.py)
+    id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, user_id INTEGER NOT NULL, reason TEXT NOT NULL, note TEXT,
+    position REAL, state TEXT NOT NULL DEFAULT 'open', created TEXT NOT NULL, resolved_at TEXT, resolved_by INTEGER, answer TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_book_report_state ON book_report(state);
+CREATE TABLE IF NOT EXISTS note (  -- Notizen an Sätzen im Mitlesen (notes.py), zusätzlich als Lesezeichen in Audiobookshelf
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL, time REAL NOT NULL, quote TEXT, text TEXT,
+    created TEXT NOT NULL, mark_time INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_note_user ON note(user_id, book_id);
+CREATE TABLE IF NOT EXISTS translation (  -- Übersetzungen beim Mitlesen (translate.py), je Dienst, Sprache und Text
+    key TEXT PRIMARY KEY, provider TEXT NOT NULL, target TEXT NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS integrity (  -- Bestandsprüfung: Lücken aus Null-Bytes (unfertige Torrents)
     book_id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL, sig TEXT NOT NULL, state TEXT NOT NULL, detail TEXT
 );
@@ -233,6 +286,7 @@ def conn() -> sqlite3.Connection:
 
 
 MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Version dazukamen
+    ("rating", "narrator_stars", "INTEGER"),  # Sterne für den Sprecher, getrennt von der Geschichte (freiwillig)
     ("book", "pub_year", "TEXT"),  # Erscheinungsjahr laut Audiobookshelf (publishedYear), Platzhalter {pubyear}
     ("user_token", "scope", "TEXT"),  # API-Schlüssel: leer = alle Rechte des Benutzers, «metrics» = nur die Kennzahlen
     ("user", "app_version", "TEXT"),  # zuletzt benutzte Version der ABW-App
@@ -244,8 +298,16 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("user", "player_settings", "TEXT"),  # Player-Einstellungen des Kontos als JSON (Sprungweiten, Schlaf-Timer, Ausblenden); leer: noch nie gespeichert
     ("user", "time_format", "TEXT"),  # eigene Uhrzeit (auto, 24, 12); leer: Standard des Administrators  # Sprache der Oberfläche beim Anmelden; Push-Meldungen kommen in dieser Sprache
     ("book", "rel_path", "TEXT"),
+    ("book", "audible_rating", "REAL"),  # Schnitt der Sterne bei Audible
+    ("book", "audible_ratings", "INTEGER"),  # Anzahl Bewertungen bei Audible (0: keine; leer: noch nicht abgefragt)
+    ("integrity", "gaps", "TEXT"),  # Lücken je Datei als JSON: Datei, Nummer, ungefähre Zeit im Buch, Kapitel
+    ("book", "has_cover", "INTEGER"),  # Audiobookshelf hat ein Cover (1/0; leer: noch nicht abgeglichen)
+    ("book", "has_desc", "INTEGER"),  # Audiobookshelf hat eine Beschreibung
+    ("book", "gap_fill", "TEXT"),  # letzter Versuch «von Audible ergänzen» (Zeitpunkt oder «Fehler: …»)
+    ("book", "rating_at", "TEXT"),  # Zeitpunkt der letzten Abfrage der Audible-Wertung (nur Einzelbücher)
     ("book", "audible_min", "INTEGER"),  # Laufzeit laut Audible; runtime_min ist bei Büchern im Bestand die Dauer aus Audiobookshelf
     ("user", "follow_on_add", "INTEGER NOT NULL DEFAULT 1"),  # beim Hinzufügen im Entdecken der Serie folgen
+    ("user", "goals_show", "INTEGER NOT NULL DEFAULT 0"),  # Tagespensum auf «Hören» zeigen (standardmässig aus)
     ("edition", "drama", "INTEGER"),  # Serie ist bei Audible überwiegend Hörspiel (Die drei ???, TKKG)
     ("download", "checks", "TEXT"),
     ("download", "verified_at", "TEXT"),
@@ -363,7 +425,7 @@ def migrate_users(c) -> None:
 
 
 DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
-            "update_check": "1", "update_latest": "", "update_checked": "", "update_skipped": "",
+            "update_check": "1", "preflight_mode": "log", "rss_mode": "log", "auto_chapter_names": "0", "update_latest": "", "update_checked": "", "update_skipped": "",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
             "player_settings": "", "placement_rules": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
             **{f"feature_{k}": "1" for k in ("authors", "listen", "discover", "ratings", "history", "stats", "users")}}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
@@ -379,7 +441,7 @@ def features() -> dict[str, bool]:
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
-            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge"}
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge", "auto_chapter_names"}
 
 
 def stored(key: str) -> str:

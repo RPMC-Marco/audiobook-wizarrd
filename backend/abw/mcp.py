@@ -10,10 +10,13 @@ Treffer sieht und wählt nur ein Schlüssel eines Administrators, wie in der Obe
 Trefferliste eines Bandes; die Quellen fragt der MCP-Server nie neu (API-Limits der Indexer).
 """
 import json
+import logging
 import os
 from datetime import date, timedelta
 
-from . import __version__, activity, audible, auth, config, db, i18n, library, metrics, notifications, scoring, search
+from . import __version__, activity, audible, auth, config, db, i18n, library, mcp_read, metrics, notifications, plugins, scoring, search
+
+log = logging.getLogger("abw.mcp")
 
 PROTOCOL = "2025-06-18"
 
@@ -92,6 +95,7 @@ TOOLS = {
         "write": "mcp_pick", "admin": True,
     },
 }
+TOOLS.update(mcp_read.TOOLS)  # Hörfortschritt, Statistik, Geschmack; für Administratoren auch andere Mitglieder
 
 HIT_FIELDS = ("guid", "title", "source", "indexer", "age_days", "grabs", "seeders", "language", "runtime_min", "score", "verdict",
               "bundle", "declined", "hidden_until")
@@ -114,6 +118,7 @@ def _tr_schema(schema, to: str):
 
 
 def tool_list(user: dict | None, to: str = "de") -> list[dict]:
+    plugins.load()  # MCP tools from plugins must be visible before the first search
     return [{"name": k, "description": i18n.tr(v["description"], to), "inputSchema": _tr_schema(v["schema"], to),
              "annotations": {"readOnlyHint": not v.get("write"), "destructiveHint": False}}
             for k, v in TOOLS.items() if allowed(k, user)]
@@ -247,9 +252,7 @@ def _series_brief(s: dict) -> dict:
 
 
 def call(name: str, args: dict, user: dict, load, calendar) -> object:
-    # Erweiterung unter backend/extensions. ABW_EXT=0 oder ein fehlendes Paket lässt die bisherigen Werkzeuge unverändert.
-    if name in _EXTRA:
-        return _EXTRA[name](args, user)
+    plugins.load()
     uid = user["id"]
     if name == "find_series":
         q = db.norm(args.get("query") or "")
@@ -291,6 +294,12 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
                 for b in audible.search(args["query"], lang)[:15]]
     if not allowed(name, user):
         raise PermissionError("Dieses Werkzeug ist in ABW nicht freigeschaltet")
+    if name in mcp_read.HANDLERS:
+        if name == "listening_overview" and args.get("scope") != "all":
+            raise ValueError("scope=all ist nötig für den Gesamtbericht. Ohne scope keine Auswertung über alle Benutzer.")
+        return mcp_read.call(name, args, user, load)
+    if name in _EXTRA:
+        return _EXTRA[name](args, user)
     if name == "add_wish":
         return library.add({"asin": args["asin"], "lang": args["lang"], "kind": args.get("kind") or "book", "title": args.get("title")}, uid)
     if name == "unsure_books":
@@ -332,7 +341,8 @@ def _err(rid, code: int, text: str) -> dict:
 INSTRUCTIONS = ("Hörbuch-Bibliothek AudioBook Wizarrd: Serien, fehlende und angekündigte Bände, Meldungen. "
                 "Unter «Treffer wählen» (unsure_books, book_hits) stehen Bände mit nur unsicheren Suchtreffern: "
                 "Titel, Grösse und Laufzeit gegen den gesuchten Band prüfen, dann pick_hit, decline_hits oder hide_hit. "
-                "pick_history zeigt frühere Entscheidungen mit dem Ergebnis der Prüfung.")
+                "pick_history zeigt frühere Entscheidungen mit dem Ergebnis der Prüfung. "
+                "Werkzeuge wie my_progress, taste oder series_gaps gelten immer für das angemeldete Konto.")
 
 
 def handle(msg: dict, user: dict, load, calendar, to: str = "de") -> dict | None:
@@ -362,20 +372,24 @@ def handle(msg: dict, user: dict, load, calendar, to: str = "de") -> dict | None
     return _err(rid, -32601, i18n.tr(f"Methode nicht unterstützt: {method}", to))
 
 
+
+# Werkzeuge aus Erweiterungen (plugins.add_mcp_tool). Ein Name, den ABW schon hat, wird übersprungen: so stört eine
+# Erweiterung nicht, wenn ABW ein gleichnamiges Werkzeug später selbst mitbringt.
 _EXTRA: dict = {}
 
 
-def register_tool(name: str, spec: dict, handler) -> None:
-    """Read-only extension tool. Refuses a name the server already provides."""
-    if name in TOOLS or name in _EXTRA:
-        raise ValueError(name)
-    spec = dict(spec)
-    spec.setdefault("ext", True)
-    TOOLS[name] = spec
+def register_tool(name: str, spec: dict, handler) -> bool:
+    """Lesendes Werkzeug einer Erweiterung. handler(args, user) bekommt den angemeldeten Benutzer wie die eigenen Werkzeuge."""
+    if name in TOOLS:
+        log.info("MCP-Werkzeug %s gibt es schon, das der Erweiterung wird übersprungen", name)
+        return False
+    TOOLS[name] = {k: v for k, v in spec.items() if k != "write"}  # Erweiterungen schreiben nie
     _EXTRA[name] = handler
+    return True
 
 
-def _load_extension() -> None:
+def _load_remaining_extension() -> None:
+    """Preview and catalogue tools that upstream does not yet provide. ABW_EXT=0 disables only this package."""
     if os.environ.get("ABW_EXT", "1") == "0":
         return
     try:
@@ -385,4 +399,4 @@ def _load_extension() -> None:
     attach(register_tool)
 
 
-_load_extension()
+_load_remaining_extension()

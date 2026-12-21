@@ -97,6 +97,14 @@ FIELDS: dict[str, Field] = {
     "WHISPER_MODEL": Field("WHISPER_MODEL", "str", "small", "extra"),
     "WHISPER_CACHE": Field("WHISPER_CACHE", "path", "", "extra"),  # Ordner mit schon geladenem Modell
     "IMPORT_ROOT": Field("ABW_IMPORT_ROOT", "path", "/import", "extra"),  # Eingangsordner für den Handimport (nur lesend)
+    # Übersetzen beim Mitlesen (translate.py): deepl, libretranslate, llm oder leer = aus
+    "TRANSLATE_PROVIDER": Field("ABW_TRANSLATE_PROVIDER", "str", "", "translate"),
+    "DEEPL_API_KEY": Field("DEEPL_API_KEY", "secret", "", "translate"),
+    "LIBRETRANSLATE_URL": Field("LIBRETRANSLATE_URL", "url", "", "translate"),
+    "LIBRETRANSLATE_API_KEY": Field("LIBRETRANSLATE_API_KEY", "secret", "", "translate"),
+    "LLM_URL": Field("ABW_LLM_URL", "url", "", "translate"),  # OpenAI-kompatibel, z. B. https://api.openai.com/v1
+    "LLM_API_KEY": Field("ABW_LLM_API_KEY", "secret", "", "translate"),
+    "LLM_MODEL": Field("ABW_LLM_MODEL", "str", "", "translate"),
 }
 # Bibliotheksordner je Sprache (darin legt ABW ab; Schreibrecht nötig)
 LIBRARY_ROOT_FIELDS = tuple(f"LIBRARY_{lang.upper()}_ROOT" for lang in CONTENT_LANGS)

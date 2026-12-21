@@ -302,6 +302,11 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     tag_span = scoring.span(" ".join(tags.get(k, "") for k in ("title", "album")), book.get("series") or "")
     if tag_span and want and want.isdigit() and tag_span[0] <= int(want) <= tag_span[1]:
         tag_nums = set()  # Datei aus einem Sammelband: "Serie 14-16" in den Tags ist kein Widerspruch
+    if want and "." in want and want.split(".")[0] in tag_nums and tag_nums <= {want, *want.split(".")}:
+        tag_nums = set()  # Band 5.1 ist «Black Witch 5, Teil 1»: Band- und Teilnummer getrennt genannt (19.12.)
+    elif want and "." in want and tag_nums == {want.split(".")[1]} and re.search(
+            rf"\b(teil|part|partie)\s*0*{want.split('.')[1]}\b", " ".join(tags.get(k, "") for k in ("title", "album")), re.I):
+        tag_nums = set()  # nur die Teilnummer genannt («Offenbarung - Teil 1» für Band 5.1)
     # Titel eines anderen Bandes der Serie in Titel/Album, der eigene fehlt («Origin (Disc 02)» im Ordner von «The Lost Symbol», 17.11.)
     # Klammern zählen nicht: «(Das Große Spiel 6)» ist die Serie, nicht der gleichnamige Band 1
     named_tags = set(scoring.words(re.sub(r"[(\[][^)\]]*[)\]]", " ", " ".join(tags.get(k, "") for k in ("title", "album")))))
@@ -357,6 +362,7 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
         if want in spoken and not spoken & tag_nums:
             tag_fail["status"] = "warn"
             tag_fail["text"] += f". Die Ansage nennt aber Band {want} und die Laufzeit passt, der Tag ist falsch"
+    opf_check(book, folder, checks, tag_fail)
     # Sprecher aus Ansage, Tags und Releasename gegen die gesuchte Fassung bzw. den Audible-Sprecher
     from . import variants
     tagged_narr = " ".join(tags.get(k, "") for k in ("artist", "album_artist", "composer", "comment", "description", "narrator", "performer"))
@@ -369,6 +375,48 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     if off and not broken and not book.get("want_narr") and (alt := other_edition(book, minutes, " ".join((heard_text, tagged_narr, release)))):
         use_edition(checks, alt, minutes)
     return _result(checks, len(files), minutes)
+
+
+OPF_ASIN = re.compile(r"<dc:identifier[^>]*scheme=[\"']ASIN[\"'][^>]*>\s*([A-Z0-9]{10})\s*<", re.I)
+
+
+def opf_asins(folder: Path) -> set[str]:
+    """ASINs aus beiliegenden OPF-Dateien (Release-Gruppen legen eine «metadata.opf» für Audiobookshelf bei). OPF aus
+    E-Books (Calibre) nennen meist nur eine ISBN und liefern deshalb nichts."""
+    out: set[str] = set()
+    for f in [*folder.glob("*.opf"), *folder.glob("*/*.opf")][:5]:
+        try:
+            out |= {m.upper() for m in OPF_ASIN.findall(f.read_text(encoding="utf-8", errors="replace")[:200_000])}
+        except OSError:
+            continue
+    return out
+
+
+def opf_check(book: dict, folder: Path, checks: list[dict], tag_fail: dict | None) -> None:
+    """Nennt eine beiliegende OPF die gesuchte ASIN, ist das ein starker Beleg: Teilweise passende Tags werden ok,
+    ein falscher Band im Tag nur noch ein Zweifel. Nennt sie einen anderen Band derselben Serie, fällt der Download durch."""
+    asins = opf_asins(folder)
+    want = (book.get("asin") or "").upper()
+    if not asins or not want:
+        return
+    tag = next((c for c in checks if c["name"] == "Tags"), None)
+    if want in asins:
+        checks.append({"name": "OPF", "status": "ok", "text": f"Die beiliegende OPF-Datei nennt die gesuchte ASIN {want}"})
+        if tag_fail:
+            tag_fail["status"] = "warn"
+            tag_fail["text"] += ". Die beiliegende OPF-Datei nennt aber die gesuchte ASIN"
+        elif tag and tag["status"] == "warn":
+            tag["status"] = "ok"
+            tag["text"] += ". Die beiliegende OPF-Datei nennt die gesuchte ASIN"
+        return
+    from . import db
+    for a in sorted(asins):
+        o = db.conn().execute("SELECT title, sequence, edition_id FROM book WHERE asin=? AND id<>? LIMIT 1", (a, book.get("id") or 0)).fetchone()
+        if o and book.get("edition_id") and o["edition_id"] == book["edition_id"] and o["sequence"] != book.get("sequence"):
+            checks.append({"name": "OPF", "status": "fail", "kind": "band",
+                           "text": f"Die beiliegende OPF-Datei nennt Band {o['sequence']} der Serie («{o['title'][:60]}», ASIN {a})"})
+            return
+    checks.append({"name": "OPF", "status": "ok", "text": f"Die beiliegende OPF-Datei nennt eine andere ASIN ({', '.join(sorted(asins))}), ohne Wirkung auf die Prüfung"})
 
 
 def spoken_lang(text: str) -> str | None:

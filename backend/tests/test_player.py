@@ -156,6 +156,18 @@ def test_offline_plan_und_download(monkeypatch):
     assert _OfflineAbs.calls[-1] == ("send", "/api/items/item1/file/222", {"Range": "bytes=1-"})
     assert client.get(f"/api/player/book/{ids[0]}/file/9").status_code == 404
     assert client.get(f"/api/player/book/{ids[0]}/file/1", headers={"Range": "bytes=-5"}).status_code == 400
+    # Kennung je Datei: Fortsetzen nur, wenn sich die Datei nicht geändert hat
+    assert r.headers["etag"] == '"222-400-0"'
+    assert client.get(f"/api/player/book/{ids[0]}/file/2", headers={"Range": "bytes=1-", "If-Match": '"222-400-0"'}).status_code == 206
+    assert client.get(f"/api/player/book/{ids[0]}/file/2", headers={"Range": "bytes=1-", "If-Match": '"222-999-0"'}).status_code == 412
+    _OfflineAbs.calls = []
+    client.get(f"/api/player/book/{ids[0]}/file/2", headers={"Range": "bytes=1-", "If-Range": '"alt"'})
+    assert _OfflineAbs.calls[-1] == ("send", "/api/items/item1/file/222", {})
+    # Fassung des Buchs: gleich im Download und im Plan, neu nach geänderten Dateien
+    v = m["version"]
+    assert player.offline_plan(1, ids[0], [ids[0]])["versions"] == {str(ids[0]): v}
+    c.execute("UPDATE book SET size=12345 WHERE id=?", (ids[0],))
+    assert player.offline_plan(1, ids[0], [ids[0]])["versions"][str(ids[0])] != v
 
 
 def test_offline_gehoertes_nachtragen(monkeypatch):

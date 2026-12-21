@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { init, usePlayer } from './store'
-import { FullPlayer, MiniPlayer, PopOutPlayer, RatingPrompt, usePlayerKeys, usePopOut } from './ui'
+import { ConflictPrompt, FullPlayer, MiniPlayer, PopOutPlayer, RatingPrompt, usePlayerKeys, usePopOut } from './ui'
 import { OfflineWizard } from './offline'
 import { SleptPrompt } from './sessions'
 import { AppNotifyPrompt } from '../Push'
@@ -44,6 +44,7 @@ export default function PlayerHost() {
       {full && state.bookId && <FullPlayer onClose={close} leaving={leaving} onPopOut={pop.supported ? pop.open : undefined} />}
       {pop.win && state.bookId && <PopOutPlayer win={pop.win} />}
       <RatingPrompt />
+      <ConflictPrompt />
       <SleptPrompt />
       <OfflineWizard />
       <AppNotifyPrompt />

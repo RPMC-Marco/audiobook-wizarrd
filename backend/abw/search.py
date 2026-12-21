@@ -515,13 +515,25 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False,
     marker = f"abw-{book_id}-{secrets.token_hex(4)}"
     source = release.get("source") or "usenet"
     ensure_release(book, release)
+    from . import preflight
     try:
         if source == "audiobookbay":
+            preflight.expect(marker, book, release)  # geprüft in torrent.submit, sobald die Torrent-Datei da ist
             nzo = torrent.submit(release["guid"], marker)
         elif plugins.get(source):
             nzo = plugins.get(source).submit(release["guid"], marker)
         else:
-            nzo = usenet.submit(usenet.fetch_nzb(release["guid"]), marker)
+            nzb = usenet.fetch_nzb(release["guid"])
+            preflight.before_start(book, release, "usenet", marker, preflight.nzb_files(nzb))
+            nzo = usenet.submit(nzb, marker)
+    except preflight.Blocked as exc:
+        # Gesperrt: als gescheitert merken, damit die Automatik den nächsten Treffer nimmt und diesen nicht wieder greift
+        db.conn().execute(
+            "INSERT INTO download(book_id, source, indexer, release_title, guid, size, score, reasons, marker, state, error, auto, created, updated)"
+            " VALUES(?,?,?,?,?,?,?,?,?,'failed',?,?,?,?)",
+            (book_id, source, release.get("indexer"), release["title"], release.get("guid"), release.get("size"), release.get("score"),
+             json.dumps(release.get("reasons") or []), marker, str(exc)[:500], int(auto), _now(), _now()))
+        raise
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code not in GONE_STATUS:
             raise
@@ -682,6 +694,9 @@ def verify_arrived(progress=lambda msg: None) -> str:
             continue
         progress(f"Prüft «{book['title']}»")
         v = verify.verify(book, importer.source_dir(dict(r)), release=r["release_title"] or "", siblings=siblings)
+        from . import preflight
+        if extra := preflight.after_arrival(dict(r), book, importer.source_dir(dict(r))):
+            v = verify._result(v["checks"] + extra, v["files"], v.get("minutes", 0))
         pack = next((x for x in v["checks"] if x.get("kind") == "pack"), None)
         if pack and v["verdict"] == "rejected" and not r["replaces"]:
             # Sammelpack erkannt, aber welche Bände er enthält, war nicht zu bestimmen (sonst wäre er oben aufgeteilt worden):
@@ -1013,6 +1028,15 @@ CANDIDATES = (
 )
 
 
+def _error_wait(prev) -> timedelta:
+    """Wartezeit nach einer Suche, die an einem Fehler scheiterte: zuerst eine Stunde, bei jedem weiteren Fehler in Folge
+    doppelt so lang, höchstens ein Tag. So fragt ABW eine Quelle, die länger ausfällt, nicht stündlich weiter."""
+    if not prev or prev["last_result"] != "error" or not prev["last_search"] or not prev["next_search"]:
+        return timedelta(hours=1)
+    last = datetime.fromisoformat(prev["next_search"]) - datetime.fromisoformat(prev["last_search"])
+    return min(max(last * 2, timedelta(hours=1)), timedelta(days=1))
+
+
 def auto_run(progress=lambda msg: None) -> str:
     """Suchlauf: fällige fehlende Bände suchen, sichere Treffer sofort laden."""
     if db.setting("auto_search") != "1":
@@ -1035,7 +1059,8 @@ def auto_run(progress=lambda msg: None) -> str:
     res = {"started": 0, "unsure": 0, "none": 0, "error": 0}
     for i, b in enumerate(rows, 1):
         progress(f"{i} von {len(rows)}: «{b['title']}»")
-        attempts = (c.execute("SELECT attempts FROM book_search WHERE book_id=?", (b["id"],)).fetchone() or {"attempts": 0})["attempts"]
+        prev = c.execute("SELECT attempts, last_result, last_search, next_search FROM book_search WHERE book_id=?", (b["id"],)).fetchone()
+        attempts = prev["attempts"] if prev else 0
         hits = unsure = 0
         until = None  # Ende einer Indexer-Sperre, falls «keine Treffer» deswegen nicht endgültig ist
         try:
@@ -1066,7 +1091,8 @@ def auto_run(progress=lambda msg: None) -> str:
             nxt = min(nxt, datetime.now(timezone.utc) + timedelta(days=WAIT_DAYS[min(attempts, len(WAIT_DAYS) - 1)]))
             tries = attempts
         else:
-            wait = timedelta(hours=1) if result in ("error", "skipped") else timedelta(days=WAIT_DAYS[min(attempts, len(WAIT_DAYS) - 1)])
+            wait = _error_wait(prev) if result == "error" else timedelta(hours=1) if result == "skipped" else \
+                timedelta(days=WAIT_DAYS[min(attempts, len(WAIT_DAYS) - 1)])
             nxt, tries = datetime.now(timezone.utc) + wait, attempts + 1
         c.execute("INSERT OR REPLACE INTO book_search(book_id, attempts, last_search, next_search, last_result, hits, unsure) VALUES(?,?,?,?,?,?,?)",
                   (b["id"], tries, _now(), nxt.isoformat(), result, hits, unsure))

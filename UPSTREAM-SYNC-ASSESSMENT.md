@@ -1,5 +1,19 @@
 # AudioBook Wizarrd — Upstream synchronization assessment
 
+## W03 local candidate — 20 December 2026
+
+Integration candidate only. Local branch `sync/upstream-v0.22.1`. Not merged to `dev`, not tagged, not published, not deployed.
+
+Pinned upstream: annotated tag `v0.22.1` → `a97b8dd6c540883dc3095ed5b4999684fcc06e6a`. Latest server tag at verification. `upstream/main` is one CI-only commit ahead (`6a838b0`, trash-folder test). GitHub Releases currently publish Android `app-v*` tags, not server Release objects.
+
+Adopted native personal and administrator MCP tools. Remaining custom tools: `list_series`, `catalogue_status`, `maintain_queue`, `maintain_report`, `series_audit`, `maintain_preview`, `chapter_preview`. Kept caller-scoped MCP `library_stats`, explicit `listening_overview` `scope=all`, linked API-key identity, technical retry, RD Inventory, and `unar`. Official image still lacks `unar`, remaining preview tools, and MCP `plugins.load()`. Custom Docker image is still required.
+
+The 18 December 2026 assessment below is preserved as history.
+
+---
+
+# Previous assessment — 18 December 2026
+
 Integration candidate only. Not merged to `dev`, not tagged, not deployed.
 
 ## 1. Verified repository baselines

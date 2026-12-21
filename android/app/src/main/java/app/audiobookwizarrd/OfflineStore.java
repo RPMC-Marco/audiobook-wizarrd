@@ -231,7 +231,13 @@ final class OfflineStore {
                         int status = q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
                         int reason = q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
                         done += Math.max(0, q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
-                        if (status == DownloadManager.STATUS_SUCCESSFUL) ok++;
+                        if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                            // Nach einem Netzabbruch setzt der DownloadManager fort; die Grösse zeigt, ob die Datei ganz ist
+                            if (!OfflineRules.complete(new File(t.optString("file")).length(), t.optLong("size", 0))) {
+                                next = "error"; error = L.t("Datei unvollständig, wird neu geladen", "File incomplete, downloading again", "Fichier incomplet, nouveau téléchargement"); break;
+                            }
+                            ok++;
+                        }
                         else if (status == DownloadManager.STATUS_FAILED) { next = "error"; error = failure(reason); break; }
                         else if (status == DownloadManager.STATUS_RUNNING) waiting = false;
                         else if (status == DownloadManager.STATUS_PAUSED && reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI) error = L.t("Wartet auf WLAN", "Waiting for Wi-Fi", "En attente du Wi-Fi");
@@ -254,6 +260,7 @@ final class OfflineStore {
     }
     private static String failure(int reason) {
         if (reason == DownloadManager.ERROR_INSUFFICIENT_SPACE) return L.t("Zu wenig Speicher auf dem Gerät", "Not enough storage on the device", "Espace de stockage insuffisant sur l’appareil");
+        if (reason == DownloadManager.ERROR_CANNOT_RESUME || reason == 412) return L.t("Datei auf dem Server geändert, wird neu geladen", "File changed on the server, downloading again", "Fichier modifié sur le serveur, nouveau téléchargement");
         if (reason == DownloadManager.ERROR_DEVICE_NOT_FOUND) return L.t("Speicher nicht verfügbar", "Storage not available", "Stockage indisponible");
         if (reason >= 400 && reason < 600) return L.t("Server meldet Fehler ", "Server reports error ", "Le serveur signale une erreur ") + reason;
         return L.t("Download abgebrochen", "Download cancelled", "Téléchargement annulé");
@@ -308,6 +315,44 @@ final class OfflineStore {
     private static JSONArray pending(Context c) {
         try { return new JSONArray(prefs(c).getString("pending", "[]")); } catch (JSONException e) { return new JSONArray(); }
     }
+    /** Beginn und letzter Stand der noch nicht übertragenen Hörsitzungen eines Buchs, {0, 0} ohne solche. */
+    static long[] pendingSpan(Context c, int bookId) {
+        synchronized (lock) {
+            JSONArray list = pending(c);
+            long since = 0, last = 0;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject p = list.optJSONObject(i);
+                if (p == null || p.optInt("bookId") != bookId) continue;
+                long at = p.optLong("startedAt", 0);
+                if (at > 0 && (since == 0 || at < since)) since = at;
+                last = Math.max(last, p.optLong("updatedAt", 0));
+            }
+            return new long[]{since, last};
+        }
+    }
+    /** Für die Sicherung der Hörstände: noch nicht übertragene Stände und die Stände der geladenen Bücher. */
+    static JSONArray deviceProgress(Context c) {
+        synchronized (lock) {
+            JSONArray out = new JSONArray();
+            JSONArray list = pending(c);
+            try {
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.optJSONObject(i);
+                    if (p != null) out.put(new JSONObject().put("bookId", p.optInt("bookId")).put("currentTime", p.optDouble("currentTime", 0))
+                        .put("updatedAt", p.optLong("updatedAt", 0)).put("finished", p.optBoolean("finished")).put("pending", true));
+                }
+                JSONObject all = books(c);
+                for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+                    JSONObject e = all.optJSONObject(it.next());
+                    if (e == null || e.optLong("lastPlayedAt", 0) <= 0) continue;
+                    out.put(new JSONObject().put("bookId", e.optInt("id")).put("title", e.optString("title"))
+                        .put("currentTime", e.optLong("positionMs", 0) / 1000.0).put("updatedAt", e.optLong("lastPlayedAt", 0))
+                        .put("finished", e.optBoolean("finished")));
+                }
+            } catch (JSONException ignored) { /* was da ist, reicht */ }
+            return out;
+        }
+    }
     /** Stand einer lokalen Hörsitzung; ein neuer Stand derselben Sitzung ersetzt den alten (Zeit zählt gesamt). */
     static void queueProgress(Context c, int bookId, String session, long startMs, long currentMs, long listenedMs, long startedAt, boolean finished) {
         synchronized (lock) {
@@ -325,13 +370,6 @@ final class OfflineStore {
         }
     }
     static int pendingCount(Context c) { synchronized (lock) { return pending(c).length(); } }
-    static boolean hasPending(Context c, int bookId) {
-        synchronized (lock) {
-            JSONArray list = pending(c);
-            for (int i = 0; i < list.length(); i++) if (list.optJSONObject(i).optInt("bookId") == bookId) return true;
-            return false;
-        }
-    }
 
     /** Wartende Stände zum Server; läuft auf dem aufrufenden Hintergrundthread. Liefert true, wenn alles übertragen ist. */
     static boolean flush(Context c, String origin, String cookie) {
@@ -427,6 +465,20 @@ final class OfflineStore {
             // Auch auf einem anderen Gerät fertig gehörte Bücher gelten als fertig
             JSONArray done = plan.optJSONArray("finished");
             for (int i = 0; done != null && i < done.length(); i++) markFinished(c, done.optInt(i));
+            // Neue Fassung auf dem Server: neu laden (oder löschen, wenn das Buch nicht mehr vorgesehen ist)
+            JSONObject versions = plan.optJSONObject("versions");
+            JSONObject all0 = books(c);
+            for (Iterator<String> it = all0.keys(); versions != null && it.hasNext(); ) {
+                JSONObject e = all0.optJSONObject(it.next());
+                if (e == null || "wanted".equals(e.optString("state"))) continue;
+                String now = versions.optString(String.valueOf(e.optInt("id")), "");
+                String had = e.optString("version", "");
+                if (now.isEmpty() || now.equals(had)) continue;
+                if (had.isEmpty()) { e.put("version", now); put(c, e); continue; }
+                if (e.optInt("id") == playing()) continue;
+                if (!wanted.contains(e.optInt("id")) && !e.optBoolean("pinned")) delete(c, e.optInt("id"));
+                else { e.put("state", "error").put("error", L.t("Neue Fassung auf dem Server", "New version on the server", "Nouvelle version sur le serveur")); put(c, e); }
+            }
             for (int id : OfflineRules.expired(rulesBooks(c, -1), current, next, keep, System.currentTimeMillis(), afterFinish)) {
                 if (id != playing()) delete(c, id);
             }
@@ -523,7 +575,7 @@ final class OfflineStore {
             .put("series", m.optString("series")).put("sequence", m.optString("sequence")).put("seriesKey", m.optString("series_key"))
             .put("cover", m.optString("cover")).put("duration", m.optDouble("duration", 0)).put("chapters", m.optJSONArray("chapters"))
             .put("bytes", m.optLong("size", 0)).put("doneBytes", 0).put("tracks", saved).put("state", "waiting").put("error", "")
-            .put("queuedAt", System.currentTimeMillis()).put("pinned", pinned)
+            .put("queuedAt", System.currentTimeMillis()).put("pinned", pinned).put("version", m.optString("version", ""))
             .put("lastPlayedAt", old == null ? 0 : old.optLong("lastPlayedAt", 0)).put("positionMs", old == null ? 0 : old.optLong("positionMs", 0));
         put(c, e);
     }

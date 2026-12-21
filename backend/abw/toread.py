@@ -125,10 +125,9 @@ def _stats(books: list, prog: dict) -> dict:
 PACE_DAYS = 30
 
 
-def pace(user_id: int) -> float | None:
-    """Hörminuten pro Tag in den letzten 30 Tagen (Hörverlauf aus Audiobookshelf); None unter einer Stunde insgesamt."""
-    c = db.conn()
-    row = c.execute("SELECT abs_user_id FROM user WHERE id=?", (user_id,)).fetchone()
+def abs_user(user_id: int) -> str | None:
+    """Konto in Audiobookshelf, dessen Hörverlauf zum Benutzer gehört (ohne Verknüpfung beim ersten Benutzer das eigene)."""
+    row = db.conn().execute("SELECT abs_user_id FROM user WHERE id=?", (user_id,)).fetchone()
     abs_id = row["abs_user_id"] if row else None
     if not abs_id and user_id == 1:
         try:
@@ -136,6 +135,13 @@ def pace(user_id: int) -> float | None:
             abs_id = listened.own_abs_id()
         except Exception:
             return None
+    return abs_id
+
+
+def pace(user_id: int) -> float | None:
+    """Hörminuten pro Tag in den letzten 30 Tagen (Hörverlauf aus Audiobookshelf); None unter einer Stunde insgesamt."""
+    c = db.conn()
+    abs_id = abs_user(user_id)
     if not abs_id:
         return None
     since = (datetime.now(timezone.utc) - timedelta(days=PACE_DAYS)).date().isoformat()

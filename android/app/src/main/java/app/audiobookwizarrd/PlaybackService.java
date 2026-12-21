@@ -321,7 +321,7 @@ public class PlaybackService extends MediaLibraryService {
     void widgetCommand(String command) {
         if (player.getMediaItemCount() == 0) { updateWidget(); return; }
         PlayerPrefs.Settings s = PlayerPrefs.settings(this);
-        if ("toggle".equals(command)) { if (player.isPlaying()) player.pause(); else player.play(); }
+        if ("toggle".equals(command)) { if (player.getPlayWhenReady()) player.pause(); else player.play(); }
         else if ("back".equals(command)) skip(-s.skipBack);
         else if ("forward".equals(command)) skip(s.skipForward);
         updateWidget();
@@ -535,6 +535,17 @@ public class PlaybackService extends MediaLibraryService {
         return new ReadAlong.Playback(bookId, player.isPlaying(), globalTimeMs(), total, uris, os, durations, localSession != null ? "" : auth);
     }
     void seekBook(long ms) { seekGlobal(ms); }
+    /** Offene Frage nach einem Hörstand-Konflikt (für die Oberfläche), sonst null. */
+    volatile JSONObject conflict;
+    /** Antwort auf den Konflikt: "server" springt zum Stand von anderswo, "local" bleibt beim Stand auf dem Gerät. */
+    void resolveConflict(String choice) {
+        JSONObject c = conflict;
+        if (c == null) return;
+        conflict = null;
+        if (c.optInt("bookId") != bookId) return;
+        if ("server".equals(choice)) seekGlobal(c.optLong("serverMs", 0));
+        player.play();
+    }
     boolean offlinePlaying() { return localSession != null; }
     int pending() { return progress.pending() + OfflineStore.pendingCount(this); }
     /** Wiedergabe beenden und den Stand senden (Stopp, oder bevor das laufende Offline-Buch gelöscht wird). */
@@ -661,7 +672,13 @@ public class PlaybackService extends MediaLibraryService {
         final int book = intent.getIntExtra(EXTRA_BOOK, 0);
         if (book <= 0 || cookie == null || origin == null || !origin.equals(getSharedPreferences("abw", MODE_PRIVATE).getString("server", ""))) return result;
         float speed = intent.getFloatExtra(EXTRA_SPEED, PlayerPrefs.speed(this, book));
-        autoplay = intent.getBooleanExtra(EXTRA_AUTOPLAY, true);
+        boolean play = intent.getBooleanExtra(EXTRA_AUTOPLAY, true);
+        // Dasselbe Buch noch einmal (zweiter Tipp beim Laden oder Puffern): nicht neu starten, nur den Wunsch übernehmen
+        if (PlaybackPosition.sameStart(book, bookId, origin.equals(server), loading, player.getMediaItemCount() > 0, error.isEmpty(), player.getPlaybackState() == Player.STATE_ENDED)) {
+            if (play) { autoplay = true; if (!loading) player.play(); }
+            return result;
+        }
+        autoplay = play;
         startBook(origin, cookie, book, speed, null);
         return result;
     }
@@ -669,6 +686,7 @@ public class PlaybackService extends MediaLibraryService {
     /** target: Android Auto wartet auf die Tracks; dann setzt Media3 sie und spielt, statt dass der Dienst es tut. */
     private void startBook(String origin, String cookie, int book, float speed, @Nullable SettableFuture<MediaSession.MediaItemsWithStartPosition> target) {
         final int call = ++sequence;
+        conflict = null;
         if (hasSession()) sync(true);
         lastPlayingAt = 0;
         listeningMs = 0;
@@ -791,13 +809,23 @@ public class PlaybackService extends MediaLibraryService {
                             @Nullable SettableFuture<MediaSession.MediaItemsWithStartPosition> target) {
         network.execute(() -> {
             long initial = at >= 0 ? at : Math.max(0, local.optLong("positionMs", 0));
-            if (at < 0 && !OfflineStore.hasPending(this, book)) {
+            JSONObject clash = null;
+            if (at < 0) {
+                long[] span = OfflineStore.pendingSpan(this, book);
                 try {
                     JSONObject info = OfflineStore.request(origin, cookie, "GET", "/api/player/book/" + book, null, 3000);
-                    initial = Math.max(0, Math.round(info.optDouble("current_time", 0) * 1000));
+                    long serverMs = Math.max(0, Math.round(info.optDouble("current_time", 0) * 1000));
+                    long serverAt = Math.round(info.optDouble("updated", 0));
+                    if (span[0] == 0) initial = serverMs;
+                    // Beide Stände haben sich getrennt weiterentwickelt: die Oberfläche fragt, wo es weitergeht
+                    else if (target == null && PlaybackPosition.conflict(initial, serverMs, serverAt, span[0])) {
+                        clash = new JSONObject().put("bookId", book).put("localMs", initial).put("localAt", span[1])
+                            .put("serverMs", serverMs).put("serverAt", serverAt);
+                    }
                 } catch (Exception ignored) { /* offline: Stand im Gerät */ }
             }
             final long start = initial;
+            final JSONObject question = clash;
             handler.post(() -> {
                 if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
                 try {
@@ -845,12 +873,14 @@ public class PlaybackService extends MediaLibraryService {
                     localStartMs = from;
                     coverItem = item;
                     player.setPlaybackSpeed(rate);
+                    conflict = question;
                     if (target != null) target.set(new MediaSession.MediaItemsWithStartPosition(items, PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from)));
                     else {
                         player.setMediaItems(items);
                         player.prepare();
                         player.seekTo(PlaybackPosition.trackFor(os, from), PlaybackPosition.localMs(os, from));
-                        if (autoplay) player.play();
+                        // Bei einem Konflikt wartet die Wiedergabe auf die Antwort
+                        if (autoplay && question == null) player.play();
                     }
                     prefetchCover(item);
                     syncedAt = 0;

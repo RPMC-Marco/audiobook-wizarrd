@@ -9,6 +9,73 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.22.1', items: [
+      { text: t('Besser lesbar: Nebentexte haben mehr Kontrast, kleine Texte wachsen mit der Schriftgrösse des Geräts mit, und auf «Hören» behalten Titel bei grosser Schrift ihren Platz.') },
+    ] },
+    { version: '0.22.0', items: [
+      { text: t('Serien- und Buchkarten zeigen neben den Sternen in ABW die Wertung bei Audible. Unter Entdecken lässt sich nach der Audible-Wertung filtern und sortieren.') },
+      { text: t('Eigene Regale auf «Hören»: Reihen nach Regeln wie «unter 6 h, nicht angefangen, Deutsch» oder «nächste ungehörte Hörspielfolge».') },
+      { text: t('Tagespensum (unter Einstellungen › Hören einschalten): Zieldatum für ein Buch oder eine Serie, «Hören» zeigt die Minuten pro Tag.') },
+      { text: t('Der Markdown-Export der Notizen nennt das Kapitel und verlinkt jede Stelle zum Weiterhören in ABW.') },
+      { text: t('Goodreads-Abgleich je Titel: übernommen, übersprungen, unklar (mit «Zuordnen») und fehlgeschlagen.') },
+      { text: t('Bestand pflegen: Metadaten-Lücken mit «Von Audible ergänzen», Rückgängig für Stapeländerungen in Audiobookshelf und eine genauere Schadensdiagnose (Datei, Zeit, Kapitel); bei gleichen Dateinamen ersetzt ABW nur beschädigte Dateien.'), admin: true },
+    ] },
+    { version: '0.21.1', items: [
+      { text: t('Fällt eine Quelle länger aus, sucht die Automatik nicht mehr jede Stunde neu, sondern wartet bei jedem weiteren Fehler doppelt so lang, höchstens einen Tag.'), admin: true },
+    ] },
+    { version: '0.21.0', items: [
+      { text: t('Übersetzen beim Mitlesen: Satz antippen und «Übersetzen» wählen, er erscheint in der Sprache der Oberfläche. Dienst wählbar unter Verwaltung › System: DeepL, LibreTranslate oder ein KI-Modell.') },
+    ] },
+    { version: '0.20.5', items: [
+      { text: t('Die Ankunftsprüfung verwirft Teilband 5.1 nicht mehr, wenn die Tags nur «Teil 1» nennen.') },
+    ] },
+    { version: '0.20.4', items: [
+      { text: t('Downloads mit Unterordnern je CD und gleichen Dateinamen («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3») lassen sich ablegen; die Dateien bekommen die Nummer der CD vorangestellt.') },
+    ] },
+    { version: '0.20.3', items: [
+      { text: t('Die Suche erkennt Teilbände, deren Release Band und Teil getrennt nennt («Black Witch 05 - Offenbarung - Teil 1» für Band 5.1).') },
+    ] },
+    { version: '0.20.2', items: [
+      { text: t('Liegt im Buchordner schon ein vorab geladenes E-Book mit Cover, kommt das Hörbuch trotzdem dazu; das vorhandene Cover bleibt.') },
+      { text: t('E-Books, deren Titel den Seriennamen weglässt («Last Light» statt «Halo: Last Light») oder nur Serie und Band nennt, werden nicht mehr fälschlich abgelehnt.') },
+    ] },
+    { version: '0.20.1', items: [
+      { text: t('Fehlermeldungen der Suche (etwa ein in Prowlarr gesperrter Indexer) erscheinen jetzt ganz in der gewählten Sprache.') },
+    ] },
+    { app: '2.24', items: [
+      { text: t('Ein zweiter Tipp auf Play während des Ladens startet das Buch nicht mehr neu, und eine Pause beim Puffern bleibt eine Pause.') },
+      { text: t('Offline und anderswo getrennt weitergehört? Die App fragt beim Öffnen, wo es weitergehen soll, mit Kapitel, Zeit und wann.') },
+      { text: t('Downloads werden nach dem Laden geprüft: Ist eine Datei unvollständig oder hat sich das Buch auf dem Server geändert, lädt die App es neu.') },
+      { text: t('Im Mitlesen einen Satz antippen und «Notiz» wählen: Satz, eigene Notiz und Stelle landen unter «Lesezeichen & Notizen».') },
+      { text: t('Hörstände sichern nimmt offline Gehörtes mit, das noch nicht übertragen ist. Die Datei liegt im Ordner «Downloads».') },
+    ] },
+    { version: '0.20.0', items: [
+      { text: t('Neue Seite «Lesezeichen & Notizen» unter «Ich»: alle Lesezeichen und Notizen aller Bücher, mit Suche, Filter nach Buch oder Serie und Export als Markdown. Antippen spielt ab der Stelle.') },
+      { text: t('Hörstände sichern und wiederherstellen (Einstellungen › Hören & Player): Die Vorschau zeigt, was sich ändert, und übernimmt nur Stände, die neuer sind als in Audiobookshelf.') },
+    ] },
+    { version: '0.19.0', items: [
+      { text: t('Problem melden: Im Player unter «Mehr» meldest du, was an einem Buch nicht stimmt (Ton bricht ab, falscher Band, Kapitel …). Die Stelle geht mit, und du bekommst Bescheid, sobald es erledigt ist.') },
+      { text: t('Bestand pflegen zeigt gemeldete Probleme mit Hörprobe ab der Stelle, Suche nach Ersatz und Abschluss mit Antwort an die meldende Person.'), admin: true },
+      { text: t('Sicherheitsprüfung der Downloads: ausführbare Dateien, Archive in Torrents, wenig Audio und eine Grösse, die nicht zur Laufzeit passt. Läuft zuerst nur meldend (Suchen & Laden).'), admin: true },
+      { text: t('Neue Releases abgleichen: ABW liest alle 30 Minuten die neuesten Einträge der Indexer und prüft sie gegen fehlende Bände. Zuerst nur protokolliert (Suchen & Laden).'), admin: true },
+      { text: t('Kapitelnamen von Audible: Bücher mit «Chapter 1, 2, 3» bekommen auf Freigabe die echten Namen, wenn die Kapitel zu Audible passen (Bestand pflegen).'), admin: true },
+    ] },
+    { version: '0.18.0', items: [
+      { text: t('Monatsrückblick: Im Rückblick lässt sich jetzt auch ein einzelner Monat wählen. Am Monatsanfang kommt eine Meldung zum vergangenen Monat (abschaltbar unter Meldungen).') },
+      { text: t('Als Bild teilen: Der Rückblick erzeugt eine Collage aus den Covern deiner Bücher, quadratisch oder im Hochformat, auf Wunsch nur fertig gehörte oder gut bewertete.') },
+      { text: t('Sprecher getrennt bewerten: Nach dem Hören und unter «Meine Bewertungen» bekommt der Sprecher eigene Sterne. Sie zählen bei den Sprechern in der Statistik und bei «Für dich».') },
+      { text: t('Die Prüfung liest eine beiliegende metadata.opf: Nennt sie die gesuchte ASIN, gilt das als Beleg für das richtige Buch, nennt sie einen anderen Band der Serie, fällt der Download durch.'), admin: true },
+    ] },
+    { version: '0.17.5', items: [
+      { text: t('Die Prüfung verwirft Teilbände wie «Band 5.1» nicht mehr, wenn die Datei Band und Teil getrennt nennt («Teil 1 (Serie 5)»).'), admin: true },
+    ] },
+    { version: '0.17.4', items: [
+      { text: t('KI-Assistenten (MCP) sehen jetzt auch deinen Hörfortschritt, deine Hörstunden, deinen Geschmack, Serienlücken und liegengebliebene Bücher, jeweils nur für dein eigenes Konto.') },
+      { text: t('MCP für Administratoren: Hördaten eines genannten Mitglieds und eine Übersicht über alle. Erweiterungen können mit plugins.add_mcp_tool eigene lesende Werkzeuge anmelden.'), admin: true },
+    ] },
+    { version: '0.17.3', items: [
+      { text: t('Bestand pflegen: Jedes beschädigte Buch hat einen Knopf «Suchen» für die Suche von Hand, der gewählte Treffer ersetzt nach bestandener Prüfung das alte.'), admin: true },
+    ] },
     { app: '2.23', items: [
       { text: t('Ohne Netz öffnet die App die gewohnte Oberfläche mit dem Player, samt Logo und Covern der geladenen Bücher.') },
       { text: t('Ist noch nichts gespeichert, zeigt die App die geladenen Bücher in einer eigenen Liste und spielt sie von dort ab. Kommt das Netz zurück, lädt sie die Oberfläche von selbst.') },
