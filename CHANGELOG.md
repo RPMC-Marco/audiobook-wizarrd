@@ -2,7 +2,7 @@
 
 ## [0.3.0] - 2026-12-20
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.0`. AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0**. Review commit `4f10718`. Rollback is `ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.0` at `sha256:fff97c90c15ec99bbf1a0cfae00f7f6fa28f452768526503dd6e37360f04651c`. AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0**. Review commit `4f10718`. Rollback is `ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
 - Upstream 0.17.2 → 0.22.1, including native personal and administrator MCP tools
 - Remaining custom tools: `list_series`, `catalogue_status`, and metadata/chapter previews

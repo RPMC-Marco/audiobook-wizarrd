@@ -19,7 +19,7 @@ Linux Extension CI on the candidate: pytest, frontend build, Docker image with `
 
 ## Image plan
 
-Tag `ext-v0.3.0` runs `.github/workflows/release-image.yml`. No `latest` tag and no deploy step. Record the digest before any host is pointed at it.
+Tag `ext-v0.3.0` runs `.github/workflows/release-image.yml`. Published digest `sha256:fff97c90c15ec99bbf1a0cfae00f7f6fa28f452768526503dd6e37360f04651c`. No `latest` tag and no deploy step.
 
 ## Rollback shape
 
