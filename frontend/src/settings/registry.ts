@@ -33,7 +33,7 @@ export const ENTRIES: Entry[] = [
   // Bibliothek & Ablage
   { label: t('Audiobookshelf'), place: 'bibliothek', anchor: 'abs', words: t('verbindung adresse schlüssel abs'), keys: ['ABS_URL', 'ABS_API_KEY', 'ABS_PUBLIC_URL'] },
   { label: t('Bibliotheken je Sprache'), place: 'bibliothek', anchor: 'abs', words: t('audible store ordner sprache weitere bibliotheken'), keys: ['ABS_LIBRARY_*', 'LIBRARY_*_ROOT', 'AUDIBLE_REGION_*', 'ABS_LIBRARIES_MORE'] },
-  { label: t('Ablage in die Bibliothek'), place: 'bibliothek', anchor: 'ablage', words: t('import ablegen hardlinks ankunftsprüfung'), keys: ['IMPORT_ENABLED', 'IMPORT_HARDLINK', 'auto_import'] },
+  { label: t('Ablage in die Bibliothek'), place: 'bibliothek', anchor: 'ablage', words: t('import ablegen hardlinks ankunftsprüfung metadata.json match übersetzer'), keys: ['IMPORT_ENABLED', 'IMPORT_HARDLINK', 'WRITE_METADATA_JSON', 'auto_import', 'auto_abs_match'] },
   { label: t('Ordnerstruktur'), place: 'bibliothek', anchor: 'ordner', words: t('ordnerschema windows sichere namen ordnerprüfung verschieben zeichen ersetzen jahr'), keys: ['FOLDER_SERIES', 'FOLDER_SINGLE', 'FOLDER_SAFE', 'FOLDER_REPLACE', 'folders_resume'] },
   { label: t('Ablageregeln'), place: 'bibliothek', anchor: 'regeln', words: t('genre bibliothek regel'), keys: ['placement_rules'] },
   { label: t('Papierkorb der Bibliothek'), place: 'bibliothek', anchor: 'papierkorb', words: t('trash originale löschen'), keys: ['LIBRARY_TRASH'] },
@@ -56,6 +56,7 @@ export const ENTRIES: Entry[] = [
   { label: t('Änderungen rückgängig'), place: 'bestand', anchor: 'rueckgaengig', words: t('rückgängig zurücksetzen journal match stapel') },
   { label: t('Metadaten-Lücken'), place: 'bestand', anchor: 'luecken', words: t('lücken sprecher cover beschreibung erscheinungsjahr ergänzen audible') },
   { label: t('ASIN abgleichen'), place: 'bestand', anchor: 'asin', words: t('audible ausgabe asin'), keys: ['auto_asin'] },
+  { label: t('Sammelbände im Bestand aufteilen'), place: 'bestand', anchor: 'sammelbaende', words: t('omnibus sammelband publisher pack aufteilen schneiden'), keys: ['auto_libsplit'] },
   { label: t('Metadaten in die Dateien schreiben'), place: 'bestand', anchor: 'embed', words: t('tags einbetten'), keys: ['auto_embed'] },
   { label: t('Bestand auf Schäden prüfen'), place: 'bestand', anchor: 'schaeden', words: t('beschädigt defekt null-bytes'), keys: ['auto_integrity'] },
   // Bibliothek erweitern

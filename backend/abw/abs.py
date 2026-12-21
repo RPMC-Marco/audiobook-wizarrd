@@ -366,6 +366,8 @@ def match_imported(progress=lambda msg: None) -> str:
     Audible überschreibt alles (Cover, Titel, Autoren, Beschreibung, Verlag, Genres …) ausser Serie und ASIN:
     Die setzt ABW danach auf den Stand vor dem Match zurück, weil Audible Serien verbiegt
     (z. B. «The First Law» → «Die Klingen-Saga», «Drachenmagus» ohne Serie)."""
+    if db.setting("auto_abs_match") != "1":
+        return "Matchen nach der Ablage ist ausgeschaltet"
     c = db.conn()
     rows = c.execute(
         "SELECT DISTINCT b.id, b.abs_item_id, b.asin, b.lang, b.title, b.abs_match FROM book b JOIN download d ON d.book_id=b.id"
@@ -399,7 +401,7 @@ def match_imported(progress=lambda msg: None) -> str:
                     c.execute("UPDATE book SET abs_match=? WHERE id=?", (f"Fehler: {res['warning']}"[:200], b["id"]))
                     _tag_wishers(http, item, wishers.get(b["id"]))
                     continue
-            http.patch(f"{item}/media", json={"metadata": keep}).raise_for_status()
+            http.patch(f"{item}/media", json={"metadata": {**keep, **_without_roles(http, item)}}).raise_for_status()
             _tag_wishers(http, item, wishers.get(b["id"]))
             done += 1
             c.execute("UPDATE book SET abs_match=? WHERE id=?", (datetime.now(timezone.utc).isoformat(), b["id"]))
@@ -407,6 +409,17 @@ def match_imported(progress=lambda msg: None) -> str:
         "SELECT count(DISTINCT b.id) FROM book b JOIN download d ON d.book_id=b.id WHERE d.imported_to IS NOT NULL AND b.owned=1"
         f" AND b.abs_item_id IS NOT NULL AND length(b.asin)=10 AND {TODO}").fetchone()[0]
     return f"{done} gematcht" + (f", {failed} ohne Treffer" if failed else "") + (f", {left} warten auf den nächsten Lauf" if left else "")
+
+
+def _without_roles(http, item: str) -> dict:
+    """Audible führt Übersetzer, Herausgeber usw. als Autor («Name - Übersetzer»). Nach dem Match nur die echten Autoren
+    behalten; leer, wenn nichts zu ändern ist oder sonst kein Autor bliebe."""
+    r = http.get(item)
+    if r.status_code != 200:
+        return {}
+    names = [a.get("name") or "" for a in r.json()["media"]["metadata"].get("authors") or []]
+    real = [n for n in names if not ROLE.search(n)]
+    return {"authors": [{"name": n} for n in real]} if real and len(real) < len(names) else {}
 
 
 def cover(item_id: str) -> tuple[bytes, str]:

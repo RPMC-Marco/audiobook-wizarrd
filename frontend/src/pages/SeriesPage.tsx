@@ -92,13 +92,25 @@ export default function SeriesPage() {
     for (const it of byLang) for (const f of common(it).flags) c[f] = (c[f] ?? 0) + 1
     return c
   }, [byLang])
+  // Bände mit passendem Titel: sucht der Server, die Serienliste enthält keine Buchtitel
+  const [titleHits, setTitleHits] = useState<Set<number>>(new Set())
+  useEffect(() => {
+    const needle = q.trim()
+    if (needle.length < 3) { setTitleHits(new Set()); return }
+    let live = true
+    const timer = setTimeout(() => {
+      api<{ series: number[] }>(`/series/titles?q=${encodeURIComponent(needle)}`)
+        .then(r => { if (live) setTitleHits(new Set(r.series)) }).catch(() => { if (live) setTitleHits(new Set()) })
+    }, 300)
+    return () => { live = false; clearTimeout(timer) }
+  }, [q])
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const l = byLang.filter(it => {
       const s = common(it)
       const x = gt(it)
       return (!flag || s.flags.includes(flag)) && (!heard || heardOf(s) === heard) && (!genre || x.genres.includes(genre)) && (!tag || x.tags.includes(tag)) && (!wisher || wishersOf(it).includes(wisher)) && (!needle || s.name.toLowerCase().includes(needle) || s.author.toLowerCase().includes(needle) ||
-        (it.kind === 'series' ? it.s.editions.some(e => e.name.toLowerCase().includes(needle)) : it.g.titles.some(tx => tx.toLowerCase().includes(needle))))
+        (it.kind === 'series' ? titleHits.has(it.s.id) || it.s.editions.some(e => e.name.toLowerCase().includes(needle)) : it.g.titles.some(tx => tx.toLowerCase().includes(needle))))
     })
     const cmp: Record<Sort, (a: Common, b: Common) => number> = {
       name: () => 0,
@@ -110,7 +122,7 @@ export default function SeriesPage() {
     const sorted = sort === 'name' ? l : [...l].sort((a, b) => cmp[sort](common(a), common(b)))
     return rev ? [...sorted].reverse() : sorted
     // eslint-disable-next-line react-hooks/exhaustive-deps -- gt hängt nur an lt
-  }, [byLang, q, flag, sort, rev, heard, genre, tag, wisher, lt, wished])
+  }, [byLang, q, flag, sort, rev, heard, genre, tag, wisher, lt, wished, titleHits])
 
   // Erste Karten der ungefilterten Ansicht vom letzten Mal, bis der Bestand geladen ist
   const head = useHead('series', data && singles ? all : null)

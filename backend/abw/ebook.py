@@ -585,7 +585,7 @@ def place(book: dict, src: Path) -> str:
             raise ValueError("Die Bibliothek ist nicht eingebunden")
         folder.mkdir(parents=True, exist_ok=True)
         if not (folder / "metadata.json").exists():
-            (folder / "metadata.json").write_text(json.dumps(importer.metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
+            importer.write_metadata(folder / "metadata.json", book)
         db.conn().execute("UPDATE book SET pre_path=? WHERE id=?", (str(folder.relative_to(root)), book["id"]))
     if not folder.is_dir():
         raise ValueError("Der Ordner des Hörbuchs ist nicht zu finden")

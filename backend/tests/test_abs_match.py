@@ -27,11 +27,13 @@ class FakeAbs:
     def __exit__(self, *a):
         return False
 
+    authors: dict = {}  # item -> Autoren nach dem Match
+
     def get(self, path, **kw):
         item = path.split("/")[3]
         if item in self.answer and self.answer[item][1] == 404:
             return resp({}, 404)
-        return resp({"media": {"tags": self.tags.get(item, []), "metadata": {"asin": "B0ORIGINAL", "series": [
+        return resp({"media": {"tags": self.tags.get(item, []), "metadata": {"asin": "B0ORIGINAL", "authors": [{"id": "a", "name": n} for n in self.authors.get(item, [])], "series": [
             {"id": "s1", "name": n, "sequence": q} for n, q in self.series.get(item, [("Serie", "1")])]}}})
 
     def post(self, path, json=None):
@@ -52,7 +54,7 @@ def lib(monkeypatch):
     c = db.conn()
     for t in ("download", "book"):
         c.execute(f"DELETE FROM {t}")
-    FakeAbs.calls, FakeAbs.answer, FakeAbs.series, FakeAbs.fail_patch, FakeAbs.tags = [], {}, {}, False, {}
+    FakeAbs.calls, FakeAbs.answer, FakeAbs.series, FakeAbs.fail_patch, FakeAbs.tags, FakeAbs.authors = [], {}, {}, False, {}, {}
     for t in ("user", "abs_tag", "watchlist", "edition", "series"):
         c.execute(f"DELETE FROM {t}")
     monkeypatch.setattr(abs_mod, "_client", lambda: FakeAbs())
@@ -217,3 +219,27 @@ def test_statistik_gewuenscht_von(lib):
         {"kind": "single", "id": None, "key": "agathachristie", "name": "Agatha Christie – Einzelbücher", "books": 1}]}]
     c.execute("UPDATE book SET wanted=datetime('now') WHERE id=?", (a + 2,))  # fehlender, aber gewünschter Band zählt im Filter
     assert api.library_wished() == {"series": {sid: ["Lou"]}, "singles": {"agathachristie": ["Lou"]}}
+
+
+def test_uebersetzer_kommen_nicht_zu_den_autoren(lib):
+    c, add = lib
+    add("i-1", "B000000001", lang="de")
+    FakeAbs.authors["i-1"] = ["J. R. R. Tolkien", "Helmut Pesch - Übersetzer"]
+    abs_mod.match_imported()
+    patch = [x for x in FakeAbs.calls if x[0] == "patch"][-1][2]["metadata"]
+    assert patch["authors"] == [{"name": "J. R. R. Tolkien"}]
+    FakeAbs.authors["i-2"] = ["Nur - Übersetzer"]  # ohne echten Autor bleibt alles, wie Audible es liefert
+    add("i-2", "B000000002", lang="de")
+    abs_mod.match_imported()
+    assert "authors" not in [x for x in FakeAbs.calls if x[0] == "patch"][-1][2]["metadata"]
+
+
+def test_schalter_aus_matcht_nicht(lib):
+    c, add = lib
+    add("i-1", "B000000001")
+    db.set_setting("auto_abs_match", "0")
+    try:
+        assert "ausgeschaltet" in abs_mod.match_imported()
+        assert FakeAbs.calls == []
+    finally:
+        db.set_setting("auto_abs_match", "1")

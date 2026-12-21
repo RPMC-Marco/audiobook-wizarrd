@@ -48,6 +48,8 @@ FIELDS: dict[str, Field] = {
     **{f"AUDIBLE_REGION_{x.code.upper()}": Field(f"AUDIBLE_REGION_{x.code.upper()}", "region", x.region, "library") for x in langs.LANGS},
     "IMPORT_ENABLED": Field("ABW_IMPORT_ENABLED", "bool", "0", "library"),
     "IMPORT_HARDLINK": Field("ABW_IMPORT_HARDLINK", "bool", "0", "library"),  # Hardlink statt Kopie, Rückfall auf Kopie
+    # eigene metadata.json in neue Buchordner legen (Serie, Bandnummer, ASIN für den Scan von Audiobookshelf)
+    "WRITE_METADATA_JSON": Field("ABW_WRITE_METADATA_JSON", "bool", "1", "library"),
     # Ordnerstruktur beim Ablegen (siehe folders.py)
     "FOLDER_SERIES": Field("ABW_FOLDER_SERIES", "scheme", "{series}/<Book {seq} - >{title}", "folders"),
     "FOLDER_SINGLE": Field("ABW_FOLDER_SINGLE", "scheme", "Standalone - {author}/{title}", "folders"),

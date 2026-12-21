@@ -377,7 +377,7 @@ def replace(book: dict, download: dict) -> str:
     if (target / "metadata.json").is_file():  # deine Angaben aus Audiobookshelf bleiben erhalten
         carry_metadata(target / "metadata.json", tmp / "metadata.json")
     else:
-        (tmp / "metadata.json").write_text(json.dumps(metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
+        write_metadata(tmp / "metadata.json", book)
     if not any(f.suffix.lower() in (".jpg", ".jpeg", ".png") for f in tmp.iterdir()):
         for cov in (f for f in target.iterdir() if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png")):
             shutil.copyfile(cov, tmp / cov.name)
@@ -392,6 +392,13 @@ def replace(book: dict, download: dict) -> str:
     if book.get("id"):
         reports.close_for_book(book["id"], "Das Buch wurde durch eine neue Fassung ersetzt.")
     return str(target)
+
+
+def write_metadata(path: Path, book: dict) -> None:
+    """Eigene metadata.json in den Buchordner legen. Mit WRITE_METADATA_JSON aus nicht: Audiobookshelf zieht eine
+    metadata.json im Ordner bei jedem Scan vor und setzt dort geänderte Angaben sonst wieder zurück."""
+    if config.WRITE_METADATA_JSON:
+        path.write_text(json.dumps(metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def metadata(book: dict) -> dict:
@@ -423,7 +430,7 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
     if not (target / "metadata.json").exists() and not (tmp / "metadata.json").exists():
-        (tmp / "metadata.json").write_text(json.dumps(metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
+        write_metadata(tmp / "metadata.json", book)
     for f in sorted(tmp.iterdir()):
         if (target / f.name).exists():
             continue  # metadata.json oder Cover aus dem Download: die vorhandene Datei bleibt
@@ -460,7 +467,7 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
     if not (tmp / "metadata.json").exists():
-        (tmp / "metadata.json").write_text(json.dumps(metadata(book), ensure_ascii=False, indent=2), encoding="utf-8")
+        write_metadata(tmp / "metadata.json", book)
     if bin_dir is None:
         tmp.rename(target)
         return str(target)

@@ -1313,5 +1313,10 @@
  "Torrent-Client ist nicht Real-Debrid": "Le client torrent n'est pas Real-Debrid",
  "API-Schlüssel fehlt": "Clé API manquante",
  "API-Schlüssel ungültig": "Clé API non valide",
- "Persönliche Torrent-Liste": "Liste personnelle des torrents"
+ "Persönliche Torrent-Liste": "Liste personnelle des torrents",
+ "ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)": "ABW n’a pas le droit d’écrire dans la bibliothèque (ABW_IMPORT_ENABLED)",
+ "Matchen nach der Ablage ist ausgeschaltet": "La correspondance après l’import est désactivée",
+ "Sammelbände aufteilen ist ausgeschaltet": "Le découpage des omnibus est désactivé",
+ "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter": "Déplacé ; Audiobookshelf n’a pas encore signalé le nouvel emplacement, ABW continue d’attendre en arrière-plan",
+ "Nicht aufteilen (von Hand)": "Ne pas découper (manuel)"
 }

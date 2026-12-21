@@ -17,7 +17,7 @@ interface Job {
 interface Overview {
   scheme_series: string; scheme_single: string; total: number; fits: number; ready_count: number; blocked_count: number
   kinds: { name: number; group: number }; ready: Proposal[]; blocked: Proposal[]; ignored: Proposal[]; ignored_count: number
-  moved: Moved[]; job: Job
+  moved: Moved[]; job: Job; writable: boolean
 }
 
 type Show = 'name' | 'group' | 'blocked' | 'ignored' | 'moved'
@@ -114,7 +114,8 @@ export function FolderCheckPanel() {
           </p>
         )
         : msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
-      {show !== 'moved' && show !== 'blocked' && show !== 'ignored' && items.length > 0 && (
+      {!data.writable && <p className="mt-2 text-sm text-muted">{t('Verschieben braucht den Schalter «ABW darf Bücher in die Bibliothek legen» unter Ankunftsprüfung und Ablage.')}</p>}
+      {data.writable && show !== 'moved' && show !== 'blocked' && show !== 'ignored' && items.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button disabled={busy !== null || running} onClick={moveAll}>
             {busy === 'all' || running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}

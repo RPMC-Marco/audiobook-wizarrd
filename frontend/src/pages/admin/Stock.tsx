@@ -53,6 +53,9 @@ export default function StockAdmin() {
         info={t('Eingebettet: {{v0}}, offen: {{v1}}, fehlgeschlagen: {{v2}}', { v0: embed.ok, v1: embed.open + embed.busy, v2: embed.failed })}
         hint={t('Lässt Audiobookshelf Titel, Sprecher, Serie, Cover und Kapitel in die Dateien der von ABW abgelegten Bücher schreiben und prüft danach die Tags. Verändert die Dateien.')} />
 
+      <TaskCard id="sammelbaende" a={a} task="libsplit" sw="auto_libsplit" title={t('Sammelbände im Bestand aufteilen')}
+        hint={t('Schneidet Sammelbände aus einer Datei an den Kapitelgrenzen in Einzelbände, wenn Kapiteltitel oder Audible-Laufzeiten die Grenzen sicher zeigen. Sind alle Bände abgelegt, geht der Sammelband in den Papierkorb der Bibliothek. Unsichere Fälle stehen unter Prüfen › Sammelbände.')} />
+
       <TaskCard id="schaeden" a={a} task="integrity" sw="auto_integrity" title={t('Bestand auf Schäden prüfen')}
         info={t('Geprüft: {{v0}} von {{v1}} Büchern', { v0: n(integrity.checked), v1: n(integrity.total) }) + (integrity.damaged.length ? ' · ' + t('{{v0}} beschädigt', { v0: integrity.damaged.length }) : '')}
         hint={t('Liest nachts (01–07 Uhr) jede Datei einmal ganz und sucht Lücken aus Null-Bytes. Beschädigte Bücher werden neu gesucht und nach bestandener Prüfung ersetzt.')}>
