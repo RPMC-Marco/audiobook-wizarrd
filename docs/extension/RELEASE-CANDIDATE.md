@@ -2,7 +2,7 @@
 
 Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.0**.
 
-This candidate is prepared for tag `ext-v0.3.0`. Production remains `ext-v0.2.0` on upstream 0.17.2 until a later approved deploy.
+Tag `ext-v0.3.0` is published. Production uses that digest after the approved deploy.
 
 ## Included
 

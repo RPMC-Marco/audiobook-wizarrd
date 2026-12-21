@@ -1,6 +1,6 @@
 # Development and releases
 
-Live baseline remains official **v0.17.2** with extended release `ext-v0.2.0`. The prepared **v0.22.1** candidate is extended release `ext-v0.3.0`. Remotes:
+Live baseline is official **v0.22.1** with extended release `ext-v0.3.0`. Remotes:
 
 - `origin` — this fork
 - `upstream` — `moritzfrey95-beep/audiobook-wizarrd` (fetch only; push is disabled)
