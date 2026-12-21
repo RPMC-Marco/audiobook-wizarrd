@@ -1252,5 +1252,10 @@
  "ohne Erscheinungsjahr": "sans année de publication",
  "ohne Kapitel (eine Datei ab 1 h)": "sans chapitres (un fichier d'au moins 1 h)",
  "ohne Sprecher": "sans narrateur",
- "{0} von {1} Dateien mit Lücken aus Null-Bytes ({2} MB, {3} %): {4}. Erste Lücke: {5}": "{0} de {1} fichiers présentant des lacunes constituées d'octets nuls ({2} Mo, {3} %) : {4}. Première lacune : {5}"
+ "{0} von {1} Dateien mit Lücken aus Null-Bytes ({2} MB, {3} %): {4}. Erste Lücke: {5}": "{0} de {1} fichiers présentant des lacunes constituées d'octets nuls ({2} Mo, {3} %) : {4}. Première lacune : {5}",
+ "ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)": "ABW n’a pas le droit d’écrire dans la bibliothèque (ABW_IMPORT_ENABLED)",
+ "Matchen nach der Ablage ist ausgeschaltet": "La correspondance après l’import est désactivée",
+ "Sammelbände aufteilen ist ausgeschaltet": "Le découpage des omnibus est désactivé",
+ "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter": "Déplacé ; Audiobookshelf n’a pas encore signalé le nouvel emplacement, ABW continue d’attendre en arrière-plan",
+ "Nicht aufteilen (von Hand)": "Ne pas découper (manuel)"
 }

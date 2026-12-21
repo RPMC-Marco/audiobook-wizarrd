@@ -146,3 +146,24 @@ def test_row_deleted_while_cutting_is_made_again(tmp_path, monkeypatch):
     kids = c.execute("SELECT b.seq, b.asin FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=? ORDER BY b.seq",
                      (job["parent_id"],)).fetchall()
     assert [(k["seq"], k["asin"]) for k in kids] == [(1.0, "A1"), (2.0, "A2")]
+
+
+def test_nicht_aufteilen_und_schalter():
+    from fastapi import HTTPException
+    from abw import api
+    db.init()
+    c = db.conn()
+    c.execute("DELETE FROM libsplit_job")
+    c.execute("INSERT INTO libsplit_job(book_id, title, rel_path, lang, state, message, at) VALUES(990001, 'Pack', 'P/Pack', 'en', 'unsafe', 'x', '2026-01-01')")
+    assert [j["book_id"] for j in libsplit.overview()] == [990001]
+    api.libsplit_keep(990001)
+    assert c.execute("SELECT state FROM libsplit_job WHERE book_id=990001").fetchone()[0] == "kept"
+    assert libsplit.overview() == []  # ausgeblendet, kommt auch nach RETRY_DAYS nicht wieder
+    with pytest.raises(HTTPException):
+        api.libsplit_keep(990001)
+    db.set_setting("auto_libsplit", "0")
+    try:
+        assert "ausgeschaltet" in libsplit.auto()
+    finally:
+        db.set_setting("auto_libsplit", "1")
+        c.execute("DELETE FROM libsplit_job WHERE book_id=990001")

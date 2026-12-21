@@ -1252,5 +1252,10 @@
  "ohne Erscheinungsjahr": "without year",
  "ohne Kapitel (eine Datei ab 1 h)": "without chapters (a single file lasting 1 hour or more)",
  "ohne Sprecher": "without a narrator",
- "{0} von {1} Dateien mit Lücken aus Null-Bytes ({2} MB, {3} %): {4}. Erste Lücke: {5}": "{0} of {1} files with gaps consisting of zero bytes ({2} MB, {3} %): {4}. First gap: {5}"
+ "{0} von {1} Dateien mit Lücken aus Null-Bytes ({2} MB, {3} %): {4}. Erste Lücke: {5}": "{0} of {1} files with gaps consisting of zero bytes ({2} MB, {3} %): {4}. First gap: {5}",
+ "ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)": "ABW may not write to the library (ABW_IMPORT_ENABLED)",
+ "Matchen nach der Ablage ist ausgeschaltet": "Matching after import is turned off",
+ "Sammelbände aufteilen ist ausgeschaltet": "Splitting omnibus editions is turned off",
+ "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter": "Moved; Audiobookshelf has not reported the new location yet, ABW keeps waiting in the background",
+ "Nicht aufteilen (von Hand)": "Don’t split (by hand)"
 }

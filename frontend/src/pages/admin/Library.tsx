@@ -42,6 +42,10 @@ export default function LibraryAdmin() {
           : <Need>{t('Selbst ablegen braucht den Grundschalter darüber.')}</Need>}
         <ConfigSwitch cfg={c} name="IMPORT_HARDLINK" label={t('Hardlinks statt Kopien')}
           hint={t('Nur wenn Downloads und Bibliothek auf derselben Platte liegen. Sonst kopiert ABW.')} onSaved={changed} />
+        <SwitchRow label={t('Nach der Ablage in Audiobookshelf matchen')} on={a.auto.auto_abs_match} paused={a.auto.paused && a.auto.auto_abs_match}
+          hint={t('Übernimmt Cover, Beschreibung und weitere Angaben von Audible. Serie und ASIN bleiben, Übersetzer und Herausgeber kommen nicht zu den Autoren.')} onChange={v => a.set({ auto_abs_match: v })} />
+        <ConfigSwitch cfg={c} name="WRITE_METADATA_JSON" label={t('metadata.json in den Buchordner legen')}
+          hint={t('Damit Audiobookshelf Serie, Bandnummer und ASIN gleich beim ersten Scan liest. Audiobookshelf zieht die Datei aber bei jedem Scan vor: Änderungen, die du dort machst, setzt ein neuer Scan zurück.')} onSaved={changed} />
       </TaskCard>
 
       <Card id="ordner" title={t('Ordnerstruktur')}>
@@ -61,7 +65,7 @@ export default function LibraryAdmin() {
       </Card>
 
       {sheet === 'abs' && <GroupSheet group="abs" onClose={() => setSheet(null)} onSaved={changed} />}
-      {sheet === 'library' && <GroupSheet group="library" omit={['IMPORT_ENABLED', 'IMPORT_HARDLINK']} onClose={() => setSheet(null)} onSaved={changed} />}
+      {sheet === 'library' && <GroupSheet group="library" omit={['IMPORT_ENABLED', 'IMPORT_HARDLINK', 'WRITE_METADATA_JSON']} onClose={() => setSheet(null)} onSaved={changed} />}
     </AdminFrame>
   )
 }

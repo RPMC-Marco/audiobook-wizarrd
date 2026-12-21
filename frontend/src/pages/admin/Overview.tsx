@@ -26,7 +26,7 @@ const STATE: Record<string, [string, string]> = {
 
 /** Alle Schalter der Automatik nach Thema; Name und Wirkung stehen auf der Themenseite. Aufgabe: Schlüssel des Laufs (für Fehler). */
 export const SWITCHES: { place: PlaceKey; items: { sw: SwitchKey; label: string; task: string }[] }[] = [
-  { place: 'bibliothek', items: [{ sw: 'auto_import', label: t('Bestandene Bücher selbst ablegen'), task: 'verify' }] },
+  { place: 'bibliothek', items: [{ sw: 'auto_import', label: t('Bestandene Bücher selbst ablegen'), task: 'verify' }, { sw: 'auto_abs_match', label: t('Nach der Ablage in Audiobookshelf matchen'), task: 'abs_match' }] },
   { place: 'laden', items: [
     { sw: 'auto_search', label: t('Automatische Suche'), task: 'auto' }, { sw: 'auto_upgrade', label: t('Qualitäts-Upgrade'), task: 'upgrade' },
     { sw: 'auto_ebook_listening', label: t('E-Books zu gehörten Serien und To Read'), task: 'ebook_auto' }, { sw: 'auto_ebook', label: t('E-Books zu allen übrigen Hörbüchern'), task: 'ebook_auto' },
@@ -35,7 +35,7 @@ export const SWITCHES: { place: PlaceKey; items: { sw: SwitchKey; label: string;
   { place: 'bestand', items: [
     { sw: 'auto_convert', label: t('MP3 zu M4B umwandeln'), task: 'convert' }, { sw: 'auto_chapters', label: t('Kapitel ergänzen'), task: 'chapters' },
     { sw: 'auto_asin', label: t('ASIN abgleichen'), task: 'asin' }, { sw: 'auto_embed', label: t('Metadaten in die Dateien schreiben'), task: 'embed' },
-    { sw: 'auto_integrity', label: t('Bestand auf Schäden prüfen'), task: 'integrity' },
+    { sw: 'auto_integrity', label: t('Bestand auf Schäden prüfen'), task: 'integrity' }, { sw: 'auto_libsplit', label: t('Sammelbände im Bestand aufteilen'), task: 'libsplit' },
   ] },
   { place: 'erweitern', items: [{ sw: 'auto_author_series', label: t('Serien gehörter Autoren aufnehmen'), task: 'author_series' }] },
   { place: 'system', items: [{ sw: 'notify', label: t('Meldungen über ntfy und Webhook'), task: 'notify' }, { sw: 'update_check', label: t('Neue ABW-Version melden'), task: 'updates' }] },

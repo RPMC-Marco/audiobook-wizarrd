@@ -314,7 +314,11 @@ def finish(progress=lambda msg: None) -> int:
 
 
 def auto(progress=lambda msg: None) -> str:
-    """Zyklische Aufgabe: abschliessen, dann höchstens drei neue Sammelbände planen und, wenn sicher, aufteilen."""
+    """Zyklische Aufgabe: abschliessen, dann höchstens drei neue Sammelbände planen und, wenn sicher, aufteilen.
+    Ausgeschaltet (auto_libsplit) werden auch schon aufgeteilte Sammelbände nicht abgeschlossen: die Bände warten wie
+    sonst auf Prüfung und Ablage, der Sammelband bleibt liegen."""
+    if db.setting("auto_libsplit") != "1":
+        return "Sammelbände aufteilen ist ausgeschaltet"
     if restructure.busy():
         return "Wartet, bis der Sammelumzug fertig ist"
     moved = finish(progress)
@@ -330,7 +334,9 @@ def auto(progress=lambda msg: None) -> str:
 def overview() -> list[dict]:
     c = db.conn()
     out = []
-    for j in c.execute("SELECT j.*, b.abs_item_id, b.cover_url FROM libsplit_job j LEFT JOIN book b ON b.id=j.book_id ORDER BY j.at DESC").fetchall():
+    # «kept»: von Hand auf «Nicht aufteilen» gesetzt; bleibt so und erscheint nicht mehr
+    for j in c.execute("SELECT j.*, b.abs_item_id, b.cover_url, e.series_id FROM libsplit_job j LEFT JOIN book b ON b.id=j.book_id"
+                       " LEFT JOIN edition e ON e.id=b.edition_id WHERE j.state<>'kept' ORDER BY j.at DESC").fetchall():
         kids = [dict(r) for r in c.execute("SELECT d.id, d.state, b.title, b.sequence FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=?"
                                            " ORDER BY b.seq", (j["parent_id"],))] if j["parent_id"] else []
         out.append({**dict(j), "children": kids})

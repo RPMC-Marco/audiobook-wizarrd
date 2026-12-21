@@ -521,6 +521,13 @@ links only work within one file system **and one mount**: mount a common parent 
 the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `LIBRARY_FR_ROOT`, `LIBRARY_NL_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
 as with Sonarr. With separate mounts ABW copies instead. Both are also available as `ABW_TORRENT_SEED=1` and `ABW_IMPORT_HARDLINK=1`.
 
+**Leaving metadata to Audiobookshelf:** ABW writes a small `metadata.json` (series, volume number, ASIN) into every book folder
+it files, so Audiobookshelf picks them up on the first scan. Audiobookshelf prefers that file on every later scan, so edits made
+in Audiobookshelf come back after a rescan. Turn off *Write metadata.json into the book folder* (*Admin → Library & import*, or
+`ABW_WRITE_METADATA_JSON=0`) to keep metadata in Audiobookshelf only. *Match in Audiobookshelf after import* (same page) and
+*Split omnibus editions in the library* (*Admin → Maintain library*) have their own switches as well. Without *ABW may put books into the
+library* (`ABW_IMPORT_ENABLED`) ABW does not write to the library at all, folder moves included.
+
 ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed. New folders and files get the permissions of `UMASK` (default `022`: only ABW's user may change them; `000` as on Unraid lets everyone, e.g. over SMB). Folders created before keep their permissions; on Unraid fix them with *Tools → New Permissions* or `chmod -R a+rwX <folder>`.
 
 ### Services

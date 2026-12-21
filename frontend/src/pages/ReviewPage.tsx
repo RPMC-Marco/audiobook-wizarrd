@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, ChevronDown, FolderInput, Info, Link2, Loader2, RotateCcw, Scissors, Search, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, ChevronDown, FolderInput, Info, Link2, Loader2, RotateCcw, Scissors, Search, Trash2, X } from 'lucide-react'
 import { api, fmtDateTime, useData, type Book } from '../api'
 import { SearchDialog } from '../SearchDialog'
 import { ManualImport } from '../ManualImport'
@@ -21,7 +21,7 @@ interface Dl {
 interface Unsure { book_id: number; title: string; sequence: string | null; lang: string; series: string | null; series_id: number | null; unsure: number; last_search: string; cover: string | null; users?: string[] }
 interface Bundle {
   book_id: number; title: string; rel_path: string; lang: string; state: 'split' | 'done' | 'partial' | 'unsafe' | 'skipped'; message: string
-  at: string; cover: string | null; children: { id: number; state: string; title: string; sequence: string | null }[]
+  at: string; cover: string | null; series_id: number | null; children: { id: number; state: string; title: string; sequence: string | null }[]
 }
 interface Review { decide: Dl[]; unsure: Unsure[]; active: Dl[]; history: Dl[]; bundles: Bundle[]; counts: Record<Exclude<Tab, 'pairs' | 'manual'>, number> }
 interface Side { edition_id: number; series_id: number; name: string; lang: string; owned: number; count: number; hours: number; cover: string | null }
@@ -206,9 +206,10 @@ function BundleRow({ b, onChange }: { b: Bundle; onChange: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const st = BUNDLE[b.state]
-  const retry = async () => {
+  const act = async (what: 'retry' | 'keep') => {
+    if (what === 'keep' && !await ask(t('«{{v0}}» nicht aufteilen? Der Sammelband bleibt, wie er ist, und erscheint hier nicht mehr.', { v0: b.title }), t('Nicht aufteilen'))) return
     setBusy(true); setErr(null)
-    try { await api(`/libsplit/${b.book_id}/retry`, { method: 'POST' }); onChange() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await api(`/libsplit/${b.book_id}/${what}`, { method: 'POST' }); onChange() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <li className="flex gap-3 rounded-xl border border-line bg-surface p-3">
@@ -216,7 +217,8 @@ function BundleRow({ b, onChange }: { b: Bundle; onChange: () => void }) {
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex flex-wrap items-center gap-2"><LangTag lang={b.lang} /><Badge status={st.status} label={st.label} /></div>
         <p className="truncate text-sm text-muted">{b.rel_path.split('/')[0]}</p>
-        <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">{b.title}</h3>
+        <h3 className="mt-0.5 font-[family-name:var(--font-sans)] text-base font-semibold leading-snug tracking-normal">
+          {b.series_id ? <Link to={`/serie/${b.series_id}`} className="hover:text-accent">{b.title}</Link> : b.title}</h3>
         <p className="mt-1 break-words text-xs text-muted">{b.message}</p>
         {b.children.length > 0 && (
           <ul className="mt-2 space-y-0.5 text-xs">
@@ -226,8 +228,10 @@ function BundleRow({ b, onChange }: { b: Bundle; onChange: () => void }) {
         )}
         <p className="tabular mt-1 text-xs text-faint">{fmtDateTime(b.at)}</p>
         {(b.state === 'unsafe' || b.state === 'skipped') && (
-          <div className="mt-2"><Button disabled={busy} onClick={retry} title={t('Beim nächsten Lauf neu planen, z. B. nachdem Audible oder der Bestand sich geändert hat')}>
-            {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />}{t('Neu prüfen')}</Button></div>
+          <div className="mt-2 flex flex-wrap gap-2"><Button disabled={busy} onClick={() => act('retry')} title={t('Beim nächsten Lauf neu planen, z. B. nachdem Audible oder der Bestand sich geändert hat')}>
+            {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />}{t('Neu prüfen')}</Button>
+            <Button disabled={busy} onClick={() => act('keep')} title={t('Sammelband so lassen; ABW schlägt ihn nicht wieder vor')}>
+              <Ban size={15} aria-hidden />{t('Nicht aufteilen')}</Button></div>
         )}
         {err && <p className="mt-1 text-xs" style={{ color: 'var(--bad)' }}>{err}</p>}
       </div>

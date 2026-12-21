@@ -9,6 +9,11 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.23.0', items: [
+      { text: t('Neue Schalter für metadata.json, das Matchen nach der Ablage und das Aufteilen von Sammelbänden. Ordner verschiebt ABW nur mit freigeschalteter Ablage und wartet dabei nicht mehr auf Audiobookshelf.'), admin: true },
+      { text: t('Sammelbände: «Nicht aufteilen» blendet einen unsicheren Fall dauerhaft aus, der Titel führt zur Serie. Die Seriensuche findet auch Buchtitel.') },
+      { text: t('Ordner mit Umlauten, die das NAS zerlegt speichert, lassen sich wieder verschieben.'), admin: true },
+    ] },
     { version: '0.22.2', items: [
       { text: t('Unraid und Freigaben: ABW beachtet jetzt die Variable UMASK. Mit UMASK=000 lassen sich neue Ordner in der Bibliothek auch über das Netzwerk umbenennen und verschieben.'), admin: true },
     ] },

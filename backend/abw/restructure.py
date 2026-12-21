@@ -20,7 +20,8 @@ from . import config, db, folders, importer, libraries
 
 ACTIVE = ("queued", "downloading", "arrived", "verified", "review", "imported")
 PER_BATCH = 25
-WAIT = 20  # Sekunden, die ABW auf die Meldung von Audiobookshelf wartet
+WAIT = 3  # Sekunden, die ein Umzug auf die Meldung von Audiobookshelf wartet
+LATER = 120  # Sekunden, die ABW danach im Hintergrund weiter wartet (etwa ohne Ordner-Wächter auf NFS)
 LIST_LIMIT = 300
 
 FILE_TASKS = ("convert", "chapters", "embed", "libsplit", "upgrade")  # Aufgaben, die Dateien im Bestand anfassen
@@ -31,6 +32,9 @@ SUMMARY_AGE = 1800  # Sekunden; die Prüfung liest den ganzen Bestand und dauert
 _summary: tuple[float, dict] | None = None
 _lock = threading.Lock()
 _thread: threading.Thread | None = None
+_later: list[dict] = []  # Umzüge, deren neuen Ort Audiobookshelf noch nicht gemeldet hat
+_later_lock = threading.Lock()
+_later_thread: threading.Thread | None = None
 
 
 def _now() -> str:
@@ -147,7 +151,7 @@ def overview(limit: int = LIST_LIMIT) -> dict:
     return {"scheme_series": config.FOLDER_SERIES, "scheme_single": config.FOLDER_SINGLE, "total": len(books),
             "fits": len(books) - len(props) - len(hidden), "ready_count": len(ready), "kinds": kinds, "blocked_count": len(blocked),
             "ready": ready[:limit], "blocked": blocked[:limit], "ignored": hidden[:limit], "ignored_count": len(hidden),
-            "moved": moved, "job": job()}
+            "moved": moved, "job": job(), "writable": config.IMPORT_ENABLED}
 
 
 def summary() -> dict:
@@ -206,10 +210,73 @@ def _essentials(meta: dict) -> dict:
             "series": [{"name": x.get("name"), "sequence": x.get("sequence")} for x in meta.get("series") or []]}
 
 
+def on_disk(root: Path, rel: str) -> Path:
+    """Pfad, wie er auf der Platte steht. Audiobookshelf und die Datenbank schreiben Umlaute zusammengesetzt (NFC),
+    manche Freigaben (macOS, einige NAS) speichern sie zerlegt (NFD); dann gilt der Eintrag mit gleicher NFC-Form."""
+    path = root
+    for part in Path(rel).parts:
+        if not (path / part).exists() and path.is_dir():
+            want = unicodedata.normalize("NFC", part)
+            part = next((x.name for x in path.iterdir() if unicodedata.normalize("NFC", x.name) == want), part)
+        path = path / part
+    return path
+
+
+def _confirm(http: httpx.Client, book: dict, new_rel: str, keep: dict) -> bool:
+    """Führt Audiobookshelf das Buch unter dem neuen Ordner? Dann Titel, Autoren und Serie wie vor dem Umzug sichern:
+    ohne eigene Metadaten-Datei könnte Audiobookshelf sie aus den neuen Ordnernamen lesen."""
+    try:
+        now = _abs_item(http, book["abs_item_id"])
+    except httpx.HTTPError:
+        return False
+    if _norm(now.get("relPath")) != _norm(new_rel):
+        return False
+    if _essentials(now.get("media", {}).get("metadata", {})) != keep:
+        http.patch(f"/api/items/{book['abs_item_id']}/media", json={"metadata": keep}).raise_for_status()
+    return True
+
+
+def _confirm_later(book: dict, new_rel: str, keep: dict) -> None:
+    global _later_thread
+    with _later_lock:
+        _later.append({"book": book, "new_rel": new_rel, "keep": keep, "until": time.monotonic() + LATER})
+        if _later_thread is None:
+            _later_thread = threading.Thread(target=_run_later, daemon=True, name="abw-umzug-abs")
+            _later_thread.start()
+
+
+def _run_later() -> None:
+    """Wartet im Hintergrund auf Audiobookshelf, damit ein Umzug nicht an der Meldung hängt."""
+    global _later_thread
+    while True:
+        time.sleep(2)
+        with _later_lock:
+            if not _later:
+                _later_thread = None
+                return
+            todo = list(_later)
+        done = []
+        try:
+            with abs_mod._client() as http:
+                for x in todo:
+                    if _confirm(http, x["book"], x["new_rel"], x["keep"]):
+                        db.conn().execute("UPDATE folder_move SET abs_ok=1 WHERE book_id=? AND new_rel=? AND abs_ok=0",
+                                          (x["book"]["id"], x["new_rel"]))
+                        done.append(x)
+        except Exception:  # noqa: BLE001  der nächste Bestandsabgleich holt den Pfad ohnehin nach
+            pass
+        with _later_lock:
+            for x in todo:
+                if x in done or time.monotonic() > x["until"]:
+                    _later.remove(x)
+
+
 def _move(book: dict, old_rel: str, new_rel: str) -> dict:
     """Ordner verschieben und Audiobookshelf den neuen Ort melden. Liefert {abs_ok, text}."""
+    if not config.IMPORT_ENABLED:
+        raise PermissionError("ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)")
     root = libraries.root(book)
-    src, dst = root / old_rel, root / new_rel
+    src, dst = on_disk(root, old_rel), root / new_rel
     if not root.is_dir():
         raise ValueError("Die Bibliothek ist nicht eingebunden")
     if not src.is_dir():
@@ -232,27 +299,17 @@ def _move(book: dict, old_rel: str, new_rel: str) -> dict:
             raise ValueError(f"Verschieben nicht möglich: {exc.strerror or exc}")
         _prune(src.parent, root)
         abs_mod.scan(book["lang"], dst)
-        ok = False
         deadline = time.monotonic() + WAIT
-        while True:
-            try:
-                now = _abs_item(http, book["abs_item_id"])
-                ok = _norm(now.get("relPath")) == _norm(new_rel)
-            except httpx.HTTPError:
-                now = None
-            if ok or time.monotonic() > deadline:
-                break
-            time.sleep(2)
-        if ok and now is not None:
-            # Ohne eigene Metadaten-Datei könnte Audiobookshelf Serie oder Titel aus den neuen Ordnernamen lesen
-            if _essentials(now.get("media", {}).get("metadata", {})) != keep:
-                http.patch(f"/api/items/{book['abs_item_id']}/media", json={"metadata": keep}).raise_for_status()
+        while not (ok := _confirm(http, book, new_rel, keep)) and time.monotonic() <= deadline:
+            time.sleep(1)
+    if not ok:
+        _confirm_later(book, new_rel, keep)
     c = db.conn()
     c.execute("UPDATE book SET rel_path=? WHERE id=?", (new_rel, book["id"]))
     c.execute("UPDATE book SET pre_path=? WHERE id=? AND pre_path=?", (new_rel, book["id"], old_rel))
     c.execute("UPDATE download SET imported_to=? WHERE book_id=? AND imported_to=?", (str(dst), book["id"], str(src)))
     text = ("Verschoben; Audiobookshelf führt das Buch unter dem neuen Ordner weiter" if ok else
-            "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, der nächste Bestandsabgleich prüft es")
+            "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter")
     return {"abs_ok": ok, "text": text, "src": str(src), "dst": str(dst)}
 
 
@@ -305,6 +362,8 @@ def move_all(kind: str) -> dict:
 
 def _start(target, arg, total: int) -> None:
     global _thread
+    if not config.IMPORT_ENABLED:
+        raise ValueError("ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)")
     with _lock:
         if _job["running"]:
             raise ValueError("Ein Sammelumzug läuft schon")
@@ -361,7 +420,7 @@ def _move_each(ids: list[int], plan: dict[int, dict], settle: bool = False) -> N
         try:
             move(bid, plan)
             _job["done"] += 1
-        except (ValueError, LookupError, OSError, httpx.HTTPError) as exc:
+        except (ValueError, LookupError, OSError, PermissionError, httpx.HTTPError) as exc:
             _job["failed"].append({"book_id": bid, "title": titles.get(bid), "error": str(exc)})
     failed = _job["failed"]
     _job["text"] = f"{_job['done']} verschoben, {len(failed)} nicht: {failed[0]['error']}" if failed else f"{_job['done']} verschoben"

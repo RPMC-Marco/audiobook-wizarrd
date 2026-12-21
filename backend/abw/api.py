@@ -265,6 +265,16 @@ def series_sync():
     return {**st, **(audible.SYNC if st["running"] else {"done": 0, "total": 0})}
 
 
+@app.get("/api/series/titles")
+def series_by_title(q: str = ""):
+    """Serien, in denen ein Band mit diesem Titel vorkommt: die Serienliste selbst kennt nur Serien- und Autorennamen."""
+    needle = q.strip().casefold()
+    if len(needle) < 3:
+        return {"series": []}
+    rows = db.conn().execute("SELECT DISTINCT e.series_id, b.title FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id IS NOT NULL")
+    return {"series": sorted({r["series_id"] for r in rows if needle in (r["title"] or "").casefold()})}
+
+
 @app.get("/api/series")
 def series_list(request: Request):
     return [{**public(s), "sort": db.norm(s["name"])} for s in sorted(load(request.state.user["id"]).values(), key=lambda s: db.norm(s["name"]))]
@@ -1654,6 +1664,16 @@ def libsplit_retry(book_id: int):
     return {"ok": True}
 
 
+@app.post("/api/libsplit/{book_id}/keep")
+def libsplit_keep(book_id: int):
+    """Unsicheren oder übersprungenen Sammelband nicht mehr aufteilen: er bleibt, wie er ist, und kommt nicht wieder."""
+    c = db.conn()
+    if not c.execute("UPDATE libsplit_job SET state='kept', message='Nicht aufteilen (von Hand)', at=? WHERE book_id=? AND state IN ('unsafe','skipped')",
+                     (datetime.now(timezone.utc).isoformat(), book_id)).rowcount:
+        raise HTTPException(409, "Dieser Sammelband wird gerade aufgeteilt oder ist schon fertig")
+    return {"ok": True}
+
+
 @app.get("/api/review/count")
 def review_count():
     c = db.conn()
@@ -1791,6 +1811,8 @@ class Automation(BaseModel):
     auto_embed: bool | None = None
     auto_upgrade: bool | None = None
     auto_asin: bool | None = None
+    auto_libsplit: bool | None = None
+    auto_abs_match: bool | None = None
     update_check: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
@@ -1805,7 +1827,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "update_check"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_libsplit", "auto_abs_match", "update_check"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:

@@ -43,6 +43,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "FOLDER_SERIES", "{series}/<Book {seq} - >{title}")
     monkeypatch.setattr(config, "FOLDER_SINGLE", "Standalone - {author}/{title}")
     monkeypatch.setattr(config, "FOLDER_SAFE", False)
+    monkeypatch.setattr(config, "IMPORT_ENABLED", True)
     fake = FakeAbs()
     monkeypatch.setattr(abs_mod, "_client", lambda: fake)
 
@@ -55,6 +56,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setattr(abs_mod, "scan", scan)
     monkeypatch.setattr(restructure.time, "sleep", lambda s: None)
     monkeypatch.setattr(restructure, "WAIT", 0)
+    monkeypatch.setattr(restructure, "LATER", 0)
     return root, fake
 
 
@@ -274,3 +276,45 @@ def test_kurzfassung_fuer_die_uebersicht(lib, monkeypatch):
     monkeypatch.setattr(restructure, "overview", real)
     restructure.ignore(bid)
     assert restructure.summary()["ready_count"] == first["ready_count"] - 1  # nach einer Änderung neu gezählt
+
+
+def test_ohne_ablage_schalter_verschiebt_abw_nichts(lib, monkeypatch):
+    root, fake = lib
+    bid, _, _ = add_book(root, fake, "Locked", "Elsewhere/Locked", series="Locked Saga", seq="1")
+    monkeypatch.setattr(config, "IMPORT_ENABLED", False)
+    with pytest.raises(PermissionError):
+        restructure.move(bid)
+    with pytest.raises(ValueError, match="ABW_IMPORT_ENABLED"):
+        restructure.move_many([bid])
+    assert (root / "Elsewhere/Locked/a.m4b").exists() and not restructure.overview()["writable"]
+
+
+def test_ordner_mit_zerlegten_umlauten_wird_gefunden(lib):
+    import unicodedata
+    root, fake = lib
+    rel = "Rowling misc/Die Märchen von Beedle dem Barden"
+    bid, item, follow_old = add_book(root, fake, "Die Märchen von Beedle dem Barden", "tmp-beedle", series="Hogwarts Library", seq="3")
+    nfd = root / unicodedata.normalize("NFD", rel)  # so speichern manche NAS den Namen
+    nfd.parent.mkdir(parents=True)
+    (root / "tmp-beedle").rename(nfd)
+    db.conn().execute("UPDATE book SET rel_path=? WHERE id=?", (rel, bid))
+    fake.items[item].update(relPath=rel, _dir=rel)
+    follow_old()
+    restructure.move(bid)
+    assert (root / "Hogwarts Library/Book 3 - Die Märchen von Beedle dem Barden/a.m4b").exists()
+    assert not (root / "Rowling misc").exists()
+
+
+def test_audiobookshelf_bestaetigt_spaeter_im_hintergrund(lib, monkeypatch):
+    root, fake = lib
+    bid, item, _ = add_book(root, fake, "Late", "Elsewhere/Late", series="Late Saga", seq="2")
+    fake.follow = False
+    monkeypatch.setattr(restructure, "LATER", 5)
+    r = restructure.move(bid)
+    assert not r["abs_ok"] and "Hintergrund" in r["text"]
+    thread = restructure._later_thread
+    fake.items[item]["relPath"] = "Late Saga/Book 2 - Late"  # der Scan kommt später doch an
+    fake.items[item]["media"]["metadata"]["series"] = [{"name": "Late Saga", "sequence": None}]
+    thread.join(10)
+    assert db.conn().execute("SELECT abs_ok FROM folder_move WHERE book_id=?", (bid,)).fetchone()[0] == 1
+    assert fake.items[item]["media"]["metadata"]["series"] == [{"name": "Late Saga", "sequence": "2"}]
