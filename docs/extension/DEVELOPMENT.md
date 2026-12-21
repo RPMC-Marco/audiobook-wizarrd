@@ -1,6 +1,6 @@
 # Development and releases
 
-Live baseline remains official **v0.17.2** with extended release `ext-v0.2.0`. Local W03 candidate is official **v0.22.1** on `sync/upstream-v0.22.1`. Remotes:
+Live baseline remains official **v0.17.2** with extended release `ext-v0.2.0`. The prepared **v0.22.1** candidate is extended release `ext-v0.3.0`. Remotes:
 
 - `origin` — this fork
 - `upstream` — `moritzfrey95-beep/audiobook-wizarrd` (fetch only; push is disabled)
@@ -41,9 +41,9 @@ The workflow token stays read-only.
 
 ## First extension candidate
 
-Upstream is `0.17.2`. The extension version is `0.1.1`, mode `preview`. Published image tags include `ext-v0.1.0` through `ext-v0.2.0`. Personal acceptance notes stay outside this repository.
+Upstream is `0.22.1`. The remaining extension version is `0.2.0`, mode `preview`. Published image tags include `ext-v0.1.0` through `ext-v0.3.0` after that tag is published. Personal acceptance notes stay outside this repository.
 
-`ABW_EXT=0` removes the extension tools and leaves the core bugfixes in place. Those fixes are not behind the extension switch.
+`ABW_EXT=0` removes only the remaining custom tools. Native listening tools stay.
 
 ## License
 

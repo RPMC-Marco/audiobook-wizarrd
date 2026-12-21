@@ -1,8 +1,8 @@
 # AudioBook Wizarrd — Upstream synchronization assessment
 
-## W03 local candidate — 20 December 2026
+## W03 candidate — 20 December 2026
 
-Integration candidate only. Local branch `sync/upstream-v0.22.1`. Not merged to `dev`, not tagged, not published, not deployed.
+Prepared extended release `ext-v0.3.0` from branch `sync/upstream-v0.22.1`. Production remains `ext-v0.2.0` until a later approved deploy. The `release` branch is unchanged.
 
 Pinned upstream: annotated tag `v0.22.1` → `a97b8dd6c540883dc3095ed5b4999684fcc06e6a`. Latest server tag at verification. `upstream/main` is one CI-only commit ahead (`6a838b0`, trash-folder test). GitHub Releases currently publish Android `app-v*` tags, not server Release objects.
 

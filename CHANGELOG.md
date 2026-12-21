@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.3.0] - 2026-12-20
 
-Local candidate on upstream **0.22.1**. Not tagged, not published, not deployed.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.0`. AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0**. Review commit `4f10718`. Rollback is `ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
-- Adopt native personal and administrator MCP tools from upstream
-- Keep caller-scoped MCP `library_stats`, explicit `listening_overview` `scope=all`, linked API-key identity, technical retry, RD Inventory, and `unar`
+- Upstream 0.17.2 → 0.22.1, including native personal and administrator MCP tools
 - Remaining custom tools: `list_series`, `catalogue_status`, and metadata/chapter previews
+- MCP `library_stats` hours stay on the authenticated linked account; administrators use `listening_overview` with `scope=all`
+- Linked API-key identity, technical retry, RD Inventory, and `unar` remain
+- Integrity partial-replace test isolates `LIBRARY_TRASH` so Linux CI does not write to `/library-root`
 
 ## [0.2.0] - 2026-12-18
 

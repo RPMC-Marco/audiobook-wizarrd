@@ -1,8 +1,8 @@
 # Extension release candidate
 
-Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**.
+Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.0**.
 
-This is a local candidate on `sync/upstream-v0.22.1`. It is not tagged, not published, and not deployed. Production remains `ext-v0.2.0` on upstream 0.17.2.
+This candidate is prepared for tag `ext-v0.3.0`. Production remains `ext-v0.2.0` on upstream 0.17.2 until a later approved deploy.
 
 ## Included
 
@@ -13,13 +13,13 @@ This is a local candidate on `sync/upstream-v0.22.1`. It is not tagged, not publ
 - Technical retry of grab failures that never reached audio verification.
 - RD Inventory plugin with `unar` safety checks beside native `bsdtar`.
 
-## Validation still required before a tag
+## Validation
 
-Linux Extension CI: pytest, frontend build, Docker image with `unar`/`lsar`/`bsdtar`, gitleaks, privacy scan. Windows results are not a substitute.
+Linux Extension CI on the candidate: pytest, frontend build, Docker image with `unar`/`lsar`/`bsdtar`, gitleaks, privacy scan. Windows results are not a substitute.
 
 ## Image plan
 
-A later approved `ext-v*` tag would run `.github/workflows/release-image.yml`. No `latest` tag and no deploy step. Record the digest before any host is pointed at it.
+Tag `ext-v0.3.0` runs `.github/workflows/release-image.yml`. No `latest` tag and no deploy step. Record the digest before any host is pointed at it.
 
 ## Rollback shape
 
