@@ -9,6 +9,9 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.22.2', items: [
+      { text: t('Unraid und Freigaben: ABW beachtet jetzt die Variable UMASK. Mit UMASK=000 lassen sich neue Ordner in der Bibliothek auch über das Netzwerk umbenennen und verschieben.'), admin: true },
+    ] },
     { version: '0.22.1', items: [
       { text: t('Besser lesbar: Nebentexte haben mehr Kontrast, kleine Texte wachsen mit der Schriftgrösse des Geräts mit, und auf «Hören» behalten Titel bei grosser Schrift ihren Platz.') },
       { text: t('Verwaltung › VPN: optionaler Status und Ein/Aus/Neu verbinden für den bestehenden Tunnel, nur für Administratoren.'), admin: true },

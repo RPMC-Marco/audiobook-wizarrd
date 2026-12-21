@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.22.1-d23a63)
+![Version](https://img.shields.io/badge/version-0.22.2-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -397,6 +397,7 @@ services:
     environment:
       PUID: 1000          # user that owns your library and download folders
       PGID: 1000
+      # UMASK: "002"     # optional: group may change new library folders (000 = everyone)
       TZ: Europe/Berlin   # your time zone; listening stats and the heat map use it
     volumes:
       - ./data:/data
@@ -417,7 +418,7 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-AudioBook-Wizarrd.xml \
 ```
 
 Then *Docker → Add Container*, pick **AudioBook-Wizarrd** under *Template* and click *Apply*. App data goes to
-`/mnt/user/appdata/audiobook-wizarrd`, ABW runs as `nobody:users` (99:100) like your other containers. The library share is
+`/mnt/user/appdata/audiobook-wizarrd`, ABW runs as `nobody:users` (99:100) with `UMASK=000` like your other containers, so you can rename and move its folders over SMB. The library share is
 optional and only needed for importing.
 
 ### Option 2: build from source
@@ -520,7 +521,7 @@ links only work within one file system **and one mount**: mount a common parent 
 the library folders and the torrent folder (`LIBRARY_EN_ROOT`, `LIBRARY_DE_ROOT`, `LIBRARY_FR_ROOT`, `LIBRARY_NL_ROOT`, `TORRENT_COMPLETE_ROOT`) at folders inside it,
 as with Sonarr. With separate mounts ABW copies instead. Both are also available as `ABW_TORRENT_SEED=1` and `ABW_IMPORT_HARDLINK=1`.
 
-ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed.
+ABW runs as `ABW_UID:ABW_GID` (Compose, default `1000:1000`) or as `PUID:PGID` (prebuilt image, e.g. `99:100` on Unraid) – make sure that user may read the download folders and write to the library. With `PUID`, ABW takes ownership of `/data` on start; other folders are never changed. New folders and files get the permissions of `UMASK` (default `022`: only ABW's user may change them; `000` as on Unraid lets everyone, e.g. over SMB). Folders created before keep their permissions; on Unraid fix them with *Tools → New Permissions* or `chmod -R a+rwX <folder>`.
 
 ### Services
 
