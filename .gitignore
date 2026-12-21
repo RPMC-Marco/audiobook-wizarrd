@@ -17,6 +17,8 @@ secrets/
 *.db-shm
 security/denylist.local
 docs/private/
+_imported/
+infra/
 phase3/
 intelligence.json
 **/*listening*.json
