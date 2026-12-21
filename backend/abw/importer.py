@@ -185,13 +185,19 @@ def same_volume(folder_name: str, seq: str) -> bool:
 KEEP_EXISTING = {"metadata.json", "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg"}
 
 
+def _natural(text: str) -> list:
+    return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", text)]
+
+
 def flat_names(files) -> dict[str, str]:
     """Dateiname im Buchordner je Datei des Downloads (abgelegt wird flach). Gleiche Namen in Unterordnern
-    («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3»): dann bekommen alle Dateien in Unterordnern die Nummer des Ordners
+    («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3») oder Namen, die flach anders sortieren als in ihren Ordnern
+    («1/01-19 ….mp3», «3/01-16 ….mp3»): dann bekommen alle Dateien in Unterordnern die Nummer des Ordners
     vorangestellt, so bleibt die Reihenfolge."""
     rels = [str(f) for f in files]
     names = [Path(r).name for r in rels]
-    dup = len(set(names)) < len(names)
+    audio = [r for r in rels if Path(r).suffix.lower() in verify.AUDIO]
+    dup = len(set(names)) < len(names) or sorted(audio, key=_natural) != sorted(audio, key=lambda r: _natural(Path(r).name))
     out = {}
     for r in rels:
         n, parent = Path(r).name, Path(r).parent.name

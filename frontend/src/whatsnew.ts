@@ -9,6 +9,9 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.23.1', items: [
+      { text: t('Hörbücher aus mehreren CD-Ordnern behalten beim Ablegen ihre Reihenfolge, auch wenn die Dateinamen in jedem Ordner neu zählen.'), admin: true },
+    ] },
     { version: '0.23.0', items: [
       { text: t('Neue Schalter für metadata.json, das Matchen nach der Ablage und das Aufteilen von Sammelbänden. Ordner verschiebt ABW nur mit freigeschalteter Ablage und wartet dabei nicht mehr auf Audiobookshelf.'), admin: true },
       { text: t('Sammelbände: «Nicht aufteilen» blendet einen unsicheren Fall dauerhaft aus, der Titel führt zur Serie. Die Seriensuche findet auch Buchtitel.') },

@@ -55,3 +55,6 @@ def test_gleiche_dateinamen_in_cd_ordnern():
     assert names == {"Buch CD 1/01 Track 1.mp3": "01 - 01 Track 1.mp3", "Buch CD 1/02 Track 2.mp3": "01 - 02 Track 2.mp3",
                      "Buch CD 2/01 Track 1.mp3": "02 - 01 Track 1.mp3", "cover.jpg": "cover.jpg"}
     assert importer.flat_names(["a/x.mp3", "b/y.mp3"]) == {"a/x.mp3": "x.mp3", "b/y.mp3": "y.mp3"}  # ohne Doppel bleibt alles
+    # Eindeutige Namen, die flach durcheinander kämen (CD 3 vor CD 1): Ordnernummer voran
+    cds = importer.flat_names(["1/01-19-Buch.mp3", "1/02-19-Buch.mp3", "3/01-16-Buch.mp3", "cover.jpg"])
+    assert cds == {"1/01-19-Buch.mp3": "01 - 01-19-Buch.mp3", "1/02-19-Buch.mp3": "01 - 02-19-Buch.mp3", "3/01-16-Buch.mp3": "03 - 01-16-Buch.mp3", "cover.jpg": "cover.jpg"}

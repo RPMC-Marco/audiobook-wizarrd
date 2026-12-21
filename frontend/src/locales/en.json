@@ -2666,5 +2666,6 @@
  "Übernimmt Cover, Beschreibung und weitere Angaben von Audible. Serie und ASIN bleiben, Übersetzer und Herausgeber kommen nicht zu den Autoren.": "Takes the cover, description and other details from Audible. Series and ASIN stay; translators and editors are not added as authors.",
  "Neue Schalter für metadata.json, das Matchen nach der Ablage und das Aufteilen von Sammelbänden. Ordner verschiebt ABW nur mit freigeschalteter Ablage und wartet dabei nicht mehr auf Audiobookshelf.": "New switches for metadata.json, matching after import and splitting omnibus editions; folders move only with import enabled and no longer wait for Audiobookshelf.",
  "Sammelbände: «Nicht aufteilen» blendet einen unsicheren Fall dauerhaft aus, der Titel führt zur Serie. Die Seriensuche findet auch Buchtitel.": "Omnibus editions: “Don’t split” hides an unclear case for good, and the title links to the series. Series search now also finds book titles.",
- "Ordner mit Umlauten, die das NAS zerlegt speichert, lassen sich wieder verschieben.": "Folders with accented characters that the NAS stores decomposed can be moved again."
+ "Ordner mit Umlauten, die das NAS zerlegt speichert, lassen sich wieder verschieben.": "Folders with accented characters that the NAS stores decomposed can be moved again.",
+ "Hörbücher aus mehreren CD-Ordnern behalten beim Ablegen ihre Reihenfolge, auch wenn die Dateinamen in jedem Ordner neu zählen.": "Audiobooks from several CD folders keep their order when filed, even when file names restart in each folder."
 }
