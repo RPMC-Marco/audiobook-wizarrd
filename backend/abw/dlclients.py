@@ -92,6 +92,12 @@ class NZBGet:
                     out[nid] = {"state": "arrived", "progress": 1.0, "path": h.get("FinalDir") or h.get("DestDir")}
         return out
 
+    def history_ids(self) -> set[str]:
+        return {str(h.get("NZBID")) for h in self.call("history", False) or []}
+
+    def history_delete(self, ids: set[str]) -> None:
+        self.call("editqueue", "HistoryDelete", "", [int(i) for i in ids if str(i).isdigit()])
+
     def version(self) -> str:
         return str(self.call("version") or "")
 

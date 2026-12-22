@@ -9,6 +9,16 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.26.0', items: [
+      { text: t('Handimport: Einzelne M4B-, M4A- und EPUB-Dateien direkt im Eingangs- oder Download-Ordner erscheinen jetzt als eigenes Buch, eine MP3 nur, wenn sie dort allein liegt.'), admin: true },
+      { text: t('Neuer Schalter «Originale im Eingang nach dem Import entfernen» (aus): Ist das Buch in Audiobookshelf, wandert der Quellordner in den Papierkorb des Eingangs. Braucht einen beschreibbar eingebundenen Eingang.'), admin: true },
+    ] },
+    { version: '0.25.0', items: [
+      { text: t('E-Books: Liegt im Hörbuch-Download ein EPUB, kommt es beim Ablegen mit in den Buchordner. Beim Ersetzen bleibt das E-Book des alten Ordners erhalten.'), admin: true },
+      { text: t('Handimport: Ordner, in denen nur ein E-Book liegt, erscheinen jetzt auch. Das EPUB kommt in den Ordner des Hörbuchs im Bestand.'), admin: true },
+      { text: t('Neue Schalter unter Suchen & Laden: den Verlauf von SABnzbd oder NZBGet nach abgeschlossenen Aufträgen leeren und Ordner aus dem Eingang mit eindeutiger Zuordnung automatisch übernehmen. Beide sind aus.'), admin: true },
+      { text: t('SABnzbd bekommt das NZB unter dem Buchtitel, Warnungen dort zeigen so, welches Buch gemeint ist.'), admin: true },
+    ] },
     { version: '0.24.0', items: [
       { text: t('Ablage: Einzeldateien, die das Usenet-Programm nach dem Auftrag benannt hat («abw-…»), heissen jetzt nach dem Buch. Die Ordnerprüfung findet solche Dateien im Bestand und benennt sie um.'), admin: true },
       { text: t('Handimport: Die Kopie im Download-Ordner verschwindet, sobald das Buch in Audiobookshelf angekommen ist.'), admin: true },

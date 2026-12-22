@@ -401,7 +401,7 @@ def request(book_id: int, auto: bool = False, sources: tuple = ("usenet", "extra
                 elif best["source"] == "torrent":
                     nzo = torrent.submit(best["guid"], marker, force=True)  # nicht hinter den Hörbüchern anstehen
                 else:
-                    nzo = usenet.submit(usenet.fetch_nzb(best["guid"]), marker)
+                    nzo = usenet.submit(usenet.fetch_nzb(best["guid"]), marker, f"{book['title']} (EPUB)")
             except Exception as exc:
                 result, message = "error", f"Der Download liess sich nicht starten: {exc}"[:300]
             else:
@@ -492,7 +492,7 @@ def grab(book_id: int, picked: dict) -> dict:
         extra.fetch(guid, marker)
         nzo, state = None, "arrived"
     else:
-        nzo = torrent.submit(guid, marker, force=True) if source == "torrent" else usenet.submit(usenet.fetch_nzb(guid), marker)
+        nzo = torrent.submit(guid, marker, force=True) if source == "torrent" else usenet.submit(usenet.fetch_nzb(guid), marker, f"{book['title']} (EPUB)")
     c = db.conn()
     c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, guid, size, score, marker, client_id, state, auto, created, updated,"
               " source, seq_ok, manual) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",

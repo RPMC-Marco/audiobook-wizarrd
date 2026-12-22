@@ -16,18 +16,18 @@ export interface UpdateStatus { available: boolean; current: string; latest: str
 export interface Auto {
   paused: boolean; min_free_gb: number; space: { name: string; free_gb: number; total_gb: number }[]
   auto_search: boolean; auto_import: boolean; auto_cleanup: boolean; auto_convert: boolean; auto_chapters: boolean; auto_embed: boolean
-  auto_integrity: boolean; auto_upgrade: boolean; auto_asin: boolean; auto_libsplit: boolean; auto_abs_match: boolean; update_check: boolean; update: UpdateStatus; asin: { checked: number; total: number; set: number; report: number }
+  auto_integrity: boolean; auto_upgrade: boolean; auto_asin: boolean; auto_libsplit: boolean; auto_abs_match: boolean; auto_sab_history: boolean; auto_manual_import: boolean; auto_remove_originals: boolean; import_writable: boolean; update_check: boolean; update: UpdateStatus; asin: { checked: number; total: number; set: number; report: number }
   auto_ebook: boolean; auto_ebook_upcoming: boolean; auto_ebook_listening: boolean
   notify_ebook: boolean; auto_author_series: boolean; notify: boolean; notify_configured: boolean; import_enabled: boolean
   embed: { ok: number; failed: number; busy: number; open: number }; integrity: { total: number; checked: number; damaged: Damaged[] }
   batch: number; open: number; due: number; never: number; unsure: unknown[]
 }
 export type SwitchKey = 'auto_search' | 'auto_import' | 'auto_cleanup' | 'auto_convert' | 'auto_chapters' | 'auto_embed' | 'auto_integrity' | 'auto_upgrade' | 'auto_asin' | 'auto_libsplit' | 'auto_abs_match'
-  | 'auto_ebook' | 'auto_ebook_upcoming' | 'auto_ebook_listening' | 'notify_ebook' | 'auto_author_series' | 'notify' | 'update_check'
+  | 'auto_ebook' | 'auto_ebook_upcoming' | 'auto_ebook_listening' | 'notify_ebook' | 'auto_author_series' | 'notify' | 'update_check' | 'auto_sab_history' | 'auto_manual_import' | 'auto_remove_originals'
 type Change = Partial<Record<SwitchKey | 'paused', boolean>> | { min_free_gb: number } | { batch: number }
 
 /** Schalter, die die Pause anhält (Meldungen und die Update-Prüfung laufen weiter). */
-export const PAUSABLE = new Set<SwitchKey>(['auto_search', 'auto_import', 'auto_cleanup', 'auto_convert', 'auto_chapters', 'auto_embed', 'auto_integrity', 'auto_upgrade', 'auto_asin', 'auto_libsplit', 'auto_abs_match', 'auto_ebook', 'auto_ebook_upcoming', 'auto_ebook_listening', 'auto_author_series'])
+export const PAUSABLE = new Set<SwitchKey>(['auto_search', 'auto_import', 'auto_cleanup', 'auto_convert', 'auto_chapters', 'auto_embed', 'auto_integrity', 'auto_upgrade', 'auto_asin', 'auto_libsplit', 'auto_abs_match', 'auto_ebook', 'auto_ebook_upcoming', 'auto_ebook_listening', 'auto_author_series', 'auto_sab_history', 'auto_manual_import', 'auto_remove_originals'])
 
 export interface Automation { tasks: Tasks; auto: Auto; byKey: Map<string, Task>; set: (b: Change) => Promise<void>; run: (key: string) => Promise<void>; reload: () => void; err: string | null }
 

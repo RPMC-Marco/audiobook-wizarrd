@@ -242,16 +242,43 @@ def _sab(mode: str, files=None, **params) -> dict:
     return d
 
 
-def submit(nzb: bytes, marker: str) -> str:
+def nzb_filename(title: str | None) -> str:
+    """Dateiname des NZB beim Übergeben: SABnzbd nennt ihn in Warnungen («failed to import 2 files from …»), mit dem
+    Buchtitel ist dort zu sehen, welches Buch gemeint ist. Der Auftrag selbst heisst weiter nach dem Marker."""
+    from . import folders
+    name = folders.clean(title or "").strip()[:120].strip()
+    return f"{name}.nzb" if name else "download.nzb"
+
+
+def submit(nzb: bytes, marker: str, title: str | None = None) -> str:
     from . import dlclients
     if dlclients.usenet_client() == "nzbget":
-        return dlclients.NZBGet().submit(nzb, marker)
-    d = _sab("addfile", files={"name": ("download.nzb", nzb, "application/x-nzb")},
+        return dlclients.NZBGet().submit(nzb, marker)  # NZBGet leitet den Ordnernamen aus dem Dateinamen ab
+    d = _sab("addfile", files={"name": (nzb_filename(title), nzb, "application/x-nzb")},
              nzbname=marker, cat=config.SAB_CATEGORY, priority=0)
     ids = d.get("nzo_ids") or []
     if len(ids) != 1:
         raise RuntimeError("SABnzbd hat den Auftrag nicht bestätigt")
     return ids[0]
+
+
+def clear_history(ids: set[str]) -> int:
+    """Einträge dieser Aufträge aus dem Verlauf von SABnzbd (oder NZBGet) entfernen, wie Sonarr und Radarr es nach dem
+    Import tun. Nur die genannten Aufträge, die Dateien bleiben (die räumt «Aufräumen» weg). Liefert die Anzahl."""
+    from . import dlclients
+    if not ids:
+        return 0
+    if dlclients.usenet_client() == "nzbget":
+        client = dlclients.NZBGet()
+        hit = ids & client.history_ids()
+        if hit:
+            client.history_delete(hit)
+        return len(hit)
+    slots = _sab("history", limit=1000).get("history", {}).get("slots", [])
+    hit = sorted({s["nzo_id"] for s in slots if s.get("nzo_id") in ids})
+    for i in range(0, len(hit), 50):
+        _sab("history", name="delete", value=",".join(hit[i:i + 50]), del_files=0)
+    return len(hit)
 
 
 def status(ids: set[str]) -> dict[str, dict]:

@@ -74,7 +74,7 @@ export function CleanupPanel() {
         <label className="flex items-center gap-2">
           <span>{t('Aufbewahren')}</span>
           <select className="min-h-9 rounded-lg border border-line bg-surface-2 px-2" value={data.keep_days} onChange={e => save({ keep_days: Number(e.target.value) })}>
-            {Array.from({ length: data.max_keep_days + 1 }, (_, i) => i).map(v => <option key={v} value={v}>{v === 1 ? t('1 Tag') : t('{{v0}} Tage', { v0: v })}</option>)}
+            {Array.from({ length: data.max_keep_days + 1 }, (_, i) => i).map(v => <option key={v} value={v}>{v === 0 ? t('0 Tage (beim nächsten Lauf löschen)') : v === 1 ? t('1 Tag') : t('{{v0}} Tage', { v0: v })}</option>)}
           </select>
         </label>
         <label className="flex items-center gap-2">

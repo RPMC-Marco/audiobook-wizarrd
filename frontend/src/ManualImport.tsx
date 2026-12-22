@@ -12,7 +12,7 @@ interface Sug {
 interface Job { running: boolean; text: string; error?: boolean; download_id: number | null }
 interface Item {
   path: string; root: string; name: string; rel: string; bytes: number; files: number; modified: string | null; suggestions: Sug[]; job: Job | null
-  twin?: Sug | null
+  twin?: Sug | null; kind?: 'audio' | 'ebook'
 }
 interface Overview { roots: { name: string; path: string }[]; items: Item[] }
 interface Hit { asin: string; lang: string; title: string; author: string; narrator: string; series: string | null; sequence: string | null; runtime_min: number | null; cover_url: string | null; in_library: boolean }
@@ -128,7 +128,7 @@ function FolderRow({ it, onChange }: { it: Item; onChange: () => void }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="break-words font-semibold">{it.name}</p>
-          <p className="break-words text-sm text-muted">{t(it.root)} · {it.rel} · {t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}{it.modified ? ` · ${fmtDateTime(it.modified)}` : ''}</p>
+          <p className="break-words text-sm text-muted">{t(it.root)} · {it.rel} · {it.kind === 'ebook' ? t('E-Book, {{n}} EPUB', { n: it.files }) : t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}{it.modified ? ` · ${fmtDateTime(it.modified)}` : ''}</p>
         </div>
         <Button onClick={hide} title={t('Diesen Ordner nicht mehr anzeigen')}><EyeOff size={14} aria-hidden />{t('Ausblenden')}</Button>
       </div>
@@ -192,7 +192,7 @@ function Twins({ items, onChange }: { items: Item[]; onChange: () => void }) {
             <li key={it.path} className="flex flex-wrap items-start justify-between gap-2 border-t border-line pt-2">
               <span className="min-w-0 break-words">
                 <span className="font-medium">{it.name}</span>
-                <span className="text-muted">{' · '}{t(it.root)} · {t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}</span><br />
+                <span className="text-muted">{' · '}{t(it.root)} · {it.kind === 'ebook' ? t('E-Book, {{n}} EPUB', { n: it.files }) : t('{{n}} Audiodateien', { n: it.files })} · {size(it.bytes)}</span><br />
                 {it.twin && <span className="text-muted">{t('Kopie von')}{' '}<LangTag lang={it.twin.lang} />{' '}{it.twin.title}
                   {it.twin.series ? ` · ${it.twin.series}${it.twin.sequence ? t(', Band {{v0}}', { v0: it.twin.sequence }) : ''}` : ''}
                   {it.twin.narrator ? ` · ${t('gelesen von {{v0}}', { v0: it.twin.narrator })}` : ''}</span>}

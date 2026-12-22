@@ -529,7 +529,7 @@ def grab(book_id: int, release: dict, auto: bool = False, upgrade: bool = False,
         else:
             nzb = usenet.fetch_nzb(release["guid"])
             preflight.before_start(book, release, "usenet", marker, preflight.nzb_files(nzb))
-            nzo = usenet.submit(nzb, marker)
+            nzo = usenet.submit(nzb, marker, book.get("title"))
     except preflight.Blocked as exc:
         # Gesperrt: als gescheitert merken, damit die Automatik den nächsten Treffer nimmt und diesen nicht wieder greift
         db.conn().execute(
@@ -756,6 +756,7 @@ def verify_arrived(progress=lambda msg: None) -> str:
     copies = manual.finished_copies(c)
     c.execute("UPDATE download SET state='done', updated=? WHERE state='imported' AND book_id IN (SELECT id FROM book WHERE owned=1)", (_now(),))
     manual.drop_copies(copies)
+    manual.drop_originals(copies)
     if auto and not rows:
         return f"{auto} automatisch abgelegt"
     if not rows:
@@ -1205,7 +1206,10 @@ def auto_overview() -> dict:
             "auto_ebook_upcoming": db.stored("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.stored("auto_ebook_listening") == "1", "notify_ebook": db.stored("notify_ebook") == "1", "auto_author_series": db.stored("auto_author_series") == "1",
             "auto_integrity": db.stored("auto_integrity") == "1", "integrity": integrity.stats(),
             "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1", "auto_asin": db.stored("auto_asin") == "1",
-            "auto_libsplit": db.stored("auto_libsplit") == "1", "auto_abs_match": db.stored("auto_abs_match") == "1", "update_check": db.stored("update_check") == "1", "update": __import__("abw.updates", fromlist=["status"]).status(), "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),
+            "auto_libsplit": db.stored("auto_libsplit") == "1", "auto_abs_match": db.stored("auto_abs_match") == "1",
+            "auto_sab_history": db.stored("auto_sab_history") == "1", "auto_manual_import": db.stored("auto_manual_import") == "1",
+            "auto_remove_originals": db.stored("auto_remove_originals") == "1", "import_writable": __import__("abw.manual", fromlist=["entry_writable"]).entry_writable(),
+            "update_check": db.stored("update_check") == "1", "update": __import__("abw.updates", fromlist=["status"]).status(), "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),
             "min_free_gb": float(db.stored("min_free_gb") or 0), "space": __import__("abw.space", fromlist=["status"]).status(),
             "paused": db.stored("auto_paused") == "1", "batch": int(db.stored("auto_batch")), "open": total, "due": due, "never": never, "unsure": unsure,
             "import_enabled": config.IMPORT_ENABLED}

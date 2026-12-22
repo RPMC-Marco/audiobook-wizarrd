@@ -48,7 +48,8 @@ export const ENTRIES: Entry[] = [
   { label: t('Sicherheitsprüfung'), place: 'laden', anchor: 'sicherheit', words: t('exe virus archiv fake sicherheit'), keys: ['preflight_mode'] },
   { label: t('Qualitäts-Upgrade'), place: 'laden', anchor: 'upgrade', words: t('kbit bitrate schwelle tonqualität'), keys: ['auto_upgrade', 'upgrade_kbps'] },
   { label: t('E-Books suchen'), place: 'laden', anchor: 'ebooks', words: t('epub ebook'), keys: ['auto_ebook', 'auto_ebook_listening', 'auto_ebook_upcoming', 'notify_ebook'] },
-  { label: t('Download-Reste aufräumen'), place: 'laden', anchor: 'reste', words: t('aufräumen cleanup papierkorb frist endgültig löschen'), keys: ['auto_cleanup', 'trash_keep_days', 'auto_trash_purge'] },
+  { label: t('Download-Reste aufräumen'), place: 'laden', anchor: 'reste', words: t('aufräumen cleanup papierkorb frist endgültig löschen'), keys: ['auto_cleanup', 'trash_keep_days', 'auto_trash_purge', 'auto_sab_history'] },
+  { label: t('Eingang automatisch übernehmen'), place: 'laden', anchor: 'eingang', words: t('eingang handimport automatisch import syncthing'), keys: ['auto_manual_import', 'auto_remove_originals'] },
   // Bestand pflegen
   { label: t('MP3 zu M4B umwandeln'), place: 'bestand', anchor: 'umwandeln', words: t('convert umwandlung'), keys: ['auto_convert'] },
   { label: t('Kapitel ergänzen'), place: 'bestand', anchor: 'kapitel', words: t('chapters kapitelmarken'), keys: ['auto_chapters'] },

@@ -6,7 +6,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, narrators, notifications, rss, search, updates, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, manual, narrators, notifications, rss, search, updates, upgrade, wishlist
 
 try:  # Tracing nur, wenn ein Agent (z. B. OpenTelemetry-Autoinstrumentierung) das Paket mitbringt: ein Span je Lauf,
     # damit die Aufrufe einer Aufgabe zusammen erscheinen statt als lose Einzelanfragen
@@ -35,7 +35,8 @@ TASKS = {
     "rss": ("Neue Releases abgleichen", "Liest alle 30 Minuten die neuesten Einträge der Indexer (eine Abfrage je Indexer) und bewertet neue gegen die fehlenden Bände. Im Probebetrieb nur protokolliert; eingeschaltet kommt ein Band mit sicherem Treffer in der automatischen Suche nach vorn.", 30, rss.run),
     "auto": ("Suchlauf (Automatik)", "Sucht fällige fehlende Bände überwachter Serien und lädt sichere Treffer. Läuft nur bei eingeschalteter Automatik.", 15, search.auto_run),
     "verify": ("Ankunftsprüfung", "Prüft angekommene Hörbücher: Dateien, Laufzeit gegen Audible, Tags und gesprochene Ansage.", 1, search.verify_arrived),
-    "cleanup": ("Aufräumen", "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist, wenn das eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.", 60, cleanup.auto),
+    "manual_auto": ("Eingang automatisch übernehmen", "Übernimmt Ordner aus dem Eingangsordner, die eindeutig zu einem fehlenden Band (oder als E-Book zu einem Hörbuch im Bestand) passen, wie beim Handimport: Kopie, Ankunftsprüfung, Ablage nach den Regeln der Automatik. Ordner, an denen sich in den letzten 15 Minuten etwas geändert hat, warten. Jeder Ordner nur einmal, höchstens drei pro Lauf. Nur bei eingeschaltetem Schalter.", 10, manual.auto),
+    "cleanup": ("Aufräumen", "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist und den Verlauf im Usenet-Programm, wenn das jeweils eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.", 60, cleanup.auto),
     "ebooks": ("E-Books im Bestand prüfen", "Merkt je Buch, ob in seinem Ordner ein EPUB liegt. Liest nur, ändert keine Dateien.", 360, ebook.scan),
     "ebook_dl": ("E-Book-Downloads verfolgen", "Fragt den Stand der EPUB-Downloads in SABnzbd und qBittorrent ab, prüft angekommene EPUBs (Titel, Autor, Sprache) und legt sie in den Ordner des Hörbuchs.", 1, ebook.track),
     "ebook_auto": ("E-Books suchen (Automatik)", "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.", 30, ebook.auto),
