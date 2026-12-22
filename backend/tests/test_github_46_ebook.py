@@ -40,6 +40,7 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USENET_COMPLETE_ROOT", src)
     monkeypatch.setattr(config, "TORRENT_COMPLETE_ROOT", tmp_path / "keintorrent")
     monkeypatch.setattr(config, "IMPORT_ROOT", entry)
+    monkeypatch.setattr(config, "LIBRARY_TRASH", tmp_path / "papierkorb")  # sonst der Standard /library-root
     monkeypatch.setattr(manual.plugins, "sources", lambda: [])
     monkeypatch.setattr("abw.abs.scan", lambda *a, **k: None)
     manual._cache["at"] = 0.0
