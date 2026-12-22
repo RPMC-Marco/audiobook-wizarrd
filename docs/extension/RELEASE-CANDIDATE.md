@@ -2,7 +2,7 @@
 
 Upstream **0.23.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.2** (optional VPN module). Previous live tag **ext-v0.3.1**.
 
-Tag `ext-v0.3.2` is prepared from `sync/upstream-v0.23.1`. Production digest is recorded after GHCR publish.
+Tag `ext-v0.3.2` is published. Production uses digest `sha256:35dce959858a9a08a251fc716dffb69e5e357b2a29d2e95c910d59bf146751e2`.
 
 ## Included
 
