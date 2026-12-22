@@ -891,7 +891,7 @@ def request_series(series_id: int) -> int:
     ids = [r["id"] for r in db.conn().execute(
         "SELECT b.id FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id=? AND b.owned=1 AND COALESCE(b.epub,0)=0"
         " AND b.rel_path IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
-        " ORDER BY e.lang DESC, b.seq LIMIT 60", (series_id,))]
+        f" ORDER BY e.lang DESC, {db.BOOK_ORDER_B} LIMIT 60", (series_id,))]
 
     def work():
         for book_id in ids:

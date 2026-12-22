@@ -282,6 +282,7 @@ def conn() -> sqlite3.Connection:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
+        c.create_function("abw_order_seq", 2, order_seq)
         _local.c = c
     return c
 
@@ -500,4 +501,20 @@ def parse_seq(sequence: str | None) -> float | None:
     if not sequence:
         return None
     m = re.match(r"^\s*(\d+(?:[.,]\d+)?)\s*$", sequence)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+_OMNIBUS_SEQ = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*[-&]\s*(\d+(?:[.,]\d+)?)\s*$")
+# Sortierung in SQL: nummerierte Bände und Sammelbänder nach Anfangsband, ohne Nummer zuletzt
+BOOK_ORDER = "(abw_order_seq(sequence, seq) IS NULL), abw_order_seq(sequence, seq)"
+BOOK_ORDER_B = "(abw_order_seq(b.sequence, b.seq) IS NULL), abw_order_seq(b.sequence, b.seq)"
+
+
+def order_seq(sequence: str | None, seq: float | None = None) -> float | None:
+    """Sortierschlüssel: einzelne Bände und Sammelbänder («1-2») nach Beginn; «parse_seq» bleibt für Zuordnung."""
+    if seq is not None:
+        return seq
+    if not sequence:
+        return None
+    m = _OMNIBUS_SEQ.match(sequence)
     return float(m.group(1).replace(",", ".")) if m else None

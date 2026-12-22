@@ -56,7 +56,8 @@ def open_list(user_id: int) -> list[dict]:
                                     "last": r["finished_at"], "books": []})
         g["books"].append(_book(r))
     for g in groups.values():
-        g["books"].sort(key=lambda b: (b["seq"] is None, b["seq"] or 0, b["title"]))
+        g["books"].sort(key=lambda b: (db.order_seq(b.get("sequence"), b["seq"]) is None,
+                                       db.order_seq(b.get("sequence"), b["seq"]) or 0, b["title"]))
     return list(groups.values())
 
 
@@ -152,7 +153,8 @@ def top_by_tag(user_id: int) -> list[dict]:
         if b["edition_id"]:
             rated_by_edition[b["edition_id"]].append(b)
     for eid, rated in rated_by_edition.items():
-        rated.sort(key=lambda b: (b["seq"] is None, b["seq"] or 0))
+        rated.sort(key=lambda b: (db.order_seq(b.get("sequence"), b["seq"]) is None,
+                                  db.order_seq(b.get("sequence"), b["seq"]) or 0))
         known = [found[(r["lang"], r["asin"])] for r in series_books.get(eid, []) if found.get((r["lang"], r["asin"]))]
         if not known:  # Bände ohne ASIN: dann zählen die bewerteten
             known = [found[(b["lang"], b["asin"])] for b in rated if found.get((b["lang"], b["asin"]))]

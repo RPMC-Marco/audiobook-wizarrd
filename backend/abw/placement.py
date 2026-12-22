@@ -75,7 +75,7 @@ def _asins(lang: str, series_id: int | None, book_id: int | None) -> list[dict]:
     c = db.conn()
     if series_id:
         rows = c.execute("SELECT b.asin, b.title, b.author, b.narrator FROM book b JOIN edition e ON e.id=b.edition_id"
-                         " WHERE e.series_id=? AND e.lang=? AND length(b.asin)=10 ORDER BY b.owned DESC, b.seq IS NULL, b.seq LIMIT 3",
+                         f" WHERE e.series_id=? AND e.lang=? AND length(b.asin)=10 ORDER BY b.owned DESC, {db.BOOK_ORDER_B} LIMIT 3",
                          (series_id, lang)).fetchall()
     else:
         rows = c.execute("SELECT asin, title, author, narrator FROM book WHERE id=?", (book_id,)).fetchall()

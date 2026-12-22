@@ -19,8 +19,8 @@ def _books() -> dict[tuple[str, object], list[tuple[str, str]]]:
     """(Art, Schlüssel) -> [(Sprache, ASIN)]: Art «series» mit Serien-ID, «single» mit Schlüssel der Einzelbuch-Karte."""
     c = db.conn()
     out: dict[tuple[str, object], list[tuple[str, str]]] = defaultdict(list)
-    for r in c.execute("""SELECT series_id, lang, asin FROM (
-            SELECT e.series_id, b.lang, b.asin, row_number() OVER (PARTITION BY b.edition_id ORDER BY b.owned DESC, b.seq IS NULL, b.seq) rn
+    for r in c.execute(f"""SELECT series_id, lang, asin FROM (
+            SELECT e.series_id, b.lang, b.asin, row_number() OVER (PARTITION BY b.edition_id ORDER BY b.owned DESC, {db.BOOK_ORDER_B}) rn
             FROM book b JOIN edition e ON e.id=b.edition_id WHERE length(b.asin)=10) WHERE rn<=?""", (PER_EDITION,)):
         out[("series", r["series_id"])].append((r["lang"], r["asin"]))
     for r in c.execute("SELECT lang, asin, author FROM book WHERE edition_id IS NULL AND (owned=1 OR wanted IS NOT NULL) AND length(asin)=10"):

@@ -222,7 +222,7 @@ def _peer_item(edition_id: int) -> dict | None:
     r = db.conn().execute(
         "SELECT b.asin, b.lang, b.title, b.subtitle, b.author, b.narrator, b.sequence, b.release_date, b.runtime_min, b.cover_url,"
         " e.name series, e.audible_asin FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.edition_id=? AND b.owned=1"
-        " ORDER BY b.seq IS NULL, b.seq LIMIT 1", (edition_id,)).fetchone()
+        f" ORDER BY {db.BOOK_ORDER_B} LIMIT 1", (edition_id,)).fetchone()
     if not r or not r["asin"]:
         return None
     return {"asin": r["asin"], "lang": r["lang"], "title": r["title"], "subtitle": r["subtitle"], "author": r["author"],

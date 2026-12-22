@@ -181,7 +181,7 @@ def sync_edition(edition_id: int) -> str:
     try:
         asin = ed["audible_asin"]
         if not asin:
-            books = c.execute("SELECT asin, title, author FROM book WHERE edition_id=? AND owned=1 ORDER BY seq IS NULL, seq",
+            books = c.execute(f"SELECT asin, title, author FROM book WHERE edition_id=? AND owned=1 ORDER BY {db.BOOK_ORDER}",
                               (edition_id,)).fetchall()
             asin, kind = find_series_asin(lang, ed["name"], books) if books else (None, "absent")
             if not asin:
@@ -567,7 +567,8 @@ def _pair_data(c) -> dict[int, dict]:
         for b in bl:
             if b["seq"] is not None and b["runtime_min"] and "-" not in (b["sequence"] or ""):
                 rt.setdefault(b["seq"], b["runtime_min"])
-        cover = next((b for b in sorted(bl, key=lambda b: (not b["owned"], b["seq"] is None, b["seq"] or 0))), None)
+        cover = next((b for b in sorted(bl, key=lambda b: (not b["owned"], db.order_seq(b["sequence"], b["seq"]) is None,
+                                                             db.order_seq(b["sequence"], b["seq"]) or 0))), None)
         out[e["id"]] = {"e": e, "authors": authors - {"unbekannt"}, "rt": rt, "total": sum(rt.values()),
                         "owned": sum(b["owned"] for b in bl), "count": len(rt),
                         "cover": cover and (f"/api/cover/{cover['abs_item_id']}" if cover["abs_item_id"] else cover["cover_url"])}

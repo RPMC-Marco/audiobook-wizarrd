@@ -147,7 +147,7 @@ def load(user_id: int | None = None) -> dict:
         if r["user_id"] == user_id:
             stars_mine[r["book_id"]].append(r["stars"])
     books = defaultdict(list)
-    for b in c.execute("SELECT * FROM book WHERE edition_id IS NOT NULL ORDER BY seq IS NULL, seq, title"):
+    for b in c.execute(f"SELECT * FROM book WHERE edition_id IS NOT NULL ORDER BY {db.BOOK_ORDER}, title"):
         if b["id"] not in hide_b:
             books[b["edition_id"]].append(b)
     editions = defaultdict(list)
