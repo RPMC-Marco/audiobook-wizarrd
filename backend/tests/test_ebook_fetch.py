@@ -249,7 +249,7 @@ def test_handauswahl_startet_den_gewaehlten_treffer(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setattr(ebook.usenet, "known", lambda guid: True)
     monkeypatch.setattr(ebook.usenet, "fetch_nzb", lambda guid: b"nzb")
-    monkeypatch.setattr(ebook.usenet, "submit", lambda nzb, marker: sent.append(marker) or "nzo1")
+    monkeypatch.setattr(ebook.usenet, "submit", lambda nzb, marker, *_: sent.append(marker) or "nzo1")
     r = ebook.grab(1, {"guid": "g-hand", "title": "Matt Dinniman - Dungeon Crawler Carl Books 1-7 (epub)", "source": "usenet", "indexer": "X", "size": 5})
     assert r["started"] and len(sent) == 1
     job = db.conn().execute("SELECT manual, state, auto FROM ebook_job WHERE guid='g-hand'").fetchone()

@@ -103,7 +103,7 @@ def test_beschaedigtes_buch_wird_gesucht_und_ersetzt(fresh, tmp_path, monkeypatc
     # Laden ist erlaubt und läuft als Ersatz für den Bestand
     monkeypatch.setattr(search, "ensure_release", lambda b, r: None)
     monkeypatch.setattr(search.usenet, "fetch_nzb", lambda guid: b"nzb")
-    monkeypatch.setattr(search.usenet, "submit", lambda nzb, marker: "nzo1")
+    monkeypatch.setattr(search.usenet, "submit", lambda nzb, marker, *_: "nzo1")
     did = search.grab(bid, {"title": "Code to Zero (Unabridged)", "guid": "g1", "source": "usenet", "score": 90})
     assert c.execute("SELECT replaces FROM download WHERE id=?", (did,)).fetchone()["replaces"] == 1
 

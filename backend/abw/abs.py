@@ -116,6 +116,7 @@ def sync(progress=lambda msg: None) -> str:
               (datetime.now(timezone.utc).isoformat(),))
     c.execute("COMMIT")
     manual.drop_copies(copies)
+    manual.drop_originals(copies)
     try:
         nudge_waiting()
     except Exception:

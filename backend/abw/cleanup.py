@@ -4,7 +4,7 @@ import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config, db, plugins, torrent
+from . import config, db, plugins, torrent, usenet
 
 TRASH = ".abw-papierkorb"
 FINISHED = {"done": "Abgelegt und im Bestand", "failed": "Download defekt", "rejected": "Verworfen oder durchgefallen",
@@ -89,13 +89,22 @@ def run(markers: list[str] | None = None, min_age_hours: float = 0) -> dict:
     return {"moved": moved, "bytes": size}
 
 
+def _bases() -> list[tuple[Path, bool]]:
+    """Papierkörbe: die der Download-Ziele (nur Ordner abw-*) und der des Eingangs (Originale nach dem Handimport)."""
+    from . import manual
+    out = [(r / TRASH, False) for r in roots()]
+    if (entry := manual.entry_root()) is not None:
+        out.append((entry / TRASH, True))
+    return out
+
+
 def trash() -> list[dict]:
     out = []
-    for base in (r / TRASH for r in roots()):
+    for base, entry in _bases():
         for day in sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []:
             for folder in sorted(p for p in day.iterdir() if p.is_dir()):
                 size, files = _size(folder)
-                out.append({"day": day.name, "marker": folder.name, "bytes": size, "files": files, "base": str(base)})
+                out.append({"day": day.name, "marker": folder.name, "bytes": size, "files": files, "base": str(base), "entry": entry})
     return out
 
 
@@ -104,16 +113,30 @@ def purge(older_than_days: int) -> dict:
     limit = (datetime.now() - timedelta(days=older_than_days)).strftime("%Y-%m-%d")
     removed, size = 0, 0
     for item in trash():
-        if item["day"] > limit or not item["marker"].startswith("abw-"):
+        if item["day"] > limit or not (item["marker"].startswith("abw-") or item["entry"]):
             continue
         shutil.rmtree(Path(item["base"]) / item["day"] / item["marker"])
         removed += 1
         size += item["bytes"]
-    for base in (r / TRASH for r in roots()):
+    for base, _ in _bases():
         for day in list(base.iterdir()) if base.is_dir() else []:
             if day.is_dir() and not any(day.iterdir()):
                 day.rmdir()
     return {"removed": removed, "bytes": size}
+
+
+def finished_usenet_ids() -> set[str]:
+    """Aufträge von ABW in SABnzbd/NZBGet, deren Download abgeschlossen ist (abgelegt, defekt, verworfen)."""
+    c = db.conn()
+    q = ",".join("?" * len(FINISHED))
+    ids = {r[0] for r in c.execute(f"SELECT client_id FROM download WHERE source='usenet' AND client_id IS NOT NULL AND state IN ({q})", tuple(FINISHED))}
+    ids |= {r[0] for r in c.execute(f"SELECT client_id FROM ebook_job WHERE COALESCE(source, 'usenet')='usenet' AND client_id IS NOT NULL"
+                                    f" AND state IN ({q})", tuple(FINISHED))}
+    return {str(i) for i in ids if i}
+
+
+def clear_sab_history() -> int:
+    return usenet.clear_history(finished_usenet_ids())
 
 
 def auto(progress=lambda msg: None) -> str:
@@ -132,6 +155,12 @@ def auto(progress=lambda msg: None) -> str:
         p = purge(keep_days())
         if p["removed"]:
             parts.append(f"{p['removed']} Ordner aus dem Papierkorb endgültig gelöscht ({round(p['bytes'] / 1e6)} MB)")
+    if db.setting("auto_sab_history") == "1" and usenet.sab_configured():
+        try:
+            if n := clear_sab_history():
+                parts.append(f"{n} abgeschlossene Aufträge aus dem Verlauf des Usenet-Programms entfernt")
+        except Exception as exc:  # noqa: BLE001
+            parts.append(f"Verlauf des Usenet-Programms nicht geleert: {exc}"[:200])
     if tags:
         parts.append(f"{tags} unbenutzte Etiketten in qBittorrent gelöscht")
     return "; ".join(parts)

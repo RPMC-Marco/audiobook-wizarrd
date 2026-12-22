@@ -54,6 +54,41 @@ def _audio_here(d: Path) -> list[Path]:
         return []
 
 
+def _epubs_here(d: Path) -> list[Path]:
+    try:
+        return sorted(f for f in d.iterdir() if f.is_file() and f.suffix.lower() == ".epub")
+    except OSError:
+        return []
+
+
+def _all_files(d: Path) -> list[Path]:
+    """Dateien eines Ordners (rekursiv) oder die Datei selbst."""
+    if d.is_file():
+        return [d]
+    return [Path(p) / n for p, _, names in os.walk(d) for n in names]
+
+
+def _epubs(d: Path) -> list[Path]:
+    return sorted(f for f in _all_files(d) if f.name.lower().endswith(".epub"))
+
+
+SINGLE_FILE = {".m4b", ".m4a"}  # Formate, in denen ein ganzes Buch üblicherweise in einer Datei steckt
+
+
+def _loose(root: Path) -> list[Path]:
+    """Lose Dateien direkt im Eingangs- oder Download-Ordner, die je für sich ein Buch sind: jede M4B/M4A und jedes
+    EPUB, eine MP3 nur, wenn sie die einzige dort ist (mehrere lose MP3 sind meist Teile eines Buchs und lassen sich
+    ohne Ordner nicht sicher zusammenfassen)."""
+    try:
+        files = sorted(f for f in root.iterdir() if f.is_file() and not f.name.startswith(".") and not SKIP.match(f.name))
+    except OSError:
+        return []
+    audio = [f for f in files if f.suffix.lower() in verify.AUDIO]
+    single = [f for f in audio if f.suffix.lower() in SINGLE_FILE]
+    rest = [f for f in audio if f not in single]
+    return single + (rest if len(rest) == 1 else []) + [f for f in files if f.suffix.lower() == ".epub"]
+
+
 def _subdirs(d: Path) -> list[Path]:
     try:
         return sorted(p for p in d.iterdir() if p.is_dir() and not SKIP.match(p.name))
@@ -62,12 +97,13 @@ def _subdirs(d: Path) -> list[Path]:
 
 
 def _book_dirs(d: Path, depth: int) -> list[Path]:
-    """Buchordner unterhalb von d: ein Ordner mit Audiodateien, oder einer, dessen Unterordner nur CDs/Teile sind."""
+    """Buchordner unterhalb von d: ein Ordner mit Audiodateien, einer, dessen Unterordner nur CDs/Teile sind, oder einer
+    mit einem E-Book (EPUB) ohne Unterordner mit Ton."""
     out = []
     for sub in _subdirs(d):
         kids = _subdirs(sub)
         parts = [k for k in kids if _audio_here(k)]  # Unterordner ohne Ton («Cover», «Scans») zählen nicht
-        if _audio_here(sub) or (parts and all(CD.match(k.name) for k in parts)):
+        if _audio_here(sub) or (parts and all(CD.match(k.name) for k in parts)) or (_epubs_here(sub) and not parts):
             out.append(sub)
         elif depth < MAX_DEPTH and kids:
             out += _book_dirs(sub, depth + 1)
@@ -75,6 +111,8 @@ def _book_dirs(d: Path, depth: int) -> list[Path]:
 
 
 def _size(d: Path) -> tuple[int, int]:
+    if d.is_file():
+        return (d.stat().st_size, 1) if d.suffix.lower() in verify.AUDIO else (0, 0)
     total = files = 0
     for p, _, names in os.walk(d):
         for n in names:
@@ -89,11 +127,16 @@ def _size(d: Path) -> tuple[int, int]:
 
 def label(d: Path) -> str:
     """Name für die Zuordnung: der Ordnername, bei Kennungen («hbo-1eeda4de-…») Album/Titel und Autor aus den Tags der ersten Datei."""
-    if not OPAQUE.match(d.name):
+    if d.is_file():
+        if d.suffix.lower() == ".epub":
+            return _epub_label(d) or d.stem
+        if not OPAQUE.match(d.stem):
+            return d.stem
+    elif not OPAQUE.match(d.name):
         return d.name if not CD.match(d.name) else d.parent.name
-    first = next((Path(p) / n for p, _, names in sorted(os.walk(d)) for n in sorted(names) if Path(n).suffix.lower() in verify.AUDIO), None)
+    first = d if d.is_file() else next((Path(p) / n for p, _, names in sorted(os.walk(d)) for n in sorted(names) if Path(n).suffix.lower() in verify.AUDIO), None)
     if not first:
-        return d.name
+        return _epub_label(d) or d.name
     try:
         tags = {k.lower(): v for k, v in (verify.probe(first).get("tags") or {}).items()}
     except Exception:  # noqa: BLE001
@@ -104,17 +147,31 @@ def label(d: Path) -> str:
     return first.parent.name if first.parent != d else first.stem
 
 
+def _epub_label(d: Path) -> str | None:
+    """Autor und Titel aus dem ersten EPUB des Ordners."""
+    from . import ebook
+    first = next(iter(_epubs(d)), None)
+    try:
+        meta = ebook.read_meta(first) if first else None
+    except Exception:  # noqa: BLE001
+        meta = None
+    if not meta or not meta.get("title"):
+        return None
+    return " - ".join(x for x in (", ".join(meta.get("authors") or []), meta["title"]) if x)
+
+
 def _books() -> list[dict]:
     rows = db.conn().execute(
-        "SELECT b.id, b.title, b.author, b.narrator, b.sequence, b.lang, b.owned, b.asin, b.num_files, b.size, b.runtime_min,"
+        "SELECT b.id, b.title, b.author, b.narrator, b.sequence, b.lang, b.owned, b.asin, b.num_files, b.size, b.runtime_min, b.epub,"
         " e.name series, e.series_id FROM book b"
         " LEFT JOIN edition e ON e.id=b.edition_id").fetchall()
     return [{**dict(r), "_t": scoring.significant(r["title"]), "_s": scoring.significant(r["series"] or ""),
              "_a": scoring.significant(r["author"] or "")} for r in rows]
 
 
-def suggest(name: str, books: list[dict], n: int = 3) -> list[dict]:
-    """Passende Bücher zum Ordnernamen: Titelwörter, Serie, Autor und Bandnummer. Fehlende Bände vor vorhandenen.
+def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> list[dict]:
+    """Passende Bücher zum Ordnernamen: Titelwörter, Serie, Autor und Bandnummer. Fehlende Bände vor vorhandenen;
+    für ein E-Book umgekehrt Hörbücher im Bestand, denen das EPUB noch fehlt (es kommt in deren Ordner).
     Steht eine ASIN in eckigen Klammern im Namen («Title [B0…]», wie Libation ablegt), kommt dieses Buch zuerst."""
     asins = set(ASIN.findall(name.upper()))
     have = scoring.significant(name)
@@ -134,14 +191,17 @@ def suggest(name: str, books: list[dict], n: int = 3) -> list[dict]:
         pts = round(60 * cov) + (20 if b["_a"] and b["_a"] & have else 0) + (10 if ser >= 0.8 else 0)
         if b["sequence"] and scoring.seq_key(b["sequence"]) in nums:
             pts += 15
-        pts -= 10 if b["owned"] else 0
+        if ebook:
+            pts += 10 if b["owned"] and not b.get("epub") else -10
+        else:
+            pts -= 10 if b["owned"] else 0
         scored.append((pts, b))
     scored.sort(key=lambda x: -x[0])
     # Sprecher und beim Bestand Dateien, Grösse und Laufzeit: so lassen sich Fassungen desselben Titels auseinanderhalten
     return [{"book_id": b["id"], "title": b["title"], "series": b["series"], "series_id": b["series_id"], "sequence": b["sequence"],
              "lang": b["lang"], "owned": bool(b["owned"]), "points": p, "narrator": b.get("narrator") or None,
              "files": b.get("num_files") if b["owned"] else None, "bytes": b.get("size") if b["owned"] else None,
-             "runtime_min": b.get("runtime_min")} for p, b in scored[:n]]
+             "runtime_min": b.get("runtime_min"), "epub": bool(b.get("epub"))} for p, b in scored[:n]]
 
 
 def _same(b: dict, bytes_: int, files: int) -> bool:
@@ -182,21 +242,26 @@ def folders(refresh: bool = False) -> list[dict]:
         known = {r["marker"] for r in c.execute("SELECT marker FROM download")}
         books, items = _books(), []
         for name, root in roots():
-            for d in _book_dirs(root, 1):
+            for d in _book_dirs(root, 1) + _loose(root):
                 if d.name in known:
                     continue
                 size, files = _size(d)
+                kind = "audio"
                 if not files:
-                    continue
+                    epubs = _epubs(d)
+                    if not epubs:
+                        continue
+                    kind, files = "ebook", len(epubs)
+                    size = sum(f.stat().st_size for f in epubs if f.exists())
                 try:
                     mtime = datetime.fromtimestamp(d.stat().st_mtime, timezone.utc).isoformat()
                 except OSError:
                     mtime = None
                 shown = label(d)
-                found = suggest(shown, books, n=12)
+                found = suggest(shown, books, n=12, ebook=kind == "ebook")
                 items.append({"path": str(d), "root": name, "name": shown, "rel": str(d.relative_to(root)), "bytes": size, "files": files,
-                              "modified": mtime, "suggestions": found[:3],
-                              "twin": twin(size, files, found, books, f"{d.parent.name} {shown}" if d.parent != root else shown)})
+                              "kind": kind, "modified": mtime, "suggestions": found[:3],
+                              "twin": None if kind == "ebook" else twin(size, files, found, books, f"{d.parent.name} {shown}" if d.parent != root else shown)})
         items.sort(key=lambda x: x["modified"] or "", reverse=True)
         _cache.update(at=time.time(), items=items)
     hidden = {r["path"] for r in db.conn().execute("SELECT path FROM manual_hidden")}
@@ -248,8 +313,10 @@ def create(path: str, item: dict, user_id: int) -> dict:
 def start(path: str, book_id: int) -> dict:
     """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund."""
     src = Path(path)
-    if not src.is_dir() or not _inside_roots(src):
+    if not src.exists() or not _inside_roots(src):
         raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
+    if not any(f.suffix.lower() in verify.AUDIO for f in _all_files(src)) and _epubs(src):
+        return start_ebook(path, book_id)
     source, dest_root = staging()
     c = db.conn()
     book = c.execute("SELECT id, title, owned FROM book WHERE id=?", (book_id,)).fetchone()
@@ -264,12 +331,18 @@ def start(path: str, book_id: int) -> dict:
 
     def work():
         try:
-            shutil.copytree(src, Path(dest_root) / marker, ignore=shutil.ignore_patterns("@eaDir", "#recycle", ".DS_Store"))
+            sig = signature(src)
+            if src.is_file():  # lose Datei: bekommt ihren eigenen Ordner
+                (Path(dest_root) / marker).mkdir()
+                shutil.copyfile(src, Path(dest_root) / marker / src.name)
+            else:
+                shutil.copytree(src, Path(dest_root) / marker, ignore=shutil.ignore_patterns("@eaDir", "#recycle", ".DS_Store"))
             size, _ = _size(Path(dest_root) / marker)
             did = db.conn().execute(
-                "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (book_id, source, INDEXER, src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
+                "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces,"
+                " origin, origin_sig) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (book_id, source, INDEXER, src.stem if src.is_file() else src.name, marker, size, "arrived", 1, 0, _now(), _now(),
+                 1 if book["owned"] else None, str(src), sig)).lastrowid
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": did,
                            "text": "Kopiert, wird geprüft (Tab «Prüfen»)" + (", danach mit dem Bestand verglichen" if book["owned"] else "")}
             from . import tasks
@@ -281,9 +354,140 @@ def start(path: str, book_id: int) -> dict:
     return _jobs[path]
 
 
+# ---------- Originale im Eingang nach dem Import entfernen (Schalter, Standard aus) ----------
+
+TRASH = ".abw-papierkorb"
+
+
+def entry_root() -> Path | None:
+    imp = getattr(config, "IMPORT_ROOT", None)
+    return Path(imp) if imp and Path(imp).is_dir() else None
+
+
+def entry_writable() -> bool:
+    """Ist der Eingangsordner beschreibbar eingebunden? Standard ist nur lesend; dann entfernt ABW nie etwas."""
+    root = entry_root()
+    return bool(root) and os.access(root, os.W_OK)
+
+
+def signature(p: Path) -> str:
+    """Anzahl und Gesamtgrösse der Dateien: zeigt, ob ein Ordner seit dem Kopieren gleich geblieben ist."""
+    files = _all_files(p)
+    return f"{len(files)}:{sum(f.stat().st_size for f in files if f.exists())}"
+
+
+def removable(path: str | Path) -> str | None:
+    """Warum dieses Original nicht entfernt werden darf; None = erlaubt. Nur Ordner oder lose Dateien im Eingang,
+    nie der Eingang selbst, nie etwas in einem Download-Ziel (dort seedet oder arbeitet ein Download-Programm)."""
+    root = entry_root()
+    if not root:
+        return "Kein Eingangsordner eingerichtet"
+    p = Path(path)
+    if not p.exists():
+        return "Das Original ist nicht mehr da"
+    rp, rr = p.resolve(), root.resolve()
+    if rp == rr or not rp.is_relative_to(rr):
+        return "Liegt nicht im Eingangsordner"
+    if TRASH in rp.relative_to(rr).parts:
+        return "Liegt schon im Papierkorb"
+    others = [config.USENET_COMPLETE_ROOT, config.TORRENT_COMPLETE_ROOT, config.MANUAL_STAGING_ROOT] + [s.root for s in plugins.sources()]
+    for o in others:
+        if o and Path(o).exists() and rp.is_relative_to(Path(o).resolve()):
+            return "Liegt in einem Download-Ziel"
+    if not entry_writable():
+        return "Der Eingangsordner ist nur lesend eingebunden"
+    return None
+
+
+def remove_origin(path: str | Path, sig: str | None = None) -> str | None:
+    """Original in den Papierkorb des Eingangs verschieben (gleiche Platte, darum sofort). Gelöscht wird es erst mit
+    der Frist des Papierkorbs. Hat sich der Ordner seit dem Kopieren verändert, bleibt er. Liefert das Ziel oder None."""
+    if removable(path) is not None:
+        return None
+    p = Path(path)
+    if sig and signature(p) != sig:
+        return None
+    day = entry_root() / TRASH / datetime.now().strftime("%Y-%m-%d")
+    dest = day / p.name if p.is_dir() else day / p.stem / p.name  # lose Datei: eigener Ordner im Papierkorb
+    if (dest if p.is_dir() else dest.parent).exists():
+        stamp = datetime.now().strftime("%H%M%S")
+        dest = day / f"{p.name} {stamp}" if p.is_dir() else day / f"{p.stem} {stamp}" / p.name
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(p, dest)
+    except OSError as exc:
+        print(f"ABW: original {p} not moved to the import trash ({exc})", flush=True)
+        return None
+    _cache["at"] = 0.0
+    return str(dest)
+
+
+def drop_originals(downloads: list[dict]) -> int:
+    """Originale abgeschlossener Handimporte entfernen, wenn der Schalter an ist."""
+    if db.setting("auto_remove_originals") != "1":
+        return 0
+    return sum(1 for d in downloads if d.get("origin") and remove_origin(d["origin"], d.get("origin_sig")))
+
+
+def pick_epub(book: dict, siblings: list[str], files: list[Path]) -> Path:
+    """Welches EPUB des Ordners zum Buch gehört: das einzige gültige, bei mehreren das eine, das laut Titel, Autor und
+    Band passt. Sonst ValueError mit dem Grund."""
+    from . import ebook
+    valid, why = [], "Im Ordner liegt kein gültiges EPUB"
+    for f in files[:40]:
+        try:
+            if f.stat().st_size > ebook.MAX_BYTES:
+                raise ValueError("Das EPUB ist ungewöhnlich gross")
+            valid.append((f, ebook.read_meta(f)))
+        except Exception as exc:  # noqa: BLE001
+            why = str(exc) or why
+    if len(valid) == 1:
+        return valid[0][0]  # von Hand zugeordnet: die Wahl gilt, wie bei einem von Hand gewählten Treffer
+    fit = [f for f, meta in valid if ebook.mismatch(book, meta, siblings) is None]
+    if len(fit) == 1:
+        return fit[0]
+    if valid:
+        if fit:
+            raise ValueError(f"Im Ordner liegen {len(valid)} EPUBs, mehrere passen zu diesem Buch")
+        raise ValueError(f"Im Ordner liegen {len(valid)} EPUBs, keines passt eindeutig zu diesem Buch")
+    raise ValueError(why)
+
+
+def start_ebook(path: str, book_id: int) -> dict:
+    """E-Book aus einem Ordner von Hand übernehmen: das EPUB kommt als Kopie in den Ordner des Hörbuchs, wie ein
+    geladenes EPUB. Geht sofort, ohne Zwischenkopie; der Quellordner bleibt unverändert."""
+    from . import abs as abs_mod, ebook, search as search_mod
+    src = Path(path)
+    if not src.exists() or not _inside_roots(src):
+        raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
+    try:
+        book, siblings = search_mod.book_ctx(book_id)
+    except LookupError:
+        raise LookupError("Buch nicht gefunden") from None
+    if why := ebook.blocker(book):
+        raise ValueError(why)
+    f = pick_epub(book, siblings, _epubs(src))
+    target = ebook.place(book, f)
+    c = db.conn()
+    c.execute("UPDATE book SET epub=1 WHERE id=?", (book_id,))
+    c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, size, marker, state, imported_to, auto, created, updated, source, seq_ok)"
+              " VALUES(?,?,?,?,?,?,?,?,?,?,?,1)",
+              (book_id, INDEXER, src.name, f.stat().st_size, f"abw-ebook-{book_id}-{secrets.token_hex(4)}", "done", target, 0, _now(), _now(), "manual"))
+    try:
+        abs_mod.scan(book["lang"], target)
+    except Exception:  # noqa: BLE001
+        pass  # Audiobookshelf liest das EPUB beim nächsten eigenen Scan ein
+    _cache["at"] = 0.0
+    text = f"E-Book abgelegt: {Path(target).name}"
+    if db.setting("auto_remove_originals") == "1" and remove_origin(path):
+        text = f"E-Book abgelegt: {Path(target).name}, Original in den Papierkorb des Eingangs verschoben"
+    _jobs[path] = {"running": False, "book_id": book_id, "download_id": None, "ebook": True, "text": text}
+    return _jobs[path]
+
+
 def finished_copies(c) -> list[dict]:
     """Handimporte, die gleich als abgeschlossen gelten: abgelegt, und Audiobookshelf kennt das Buch."""
-    return [dict(r) for r in c.execute("SELECT id, source, marker FROM download WHERE state='imported' AND indexer=?"
+    return [dict(r) for r in c.execute("SELECT id, source, marker, origin, origin_sig FROM download WHERE state='imported' AND indexer=?"
                                        " AND book_id IN (SELECT id FROM book WHERE owned=1)", (INDEXER,))]
 
 
@@ -307,3 +511,79 @@ def drop_copies(downloads: list[dict]) -> int:
         except OSError as exc:
             print(f"ABW: manual import copy {copy} not removed ({exc})", flush=True)
     return n
+
+
+# ---------- Automatischer Handimport aus dem Eingang ----------
+
+AUTO_SETTLE_MIN = 15  # so lange darf sich im Ordner nichts geändert haben (Syncthing, Kopieren)
+AUTO_MIN_POINTS = 80  # Titel ganz getroffen und Autor passt
+AUTO_LEAD = 15  # Abstand zum zweitbesten Vorschlag
+AUTO_BATCH = 3  # Ordner je Lauf
+BUSY_FILE = re.compile(r"(?:^\.syncthing\.|\.(?:part|partial|tmp|!qb|crdownload)$)", re.I)
+
+
+def settled(d: Path, minutes: float = AUTO_SETTLE_MIN) -> bool:
+    """Ist der Ordner fertig geschrieben? Keine Teildatei und seit minutes keine Datei mehr geändert."""
+    limit = time.time() - minutes * 60
+    try:
+        for f in _all_files(d):
+            if BUSY_FILE.search(f.name) or f.stat().st_mtime > limit:
+                return False
+    except OSError:
+        return False
+    return True
+
+
+def clear_match(item: dict) -> dict | None:
+    """Das Buch, dem der Ordner ohne Rückfrage zugeordnet wird, oder None. Eindeutig heisst: die Audible-Nummer steht im
+    Namen, oder der beste Vorschlag trifft Titel und Autor und liegt deutlich vor dem zweiten. Ein Hörbuch muss ein
+    fehlender Band sein (Ersetzen bleibt beim Knopf), ein E-Book gehört zu einem Hörbuch im Bestand ohne EPUB."""
+    sug = item.get("suggestions") or []
+    if not sug or item.get("twin") or item.get("job"):
+        return None
+    top, second = sug[0], (sug[1]["points"] if len(sug) > 1 else 0)
+    if top["points"] >= 200:
+        if second >= 200:
+            return None
+    elif top["points"] < AUTO_MIN_POINTS or top["points"] - second < AUTO_LEAD:
+        return None
+    if item.get("kind") == "ebook":
+        return top if top["owned"] and not top.get("epub") else None
+    return None if top["owned"] else top
+
+
+def auto(progress=lambda msg: None) -> str:
+    """Ordner im Eingang mit eindeutiger Zuordnung übernehmen, wie von Hand. Jeder Ordner nur einmal: was die Prüfung
+    verwirft oder nicht passt, bleibt für den Handimport liegen. Nur der Eingangsordner, nicht die Download-Ziele (dort
+    gehören die Ordner den Download-Programmen)."""
+    if db.setting("auto_manual_import") != "1":
+        return "Automatischer Handimport ist ausgeschaltet"
+    c = db.conn()
+    entry = next((str(p) for n, p in roots() if n == "Eingang"), None)
+    if not entry:
+        return "Kein Eingangsordner eingerichtet"
+    tried = {r["path"] for r in c.execute("SELECT path FROM manual_auto")}
+    started, waiting = [], 0
+    for it in folders(refresh=True):
+        if len(started) >= AUTO_BATCH:
+            break
+        if it["root"] != "Eingang" or it["path"] in tried or not it["path"].startswith(entry):
+            continue
+        pick = clear_match(it)
+        if not pick:
+            continue
+        if not settled(Path(it["path"])):
+            waiting += 1
+            continue
+        progress(f"Übernimmt «{it['name'][:60]}»")
+        try:
+            job = start(it["path"], pick["book_id"])
+            result = job.get("text") or "gestartet"
+        except (ValueError, LookupError, PermissionError, OSError) as exc:
+            result = f"Nicht übernommen: {exc}"
+        c.execute("INSERT OR REPLACE INTO manual_auto(path, book_id, tried_at, result) VALUES(?,?,?,?)",
+                  (it["path"], pick["book_id"], _now(), result[:300]))
+        started.append(f"«{it['name'][:50]}» → «{pick['title'][:50]}»")
+    if not started:
+        return "Kein Ordner mit eindeutiger Zuordnung" + (f", {waiting} noch in Arbeit" if waiting else "")
+    return f"{len(started)} Ordner übernommen: " + "; ".join(started)

@@ -1813,6 +1813,9 @@ class Automation(BaseModel):
     auto_asin: bool | None = None
     auto_libsplit: bool | None = None
     auto_abs_match: bool | None = None
+    auto_sab_history: bool | None = None
+    auto_manual_import: bool | None = None
+    auto_remove_originals: bool | None = None
     update_check: bool | None = None
     paused: bool | None = None
     min_free_gb: float | None = None
@@ -1827,7 +1830,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_libsplit", "auto_abs_match", "update_check"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_libsplit", "auto_abs_match", "auto_sab_history", "auto_manual_import", "auto_remove_originals", "update_check"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
@@ -1844,6 +1847,8 @@ def automation_set(body: Automation):
         if not 1 <= body.batch <= 100:
             raise HTTPException(400, "Ungültige Anzahl")
         db.set_setting("auto_batch", str(body.batch))
+    if body.auto_manual_import:
+        tasks.request("manual_auto")
     if body.auto_upgrade:
         tasks.request("upgrade")
     if body.auto_asin:

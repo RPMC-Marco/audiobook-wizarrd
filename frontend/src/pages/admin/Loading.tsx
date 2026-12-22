@@ -78,7 +78,20 @@ export default function LoadingAdmin() {
 
       <TaskCard id="reste" a={a} task="cleanup" sw="auto_cleanup" title={t('Download-Reste aufräumen')}
         hint={t('Verschiebt Download-Reste von Usenet und Torrent einen Tag nach Abschluss in den Papierkorb der Downloads. Frist und endgültiges Löschen stehen darunter.')}>
+        <SwitchRow label={t('Verlauf im Usenet-Programm leeren')} on={a.auto.auto_sab_history} paused={a.auto.paused && a.auto.auto_sab_history}
+          hint={t('Entfernt abgelegte, defekte und verworfene Aufträge von ABW stündlich aus dem Verlauf von SABnzbd oder NZBGet, wie Sonarr und Radarr. Nur die Aufträge von ABW, die Dateien bleiben.')}
+          onChange={v => a.set({ auto_sab_history: v })} />
         <More label={t('Reste, Papierkorb und Frist')}><CleanupPanel /></More>
+      </TaskCard>
+
+      <TaskCard id="eingang" a={a} task="manual_auto" sw="auto_manual_import" title={t('Eingang automatisch übernehmen')}
+        hint={t('Übernimmt Ordner aus dem Eingangsordner ohne Klick, wenn sie eindeutig zu einem fehlenden Band passen (Audible-Nummer im Namen, oder Titel und Autor klar vorn) oder als E-Book zu einem Hörbuch im Bestand. Danach laufen Prüfung und Ablage wie bei jedem Download. Ordner, an denen sich noch etwas ändert, warten 15 Minuten. Alles andere bleibt im Handimport.')}>
+        <SwitchRow label={t('Originale im Eingang nach dem Import entfernen')} on={a.auto.auto_remove_originals} disabled={!a.auto.import_writable && !a.auto.auto_remove_originals}
+          paused={a.auto.paused && a.auto.auto_remove_originals}
+          hint={a.auto.import_writable
+            ? t('Gilt für den Handimport von Hand und automatisch. Ist das Buch abgelegt und in Audiobookshelf, wandert der Quellordner in den Papierkorb des Eingangs (.abw-papierkorb) und wird mit dessen Frist gelöscht. Nur unveränderte Ordner im Eingang, nie aus den Download-Zielen. Achtung bei Syncthing mit «Senden und Empfangen» und bei Torrents, die aus dem Eingang seeden.')
+            : t('Der Eingangsordner ist nur lesend eingebunden. Zum Einschalten in compose.yaml bei /import das «:ro» entfernen.')}
+          onChange={v => a.set({ auto_remove_originals: v })} />
       </TaskCard>
 
       {sheet && <GroupSheet group={sheet} onClose={() => setSheet(null)} onSaved={() => { settings.reload(); cfg.reload() }} />}

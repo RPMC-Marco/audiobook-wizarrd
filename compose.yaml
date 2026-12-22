@@ -83,6 +83,7 @@ services:
       - ${MUSIC_ROOT_HOST:-/dev/null}:/library-root
       - ${NTFY_TOKEN_HOST_FILE:-/dev/null}:/run/secrets/ntfy_token:ro
       - ${ABW_ADMIN_PASSWORD_HOST_FILE:-/dev/null}:/run/secrets/admin_password:ro
-      # Optional: Eingangsordner für den Handimport (Hörbücher, die nicht über ABW geladen wurden); nur lesend
+      # Optional: Eingangsordner für den Handimport (Hörbücher, die nicht über ABW geladen wurden); nur lesend.
+      # Ohne «:ro» kann der Schalter «Originale im Eingang nach dem Import entfernen» Quellordner in den Papierkorb des Eingangs legen.
       - ${IMPORT_HOST:-/dev/null}:/import:ro
     # Laufen Prowlarr, SABnzbd usw. in anderen Compose-Projekten, ihre Netze in compose.override.yaml ergänzen

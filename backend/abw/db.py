@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS book_result (book_id INTEGER PRIMARY KEY, searched_at
 CREATE TABLE IF NOT EXISTS narrator_seen (narrator TEXT NOT NULL, asin TEXT NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY(narrator, asin));
 CREATE TABLE IF NOT EXISTS invite (code TEXT PRIMARY KEY, name TEXT NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL, opened TEXT, created_by INTEGER);
 CREATE TABLE IF NOT EXISTS manual_hidden (path TEXT PRIMARY KEY, hidden_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS manual_auto (path TEXT PRIMARY KEY, book_id INTEGER, tried_at TEXT NOT NULL, result TEXT);
 CREATE TABLE IF NOT EXISTS upgrade_search (
     book_id INTEGER PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, last_search TEXT, next_search TEXT, last_result TEXT, text TEXT
 );
@@ -315,6 +316,8 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("book", "num_chapters", "INTEGER"),
     ("download", "bundle", "TEXT"),  # Sammelband: "[14, 16]" = enthält die Bände 14 bis 16
     ("download", "parent_id", "INTEGER"),
+    ("download", "origin", "TEXT"),  # Handimport: Quellordner (oder -datei), aus dem kopiert wurde
+    ("download", "origin_sig", "TEXT"),  # Handimport: Anzahl und Grösse der Dateien beim Kopieren («12:345678»)
     ("download", "misfit", "INTEGER"),  # 1 = aus Sammelband nach Titel herausgelöst, Laufzeit passt nicht: nur von Hand ablegen
     ("download", "replaces", "INTEGER"),  # 1 = Band liegt schon im Bestand; nur nach Vergleich und von Hand ersetzen  # Teil eines aufgeteilten Sammelbands
     ("series", "auto", "INTEGER"),
@@ -424,7 +427,7 @@ def migrate_users(c) -> None:
         c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_libsplit": "1", "auto_abs_match": "1", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_sab_history": "0", "auto_manual_import": "0", "auto_remove_originals": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_libsplit": "1", "auto_abs_match": "1", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "update_check": "1", "preflight_mode": "log", "rss_mode": "log", "auto_chapter_names": "0", "update_latest": "", "update_checked": "", "update_skipped": "",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
             "player_settings": "", "placement_rules": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
@@ -442,7 +445,7 @@ def features() -> dict[str, bool]:
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
             "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge", "auto_chapter_names",
-            "auto_libsplit", "auto_abs_match"}
+            "auto_libsplit", "auto_abs_match", "auto_sab_history", "auto_manual_import", "auto_remove_originals"}
 
 
 def stored(key: str) -> str:

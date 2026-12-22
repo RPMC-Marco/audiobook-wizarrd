@@ -225,6 +225,62 @@ def book_names(book: dict, files) -> dict[str, str]:
     return {rel: unmarked(book, n) for rel, n in flat_names(files).items()}
 
 
+def download_epub(src: Path, book: dict | None = None) -> Path | None:
+    """Das E-Book, das im Hörbuch-Download mitkommt (Release mit Hörbuch und EPUB, oft im Unterordner «eBook»).
+    Ein einzelnes gültiges EPUB gehört zum geprüften Hörbuch. Liegen mehrere darin (Sammel-Release), nur das eine, das
+    laut Titel, Autor und Band zum Buch passt; gleiche Dateien in mehreren Teilordnern zählen einmal."""
+    from . import ebook
+    found, seen = [], set()
+    for p in sorted(src.rglob("*")) if src.is_dir() else []:
+        if p.is_file() and p.suffix.lower() == ".epub" and (key := (p.name.lower(), p.stat().st_size)) not in seen:
+            seen.add(key)
+            found.append(p)
+    valid = []
+    for p in found[:40]:
+        try:
+            if p.stat().st_size <= ebook.MAX_BYTES:
+                valid.append((p, ebook.read_meta(p)))
+        except Exception:  # noqa: BLE001  kein gültiges EPUB: das Hörbuch wird trotzdem abgelegt
+            continue
+    if len(valid) == 1:
+        return valid[0][0]
+    if not valid or not book:
+        return None
+    siblings = [r["title"] for r in db.conn().execute("SELECT title FROM book WHERE edition_id=? AND id<>?",
+                                                      (book.get("edition_id"), book.get("id") or 0))] if book.get("edition_id") else []
+    fit = [p for p, meta in valid if ebook.mismatch(book, meta, siblings) is None]
+    return fit[0] if len(fit) == 1 else None
+
+
+def epub_name(book: dict) -> str:
+    return (clean(book.get("title") or "").strip() or "Ebook") + ".epub"
+
+
+def _epub_into(book: dict, src: Path, dst: Path, have: Path | None = None, old: Path | None = None) -> bool:
+    """EPUB in den werdenden Buchordner dst legen, wenn dort (und im vorhandenen Ordner have) noch keines liegt: das aus
+    dem Download, sonst das aus dem ersetzten Ordner old (es soll beim Ersetzen nicht mit in den Papierkorb)."""
+    from . import ebook
+    if ebook.has_epub(dst) or (have is not None and ebook.has_epub(have)):
+        return False
+    pick = download_epub(src, book)
+    if pick is None and old is not None and old.is_dir():
+        pick = next((f for f in sorted(old.iterdir()) if f.is_file() and f.suffix.lower() == ".epub"), None)
+        name = pick.name if pick else None
+    else:
+        name = epub_name(book)
+    if pick is None:
+        return False
+    shutil.copyfile(pick, dst / name)
+    if (dst / name).stat().st_size != pick.stat().st_size:
+        raise IOError("Die Kopie des EPUB ist unvollständig")
+    return True
+
+
+def _mark_epub(book: dict) -> None:
+    if book.get("id"):
+        db.conn().execute("UPDATE book SET epub=1 WHERE id=?", (book["id"],))
+
+
 def plan(book: dict, download: dict) -> dict:
     """Was würde wohin kopiert? Ändert nichts."""
     c = db.conn()
@@ -273,7 +329,11 @@ def plan(book: dict, download: dict) -> dict:
     if same:
         problems.append(f"Für Band {seq} gibt es schon einen Ordner: {same[0]}")
         hard.append(problems[-1])
+    from . import ebook
+    epub = download_epub(src, book)
     return {"target": str(target), "shown": str(Path(series_dir) / name), "existing": existing, "merge": merge,
+            # E-Book aus dem Download, das mit abgelegt wird (nicht, wenn im vorhandenen Ordner schon eines liegt)
+            "ebook": str(epub.relative_to(src)) if epub and not (merge and ebook.has_epub(target)) else None,
             # Von Hand überschreiben: nur wenn allein der vorhandene Zielordner im Weg steht
             "overwritable": bool(existing) and not hard,
             "new_series_folder": not (root / series_dir).exists(), "files": [str(p.relative_to(src)) for p in files],
@@ -397,6 +457,7 @@ def replace(book: dict, download: dict) -> str:
                     os.link(f, tmp / f.name)
                 except OSError:
                     shutil.copy2(f, tmp / f.name)
+    epub = _epub_into(book, src, tmp, old=target)
     if (target / "metadata.json").is_file():  # deine Angaben aus Audiobookshelf bleiben erhalten
         carry_metadata(target / "metadata.json", tmp / "metadata.json")
     else:
@@ -411,6 +472,8 @@ def replace(book: dict, download: dict) -> str:
     except Exception:
         os.rename(bin_dir, target)  # alten Ordner zurück an seinen Platz
         raise
+    if epub:
+        _mark_epub(book)
     from . import reports
     if book.get("id"):
         reports.close_for_book(book["id"], "Das Buch wurde durch eine neue Fassung ersetzt.")
@@ -452,6 +515,7 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
+    epub = _epub_into(book, src, tmp, have=target)
     if not (target / "metadata.json").exists() and not (tmp / "metadata.json").exists():
         write_metadata(tmp / "metadata.json", book)
     for f in sorted(tmp.iterdir()):
@@ -459,6 +523,8 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
             continue  # metadata.json oder Cover aus dem Download: die vorhandene Datei bleibt
         os.rename(f, target / f.name)
     shutil.rmtree(tmp, ignore_errors=True)  # enthält höchstens noch die nicht übernommene metadata.json
+    if epub:
+        _mark_epub(book)
     return str(target)
 
 
@@ -489,10 +555,13 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
         place(src / rel, dst)
         if dst.stat().st_size != (src / rel).stat().st_size:
             raise IOError(f"Kopie von {Path(rel).name} ist unvollständig")
+    epub = _epub_into(book, src, tmp, old=target if bin_dir is not None else None)
     if not (tmp / "metadata.json").exists():
         write_metadata(tmp / "metadata.json", book)
     if bin_dir is None:
         tmp.rename(target)
+        if epub:
+            _mark_epub(book)
         return str(target)
     bin_dir.parent.mkdir(parents=True, exist_ok=True)
     os.rename(target, bin_dir)
@@ -501,6 +570,8 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
     except Exception:
         os.rename(bin_dir, target)  # alten Ordner zurück an seinen Platz
         raise
+    if epub:
+        _mark_epub(book)
     from . import reports
     reports.close_for_book(book["id"], "Das Buch wurde durch eine neue Fassung ersetzt.")
     return str(target)

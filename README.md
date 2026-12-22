@@ -265,7 +265,10 @@ Audiobookshelf account, so other clients keep working side by side.
   it clearly better
 - **Manual import:** folders in an inbox or download folder that ABW did not download itself are listed with suggestions which book
   they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched.
-  The copy goes to the Usenet download folder or, without Usenet, to `handimport` in the data folder
+  The copy goes to the Usenet download folder or, without Usenet, to `handimport` in the data folder and is removed once the book
+  is in Audiobookshelf. Folders with only an ebook and single files (M4B, M4A, EPUB, a lone MP3) directly in the folder are listed too.
+  Optional switches: take over clear matches from the inbox automatically, and move the originals to a trash folder in the inbox
+  after import (needs the inbox mounted without `:ro`; off by default)
 - **Cleanup:** leftovers of finished downloads move to a trash folder after a day; you choose how many days the trash keeps them
   (0–30, default 14), can empty it completely, and can let ABW delete them for good after that time
 - **Minimum free space:** no new download starts below a free-space limit for the download and library folders, you get a notification instead
