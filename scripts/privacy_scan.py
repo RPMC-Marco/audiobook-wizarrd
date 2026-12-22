@@ -28,7 +28,8 @@ SCAN_PATHS = [
     "backend/pytest.ini",
 ]
 # Upstream files we edit. Scanned in full; they must not gain private data.
-SCAN_PATHS += ["backend/abw/mcp.py", "backend/abw/metrics.py", "backend/abw/chapters.py", "backend/abw/auth.py"]
+SCAN_PATHS += ["backend/abw/mcp.py", "backend/abw/metrics.py", "backend/abw/chapters.py", "backend/abw/auth.py",
+               "backend/abw/api.py", "frontend/src/vpn", "frontend/src/pages/admin/Vpn.tsx", "frontend/src/pages/admin/Overview.tsx"]
 
 
 def _pat() -> list[re.Pattern[str]]:

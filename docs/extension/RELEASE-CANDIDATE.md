@@ -1,8 +1,6 @@
 # Extension release candidate
 
-Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.0**.
-
-Tag `ext-v0.3.0` is published. Production uses that digest after the approved deploy.
+Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.1** (VPN module). Previous live tag **ext-v0.3.0**.
 
 ## Included
 

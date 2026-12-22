@@ -11,6 +11,7 @@ export function releases(): NewsRelease[] {
   return [
     { version: '0.22.1', items: [
       { text: t('Besser lesbar: Nebentexte haben mehr Kontrast, kleine Texte wachsen mit der Schriftgrösse des Geräts mit, und auf «Hören» behalten Titel bei grosser Schrift ihren Platz.') },
+      { text: t('Verwaltung › VPN: optionaler Status und Ein/Aus/Neu verbinden für den bestehenden Tunnel, nur für Administratoren.'), admin: true },
     ] },
     { version: '0.22.0', items: [
       { text: t('Serien- und Buchkarten zeigen neben den Sternen in ABW die Wertung bei Audible. Unter Entdecken lässt sich nach der Audible-Wertung filtern und sortieren.') },

@@ -15,6 +15,7 @@ export const PLACES = {
   erweitern: { path: '/verwaltung/erweitern', label: t('Bibliothek erweitern'), admin: true },
   benutzer: { path: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), admin: true },
   system: { path: '/verwaltung/system', label: t('System'), admin: true },
+  vpn: { path: '/verwaltung/vpn', label: t('VPN'), admin: true },
   konto: { path: '/einstellungen/konto', label: t('Konto') },
   meldungen: { path: '/einstellungen/benachrichtigungen', label: t('Benachrichtigungen') },
   hoeren: { path: '/einstellungen/hoeren', label: t('Hören & Player') },
@@ -77,6 +78,10 @@ export const ENTRIES: Entry[] = [
   { label: t('Hilfsdienste'), place: 'system', anchor: 'hilfe', words: t('flaresolverr whisper audible abstand handimport eingang'), keys: ['FLARESOLVERR_URL', 'WHISPER_MODEL', 'WHISPER_CACHE', 'AUDIBLE_DELAY', 'IMPORT_ROOT'] },
   { label: t('Aufgaben und Läufe'), place: 'system', anchor: 'aufgaben', words: t('verlauf hintergrund abgleiche fehler') },
   { label: t('Werte aus .env'), place: 'system', anchor: 'env', words: t('env umgebung datenordner') },
+  { label: t('VPN'), place: 'vpn', words: t('gluetun tunnel kill-switch routing ip') },
+  { label: t('VPN ein'), place: 'vpn', words: t('vpn an tunnel starten') },
+  { label: t('VPN aus'), place: 'vpn', words: t('vpn aus normales internet') },
+  { label: t('Neu verbinden'), place: 'vpn', words: t('reconnect tunnel neu') },
   // Mein Konto
   { label: t('Passwort ändern'), place: 'konto', words: t('anmeldung benutzername abmelden') },
   { label: t('Was du bekommst'), place: 'meldungen', words: t('benachrichtigungen glocke push wochen-zusammenfassung') },

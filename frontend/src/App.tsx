@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
-  PenLine, Search, Settings, Settings2, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
+  PenLine, Search, Settings, Settings2, Shield, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
@@ -22,6 +22,7 @@ import StockAdmin from './pages/admin/Stock'
 import GrowAdmin from './pages/admin/Grow'
 import UsersAdmin from './pages/admin/Users'
 import SystemAdmin from './pages/admin/System'
+import VpnAdmin from './pages/admin/Vpn'
 import { SavedHost } from './settings/blocks'
 import StatsPage from './pages/StatsPage'
 import ListeningPage from './pages/ListeningPage'
@@ -55,7 +56,7 @@ import { Logo } from './Logo'
 
 type CountKey = 'review' | 'ratings' | 'notes'
 type Counts = Record<CountKey, number> & { reviewUsers: number }
-interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[]; same?: string[]; feature?: Feature }
+interface Item { to: string; label: string; icon: LucideIcon; count?: CountKey; also?: string[]; same?: string[]; feature?: Feature; vpn?: boolean }
 interface Area { key: string; label: string; icon: LucideIcon; items: Item[]; admin?: boolean; app?: boolean; feature?: Feature }
 
 /** Bereiche nach Tätigkeit (Vorschlag 1 mit Seitenleiste). Jedes Register hat eine eigene Adresse. */
@@ -103,6 +104,7 @@ const AREAS: Area[] = [
     { to: '/verwaltung/erweitern', label: t('Bibliothek erweitern'), icon: BookPlus },
     { to: '/verwaltung/benutzer', label: t('Benutzer & Einladungen'), icon: Users },
     { to: '/verwaltung/system', label: t('System'), icon: Settings2, also: ['/verwaltung/verlauf'] },
+    { to: '/verwaltung/vpn', label: t('VPN'), icon: Shield, vpn: true },
   ] },
 ]
 
@@ -116,10 +118,10 @@ const BAR = ['bibliothek', 'entdecken', 'hoeren', 'ich', inApp ? 'downloads' : '
 const MIDDLE = 'hoeren'
 
 /** Bereiche und Register, die bei den eingeschalteten Funktionen und der Rolle übrig bleiben. */
-function visibleAreas(features: Features, admin: boolean): Area[] {
+function visibleAreas(features: Features, admin: boolean, vpn = false): Area[] {
   const on = (f?: Feature) => !f || features[f]
   return AREAS.filter(a => (admin || !a.admin) && (inApp || !a.app) && on(a.feature))
-    .map(a => ({ ...a, items: a.items.filter(it => on(it.feature)) }))
+    .map(a => ({ ...a, items: a.items.filter(it => on(it.feature) && (!it.vpn || vpn)) }))
     .filter(a => a.items.length > 0)
 }
 
@@ -155,7 +157,7 @@ export default function App() {
     if (st.authenticated) setDateTimeFormat(st.date_format, st.time_format)
     if (st.authenticated) accountSettings(st.player_settings)
     if (st.authenticated) setAudibleSites(st.audible_sites)
-    if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'], features: { ...ALL_FEATURES, ...st.features } })
+    if (st.authenticated) setMe({ id: st.id ?? 1, user: st.user ?? null, role: st.role === 'user' ? 'user' : 'admin', langs: st.langs?.length ? st.langs : ['en', 'de'], features: { ...ALL_FEATURES, ...st.features }, vpn: !!st.vpn })
     setSignedIn(st.authenticated)
   }).catch(() => setSignedIn(true))
   useEffect(() => {
@@ -188,10 +190,10 @@ function useCounts(admin: boolean, features: Features): Counts {
 
 function Shell() {
   const admin = useAdmin()
-  const { features } = useMe()
+  const { features, vpn } = useMe()
   const { pathname } = useLocation()
   const counts = useCounts(admin, features)
-  const areas = visibleAreas(features, admin)
+  const areas = visibleAreas(features, admin, !!vpn)
   const area = areaOf(areas, pathname)
   useEffect(() => { if (area) lastVisit[area.key] = pathname }, [area, pathname])
   // Wer die App ohne Adresse öffnet, landet bei «Hören»; die Serien stehen weiter unter /
@@ -269,6 +271,7 @@ function Shell() {
             {admin && <Route path="/verwaltung/erweitern" element={<GrowAdmin />} />}
             {admin && <Route path="/verwaltung/benutzer" element={<UsersAdmin />} />}
             {admin && <Route path="/verwaltung/system" element={<SystemAdmin />} />}
+            {admin && vpn && <Route path="/verwaltung/vpn" element={<VpnAdmin />} />}
             {/* Frühere Adressen (Lesezeichen, Links in Meldungen und in der App) */}
             {admin && <Route path="/aufgaben" element={<Navigate to="/verwaltung" replace />} />}
             {admin && <Route path="/verwaltung/automatik" element={<Navigate to="/verwaltung" replace />} />}

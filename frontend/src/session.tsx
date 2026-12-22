@@ -6,7 +6,7 @@ export type Feature = 'authors' | 'listen' | 'discover' | 'ratings' | 'history' 
 export type Features = Record<Feature, boolean>
 export const ALL_FEATURES: Features = { authors: true, listen: true, discover: true, ratings: true, history: true, stats: true, users: true }
 
-export interface Me { id: number; user: string | null; role: 'admin' | 'user'; langs: Lang[]; features: Features }
+export interface Me { id: number; user: string | null; role: 'admin' | 'user'; langs: Lang[]; features: Features; vpn?: boolean }
 export const MeContext = createContext<Me>({ id: 1, user: null, role: 'admin', langs: ['en', 'de'], features: ALL_FEATURES })
 /** Der angemeldete Benutzer. Benutzer ohne Administratorrolle sehen die Verwaltung nicht und wählen keine Treffer von Hand. */
 export const useMe = () => useContext(MeContext)

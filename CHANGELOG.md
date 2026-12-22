@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1] - 2026-12-21
+
+Extended image tag `ext-v0.3.1` (digest filled after GHCR publish). AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0** and optional VPN module **0.3.1**. Rollback is `ext-v0.3.0` at `sha256:fff97c90c15ec99bbf1a0cfae00f7f6fa28f452768526503dd6e37360f04651c`. No `latest` tag. Speech-to-text is not included. This image does not add database migrations.
+
+- Optional administrator VPN page and overview card (`ABW_VPN=1`), hidden when the module is off
+- Talks only to a host Gluetun controller over a token-authenticated socket or URL; VPN passwords never enter ABW
+- On, off, reconnect, refresh, and server choice within the controller’s verified preferred location
+- Members cannot call `/api/vpn/*`
+
 ## [0.3.0] - 2026-12-20
 
 Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.0` at `sha256:fff97c90c15ec99bbf1a0cfae00f7f6fa28f452768526503dd6e37360f04651c`. AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0**. Review commit `4f10718`. Rollback is `ext-v0.2.0` at `sha256:eaf79e2acf10ffa114d1d1e823d5ccd09028f53b12595de5e665ef94bb48984a` **plus** the pre-upgrade database. No `latest` tag. Speech-to-text is not included.

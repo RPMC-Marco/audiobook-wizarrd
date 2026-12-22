@@ -37,7 +37,7 @@ The workflow token stays read-only.
 
 `upstream-sync.yml` is started by hand. It fetches the official repository, attempts a merge, and runs pytest. It does not push and it does not open a pull request by itself. If the merge fails, fix `mcp.py` or `store.py`, rerun the extension tests, and only then merge into `dev`.
 
-`ABW_EXT=0` is the runtime switch if a new upstream release breaks the loader.
+`ABW_EXT=0` is the runtime switch if a new upstream release breaks the loader. `ABW_VPN=0` (the default) hides the VPN administration UI.
 
 ## First extension candidate
 

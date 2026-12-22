@@ -20,5 +20,6 @@ Metadata and chapter tools never write. `apply` is false. A shop listing is not 
 - Taste omits genres and tags unless `include_catalogue` is set.
 - Catalogue status is shop coverage, not a statement that a story is finished.
 - `ABW_EXT=0` removes only the remaining extension tools. Native listening tools stay.
+- Optional VPN UI (`ABW_VPN=1`) lists only endpoints the host controller reports for the preferred location. A reconnect does not promise a new public IP. Gluetun’s built-in server list for some providers can be stale; the controller may pin a resolved endpoint instead of offering every city.
 
 Persistent preferences, verified story completion, metadata application, unattended maintenance, and assisted matching are later milestones.

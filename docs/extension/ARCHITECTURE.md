@@ -9,3 +9,5 @@ The remaining tools only read. They do not change the database schema. Module 3 
 MCP `library_stats` hours stay on the authenticated linked account. Administrators use `listening_overview` with `scope=all`. Personal tools never read another account. `user_listening` requires an explicit user. There is no switched session and no write path.
 
 The image still copies the remaining package to `/app/abw_ext` and still installs `unar` for RD Inventory archive checks. A stock upstream image is not yet sufficient.
+
+The optional VPN UI lives in `backend/extensions/abw_vpn` (copied to `/app/abw_vpn`). `ABW_VPN=1` plus a host controller socket or URL registers `/api/vpn/*` for administrators. Core changes are the loader in `api.py`, the Docker copy, and small navigation hooks. See [VPN.md](VPN.md).

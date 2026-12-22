@@ -736,6 +736,7 @@ def auth_state(request: Request):
         notify.remember_lang(i18n.pick(request.headers.get("x-abw-lang")), i18n.pick_order(request.headers.get("x-abw-date")))
     return {"enabled": on, "authenticated": bool(u), "user": u["name"] if u else None, "role": u["role"] if u else None,
             "id": u["id"] if u else None, "langs": config.LANGS, "content_langs": config.content_view(),
+            "vpn": bool(u and u["role"] == "admin" and _vpn_visible()),
             **({**_display(u["id"]), "features": db.features(), "player_settings": _player_settings(u["id"]), "audible_sites": config.AUDIBLE_SITE} if u else {})}
 
 
@@ -3636,6 +3637,28 @@ def cover(item_id: str):
     except Exception:
         raise HTTPException(404, "Kein Cover")
     return Response(data, media_type=ctype, headers={"Cache-Control": "public, max-age=604800"})
+
+
+def _vpn_visible() -> bool:
+    """Optional Gluetun control UI. Off unless ABW_VPN=1 and the extension package is present."""
+    if os.environ.get("ABW_VPN", "0").strip() != "1":
+        return False
+    try:
+        import abw_vpn  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _load_vpn_module() -> None:
+    try:
+        from abw_vpn import attach
+    except ImportError:
+        return
+    attach(app)
+
+
+_load_vpn_module()
 
 
 if (config.STATIC_DIR / "assets").exists():

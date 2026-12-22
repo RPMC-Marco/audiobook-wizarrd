@@ -10,6 +10,8 @@ import { Finder } from '../../settings/Finder'
 import { PAUSABLE, taskFailed, useAutomation, type Automation, type SwitchKey } from '../../settings/automation'
 import { href, PLACES, type PlaceKey } from '../../settings/registry'
 import { Loading, sourceTone, useSettings } from './shared'
+import { useMe } from '../../session'
+import { VpnOverviewCard } from '../../vpn/card'
 
 interface Overview {
   metrics: { downloads_active: number; review_open: number; missing_monitored: number; books_owned: number; next_release: { title: string; release_date: string; series: string | null } | null }
@@ -100,15 +102,17 @@ function Kpi({ label, value, sub, bar }: { label: string; value: string; sub: st
 
 /** Am Handy die Themen der Verwaltung als Liste (am Rechner stehen sie in der Seitenleiste). */
 function Topics({ review, damaged, folders }: { review: number; damaged: number; folders: number }) {
+  const vpn = !!useMe().vpn
   const sub: Partial<Record<PlaceKey, string>> = {
     pruefen: t('Entscheiden, Treffer wählen, Downloads'), bibliothek: t('Audiobookshelf, Ablage, Ordner, Papierkorb'), laden: t('Suche, Quellen, Upgrade, E-Books, Reste'),
-    bestand: t('Umwandeln, Kapitel, ASIN, Schäden'), erweitern: t('Autoren-Serien, Wunschlisten, Kataloge'), benutzer: t('Zugänge, Einladungen, Weiterempfehlen'), system: t('Funktionen, Meldungen, Updates, KI, Aufgaben'),
+    bestand: t('Umwandeln, Kapitel, ASIN, Schäden'), erweitern: t('Autoren-Serien, Wunschlisten, Kataloge'), benutzer: t('Zugänge, Einladungen, Weiterempfehlen'),
+    system: t('Funktionen, Meldungen, Updates, KI, Aufgaben'), vpn: t('Verbindung, Routing, Kill-Switch'),
   }
   const count: Partial<Record<PlaceKey, number>> = { pruefen: review, bibliothek: folders, bestand: damaged }
   return (
     <div className="lg:hidden">
       <Card>
-        {(Object.keys(sub) as PlaceKey[]).map(k => (
+        {(Object.keys(sub) as PlaceKey[]).filter(k => k !== 'vpn' || vpn).map(k => (
           <Row key={k} title={PLACES[k].label} hint={sub[k]} to={PLACES[k].path}>{!!count[k] && <Pill tone="warn">{count[k]!.toLocaleString(locale())}</Pill>}</Row>
         ))}
       </Card>
@@ -118,6 +122,7 @@ function Topics({ review, damaged, folders }: { review: number; damaged: number;
 
 /** Verwaltung › Übersicht: was ABW gerade tut, was dich braucht, und alle Schalter auf einen Blick. */
 export default function AdminOverview() {
+  const vpn = !!useMe().vpn
   const ov = useData<Overview>('/admin/overview', 15000)
   const { a, error, retry } = useAutomation()
   const sources = useSettings().data?.sources ?? []
@@ -159,6 +164,12 @@ export default function AdminOverview() {
         {attention.length ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{attention}</div>
           : <p className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-4 text-sm"><CheckCircle2 size={18} aria-hidden style={{ color: 'var(--ok)' }} />{t('Alles in Ordnung. Nichts wartet auf dich.')}</p>}
         <Topics review={review} damaged={auto.integrity.damaged.length} folders={folders?.ready_count ?? 0} />
+        {vpn && (
+          <>
+            <GroupLabel>{t('Netzwerk')}</GroupLabel>
+            <VpnOverviewCard />
+          </>
+        )}
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Kpi label={t('Downloads aktiv')} value={o.metrics.downloads_active.toLocaleString(locale())} sub={t('laden oder werden geprüft')} />
           <Kpi label={t('Fällige Bände')} value={auto.due.toLocaleString(locale())} sub={t('{{v0}} im Suchbereich', { v0: auto.open.toLocaleString(locale()) })} />
