@@ -1,6 +1,6 @@
 # Development and releases
 
-Live baseline is official **v0.23.1** with extended release `ext-v0.3.2`. Remotes:
+Live baseline is official **v0.23.1** with extended release `ext-v0.3.3`. Remotes:
 
 - `origin` — this fork
 - `upstream` — `moritzfrey95-beep/audiobook-wizarrd` (fetch only; push is disabled)
@@ -41,7 +41,7 @@ The workflow token stays read-only.
 
 ## First extension candidate
 
-Upstream is `0.23.1`. The remaining extension version is `0.2.0`, mode `preview`. Published image tags include `ext-v0.1.0` through `ext-v0.3.2` after that tag is published. Personal acceptance notes stay outside this repository.
+Upstream is `0.23.1`. The remaining extension version is `0.2.0`, mode `preview`. Published image tags include `ext-v0.1.0` through `ext-v0.3.3` after that tag is published. Personal acceptance notes stay outside this repository.
 
 `ABW_EXT=0` removes only the remaining custom tools. Native listening tools stay.
 

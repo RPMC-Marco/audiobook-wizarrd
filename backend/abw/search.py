@@ -270,6 +270,10 @@ def _mark_blocked(book_id: int, results: list[dict]) -> None:
                 r["verdict"] = "unsicher"
             if r["verdict"] == "unsicher" and r["score"] < 40:  # gleiche Grenze wie in scoring.score
                 r["verdict"] = "verworfen"
+        src = plugins.get(r.get("source"))
+        mark = getattr(src, "mark_hit", None) if src else None
+        if mark:
+            mark(book_id, r)
 
 
 def open_unsure(results: list[dict]) -> int:

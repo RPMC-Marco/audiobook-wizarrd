@@ -44,7 +44,10 @@ SUPPLEMENTARY = {
     ".md5",
 }
 ARCHIVE = {".rar", ".zip", ".cbr"}
-ADOPT_BLOCKING = ("queued", "downloading", "arrived", "verified", "review", "imported", "done", "split")
+# In-flight rows lock the torrent for every book. Terminal split/done is decided per book.
+ACTIVE_ADOPT = ("queued", "downloading", "arrived", "verified", "review", "imported")
+FILED_ADOPT = ("imported", "done")
+ADOPT_BLOCKING = ACTIVE_ADOPT + ("done", "split")  # tests / older callers
 EXTRACT_OVERHEAD = 1.15
 SIZE_TOLERANCE = 2048
 MAX_ARCHIVE_RATIO = 50
@@ -592,24 +595,96 @@ def _inventory_rows(api: _RdApi) -> tuple[list[dict], bool]:
     return rows, truncated
 
 
-def _download_blocks(tid: str, guid: str | None = None) -> bool:
-    q = ",".join("?" * len(ADOPT_BLOCKING))
+def _book_id_from_marker(marker: str) -> int | None:
+    m = re.fullmatch(r"abw-(\d+)-[0-9a-fA-F]+", marker or "")
+    return int(m.group(1)) if m else None
+
+
+def _parse_json(raw):
+    if not raw:
+        return None
+    if not isinstance(raw, str):
+        return raw
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def _technical_failure(row: dict) -> bool:
+    """Same idea as native search.technical_failure: failed before audio checks, still retryable by hand."""
+    if (row.get("state") or "") != "failed":
+        return False
+    parsed = _parse_json(row.get("checks"))
+    if parsed:
+        return False
+    err = row.get("error") or ""
+    if "nicht mehr" in err and "HTTP" in err:
+        return False
+    return True
+
+
+def _torrent_rows(tid: str, guid: str | None = None) -> list:
+    guid = guid or (GUID_PREFIX + tid)
     c = db.conn()
-    if guid and c.execute(f"SELECT 1 FROM download WHERE state IN ({q}) AND guid=?", (*ADOPT_BLOCKING, guid)).fetchone():
-        return True
-    return bool(
-        c.execute(
-            f"SELECT 1 FROM download WHERE state IN ({q}) AND client_id=? AND source=?",
-            (*ADOPT_BLOCKING, tid, KEY),
-        ).fetchone()
-    )
+    seen = set()
+    out = []
+    for r in c.execute(
+        "SELECT id, book_id, source, guid, client_id, state, bundle, parent_id, error, checks FROM download "
+        "WHERE guid=? OR (source=? AND client_id=?)",
+        (guid, KEY, tid),
+    ):
+        if r["id"] in seen:
+            continue
+        seen.add(r["id"])
+        out.append(dict(r))
+    return out
+
+
+def _is_collection(row: dict) -> bool:
+    return bool(row.get("bundle")) or row.get("state") == "split" or row.get("parent_id") is not None
+
+
+def _adopt_block_reason(tid: str, guid: str | None = None, book_id: int | None = None) -> str | None:
+    """None = this book may adopt the torrent. A string is shown in search and raised from submit."""
+    guid = guid or (GUID_PREFIX + tid)
+    rows = _torrent_rows(tid, guid)
+    if any(r["state"] in ACTIVE_ADOPT for r in rows):
+        return "Dieser Real-Debrid-Torrent wird schon von AudioBook Wizarrd verwendet"
+    mine = [r for r in rows if book_id is not None and r["book_id"] == book_id]
+    if mine:
+        if any(r["state"] in FILED_ADOPT for r in mine):
+            return "Dieser Real-Debrid-Torrent ist für diesen Band schon abgelegt"
+        rejected = next((r for r in mine if r["state"] == "rejected"), None)
+        if rejected:
+            err = (rejected.get("error") or "bei der Prüfung verworfen")[:240]
+            return f"Dieser Treffer wurde für diesen Band schon geladen und verworfen: {err}"
+        failed = next((r for r in mine if r["state"] == "failed" and not _technical_failure(r)), None)
+        if failed:
+            err = (failed.get("error") or "Download ist gescheitert")[:240]
+            return f"Dieser Treffer wurde für diesen Band schon geladen und verworfen: {err}"
+        # Technical failure on this book: native allows a manual retry.
+    singles = [r for r in rows if r["state"] in FILED_ADOPT and not _is_collection(r)]
+    if singles and (book_id is None or all(r["book_id"] != book_id for r in mine if r["state"] in FILED_ADOPT)):
+        if book_id is None or any(r["book_id"] != book_id for r in singles):
+            return "Dieser Real-Debrid-Torrent wird schon von AudioBook Wizarrd verwendet"
+    if book_id is None and any(r["state"] in ("done", "split") for r in rows):
+        return "Dieser Real-Debrid-Torrent wird schon von AudioBook Wizarrd verwendet"
+    return None
+
+
+def _download_blocks(tid: str, guid: str | None = None, book_id: int | None = None) -> bool:
+    return _adopt_block_reason(tid, guid, book_id) is not None
 
 
 def _reserve(tid: str, marker: str) -> None:
     now = time.time()
     _prune_plugin_state()
-    if _download_blocks(tid):
-        raise ValueError("Dieser Real-Debrid-Torrent wird schon von AudioBook Wizarrd verwendet")
+    book_id = _book_id_from_marker(marker)
+    guid = GUID_PREFIX + tid
+    why = _adopt_block_reason(tid, guid, book_id)
+    if why:
+        raise ValueError(why)
     exp = now + _reserve_sec()
     other = _reservations.get(tid)
     if other and other[0] != marker and other[1] > now:
@@ -633,20 +708,23 @@ def _release_reservation(tid: str, marker: str | None = None) -> None:
         _hash_reservations.pop(h, None)
 
 
-def _adopted(tid: str, guid: str, info: dict) -> None:
-    if _download_blocks(tid, guid):
-        raise ValueError("Dieser Real-Debrid-Torrent wird schon von AudioBook Wizarrd verwendet")
+def _adopted(tid: str, guid: str, info: dict, book_id: int | None = None) -> None:
+    why = _adopt_block_reason(tid, guid, book_id)
+    if why:
+        raise ValueError(why)
     c = db.conn()
-    q = ",".join("?" * len(ADOPT_BLOCKING))
+    q = ",".join("?" * len(ACTIVE_ADOPT + ("done",)))
     h = (info.get("hash") or "").lower()
     if h:
         _hash_reservations[h] = tid
         for row in c.execute(
-            f"SELECT client_id, guid FROM download WHERE state IN ({q}) AND source=? AND client_id IS NOT NULL",
-            (*ADOPT_BLOCKING, KEY),
+            f"SELECT client_id, guid, state, bundle, parent_id FROM download WHERE state IN ({q}) AND source=? AND client_id IS NOT NULL",
+            (*ACTIVE_ADOPT, "done", KEY),
         ):
             other = str(row["client_id"])
             if other == tid:
+                continue
+            if row["state"] == "done" and (row["bundle"] or row["parent_id"] is not None):
                 continue
             cached = _info_cache.get(row["guid"] or "") or next(
                 (i for i in _info_cache.values() if str(i.get("id")) == other),
@@ -1196,8 +1274,29 @@ class RDInventory:
             raise LookupError("Der Torrent ist in Real-Debrid nicht mehr verfügbar")
         _info_cache[guid] = info
 
+    def mark_hit(self, book_id: int, hit: dict) -> None:
+        """Align listed verdict with submit() for this book. Native scoring runs first."""
+        guid = hit.get("guid") or ""
+        try:
+            tid = _parse_guid(guid)
+        except Exception:
+            return
+        why = _adopt_block_reason(tid, guid, book_id)
+        if not why:
+            return
+        hit["adopt_blocked"] = True
+        reasons = list(hit.get("reasons") or [])
+        text = why[:300]
+        if not any(isinstance(x, dict) and text[:40] in str(x.get("text") or "") for x in reasons):
+            reasons.insert(0, {"points": -100, "text": text})
+        hit["reasons"] = reasons
+        if hit.get("verdict") != "verworfen":
+            hit["verdict"] = "verworfen"
+            hit["score"] = 0
+
     def submit(self, guid: str, marker: str) -> str:
         tid = _parse_guid(guid)
+        book_id = _book_id_from_marker(marker)
         lock = _adopt_locks.setdefault(tid, threading.Lock())
         with lock:
             with ADOPT_LOCK:
@@ -1207,7 +1306,7 @@ class RDInventory:
                     info = _info_cache[guid]
                 _reserve(tid, marker)
                 try:
-                    _adopted(tid, guid, info)
+                    _adopted(tid, guid, info, book_id)
                 except Exception:
                     _release_reservation(tid, marker)
                     raise
