@@ -130,6 +130,68 @@ def _check(c, books: list[dict]) -> list[dict]:
     return out
 
 
+def marker_files(c, books: list[dict] | None = None) -> list[dict]:
+    """Von ABW abgelegte Bücher, deren Dateien noch den Auftragsnamen des Downloads tragen («abw-1207-4d03e94c.m4b»).
+    Gelesen werden nur die Ordner dieser Bücher, nicht die ganze Bibliothek."""
+    filed = {r[0] for r in c.execute("SELECT DISTINCT book_id FROM download WHERE imported_to IS NOT NULL")}
+    busy = {r[0] for r in c.execute(f"SELECT book_id FROM download WHERE state IN ({','.join('?' * len(ACTIVE))})", ACTIVE)}
+    out = []
+    for b in books if books is not None else _books(c):
+        if b["id"] not in filed:
+            continue
+        try:
+            folder = on_disk(libraries.root(b), b["rel_path"])
+            names = sorted(x.name for x in folder.iterdir() if x.is_file())
+        except (OSError, ValueError):
+            continue
+        old = [n for n in names if importer.MARKER_FILE.match(n)]
+        if not old:
+            continue
+        files = [{"from": n, "to": importer.unmarked(b, n)} for n in old]
+        problems = []
+        if len({f["to"] for f in files}) < len(files) or any(f["to"] in names for f in files):
+            problems.append("Im Ordner liegt schon eine Datei mit dem neuen Namen")
+        if b["id"] in busy:
+            problems.append("Für dieses Buch läuft gerade ein Download oder eine Ablage")
+        out.append({"book_id": b["id"], "title": b["title"], "author": abs_mod.primary_author(b.get("author")), "lang": b["lang"],
+                    "folder": b["rel_path"], "files": files, "problems": problems})
+    return out
+
+
+def rename_files(book_id: int) -> dict:
+    """Dateien mit dem Auftragsnamen im Buchordner nach dem Buch benennen. Umbenennen im selben Ordner: Audiobookshelf
+    erkennt die Dateien am Inode wieder, Hörfortschritt und Kapitel bleiben. Überschrieben wird nichts."""
+    if not config.IMPORT_ENABLED:
+        raise PermissionError("ABW darf nicht in die Bibliothek schreiben (ABW_IMPORT_ENABLED)")
+    c = db.conn()
+    books = _books(c, book_id)
+    if not books:
+        raise LookupError("Buch nicht im Bestand")
+    found = marker_files(c, books)
+    if not found:
+        return {"text": "Keine Datei mit dem Namen des Downloads mehr im Ordner"}
+    item = found[0]
+    if item["problems"]:
+        raise ValueError(item["problems"][0])
+    b = books[0]
+    folder = on_disk(libraries.root(b), b["rel_path"])
+    if importer.busy(folder):
+        raise ValueError("Für dieses Buch läuft gerade eine Ablage")
+    done = 0
+    for f in item["files"]:
+        dst = folder / f["to"]
+        if dst.exists():
+            raise ValueError(f"Im Ordner liegt schon «{f['to']}»")
+        os.rename(folder / f["from"], dst)
+        done += 1
+    try:
+        with abs_mod._client() as http:
+            http.post(f"/api/items/{b['abs_item_id']}/scan").raise_for_status()
+    except httpx.HTTPError:
+        pass  # der Ordner-Wächter oder der nächste Scan holen es nach
+    return {"text": f"{done} Datei umbenannt" if done == 1 else f"{done} Dateien umbenannt", "renamed": done}
+
+
 def overview(limit: int = LIST_LIMIT) -> dict:
     c = db.conn()
     books = _books(c)
@@ -151,7 +213,8 @@ def overview(limit: int = LIST_LIMIT) -> dict:
     return {"scheme_series": config.FOLDER_SERIES, "scheme_single": config.FOLDER_SINGLE, "total": len(books),
             "fits": len(books) - len(props) - len(hidden), "ready_count": len(ready), "kinds": kinds, "blocked_count": len(blocked),
             "ready": ready[:limit], "blocked": blocked[:limit], "ignored": hidden[:limit], "ignored_count": len(hidden),
-            "moved": moved, "job": job(), "writable": config.IMPORT_ENABLED}
+            "moved": moved, "job": job(), "writable": config.IMPORT_ENABLED,
+            "files": marker_files(c, books)[:limit] if limit else []}
 
 
 def summary() -> dict:

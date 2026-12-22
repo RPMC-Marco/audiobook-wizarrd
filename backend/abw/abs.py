@@ -110,9 +110,12 @@ def sync(progress=lambda msg: None) -> str:
     cleanup(c)
     # Abgelegte Downloads abschliessen, sobald Audiobookshelf das Buch kennt; nicht erst am Ende der Ankunftsprüfung,
     # die bei vielen Sammelband-Bänden stundenlang laufen kann
+    from . import manual
+    copies = manual.finished_copies(c)
     c.execute("UPDATE download SET state='done', updated=? WHERE state='imported' AND book_id IN (SELECT id FROM book WHERE owned=1)",
               (datetime.now(timezone.utc).isoformat(),))
     c.execute("COMMIT")
+    manual.drop_copies(copies)
     try:
         nudge_waiting()
     except Exception:

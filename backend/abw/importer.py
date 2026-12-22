@@ -208,6 +208,23 @@ def flat_names(files) -> dict[str, str]:
     return out
 
 
+MARKER_FILE = re.compile(r"^abw-\d+-[0-9a-f]{8}(?![0-9a-z])", re.I)  # Auftragsname, den ABW dem Download-Programm gibt
+
+
+def unmarked(book: dict, name: str) -> str:
+    """Dateiname ohne den Auftragsnamen: Usenet-Programme benennen verschleierte Einzeldateien nach dem Auftrag
+    («abw-1207-4d03e94c.m4b»). Dann trägt die Datei den Buchtitel; Endung und Zusätze («.1.m4b») bleiben."""
+    m = MARKER_FILE.match(name)
+    if not m:
+        return name
+    return (clean(book.get("title") or "").strip() or "Audiobook") + name[m.end():]
+
+
+def book_names(book: dict, files) -> dict[str, str]:
+    """Dateinamen im Buchordner wie `flat_names`, Dateien mit dem Auftragsnamen heissen nach dem Buch."""
+    return {rel: unmarked(book, n) for rel, n in flat_names(files).items()}
+
+
 def plan(book: dict, download: dict) -> dict:
     """Was würde wohin kopiert? Ändert nichts."""
     c = db.conn()
@@ -236,7 +253,7 @@ def plan(book: dict, download: dict) -> dict:
     # Ordner ohne Tondateien (nur E-Book, Cover, metadata.json): kein Hindernis, die Dateien werden dazugelegt
     merge = target.is_dir() and not any(p.is_file() and p.suffix.lower() in verify.AUDIO for p in target.rglob("*"))
     if merge:
-        clash = sorted(set(flat_names(files).values()) & {p.name for p in target.iterdir()} - KEEP_EXISTING)
+        clash = sorted(set(book_names(book, files).values()) & {p.name for p in target.iterdir()} - KEEP_EXISTING)
         if clash:
             problems.append(f"Im vorhandenen Ordner liegt schon eine Datei mit gleichem Namen: {clash[0]}")
             hard.append(problems[-1])
@@ -329,7 +346,7 @@ def replace_plan(book: dict, download: dict) -> dict:
     if bin_dir.exists():
         problems.append("Im Papierkorb liegt heute schon ein Ordner dieses Buches")
     rels = [str(p.relative_to(src)) for p in files]
-    only = partial_files(book, target, flat_names(rels)) if rels and not problems else None
+    only = partial_files(book, target, book_names(book, rels)) if rels and not problems else None
     return {"target": str(target), "shown": book.get("rel_path") or "", "new_series_folder": False, "trash": str(bin_dir),
             "files": rels, "bytes": sum(p.stat().st_size for p in files), "problems": problems,
             "only": sorted(only) if only else None}  # nur diese beschädigten Dateien werden ersetzt
@@ -361,7 +378,7 @@ def replace(book: dict, download: dict) -> str:
         raise ValueError("; ".join(p["problems"]))
     src, target, bin_dir = source_dir(download), Path(p["target"]), Path(p["trash"])
     tmp = teil_dir(target, book["lang"])
-    names = flat_names(p["files"])
+    names = book_names(book, p["files"])
     only = partial_files(book, target, names)
     for rel in p["files"]:
         if only is not None and names[rel] not in only:
@@ -425,7 +442,7 @@ def _merge_into(book: dict, src: Path, target: Path, files: list[str]) -> str:
     """Hörbuch in einen vorhandenen Ordner ohne Tondateien legen (dort liegt das vorab geladene E-Book).
     Erst vollständig daneben kopieren und prüfen, dann die Dateien einzeln hineinschieben. Überschrieben wird nichts."""
     tmp = teil_dir(target, book["lang"])
-    names = flat_names(files)
+    names = book_names(book, files)
     for rel in files:
         dst = tmp / names[rel]
         if dst.name in KEEP_EXISTING and (target / dst.name).exists():
@@ -464,7 +481,7 @@ def execute(book: dict, download: dict, overwrite: bool = False) -> str:
         if bin_dir.exists():
             raise ValueError("Im Papierkorb liegt heute schon ein Ordner dieses Buches")
     tmp = teil_dir(target, book["lang"])
-    names = flat_names(p["files"])
+    names = book_names(book, p["files"])
     for rel in p["files"]:
         dst = tmp / names[rel]  # flach ablegen, wie die bestehenden Bücher
         if dst.exists():

@@ -1257,5 +1257,10 @@
  "Matchen nach der Ablage ist ausgeschaltet": "La correspondance après l’import est désactivée",
  "Sammelbände aufteilen ist ausgeschaltet": "Le découpage des omnibus est désactivé",
  "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter": "Déplacé ; Audiobookshelf n’a pas encore signalé le nouvel emplacement, ABW continue d’attendre en arrière-plan",
- "Nicht aufteilen (von Hand)": "Ne pas découper (manuel)"
+ "Nicht aufteilen (von Hand)": "Ne pas découper (manuel)",
+ "Im Ordner liegt schon eine Datei mit dem neuen Namen": "Le dossier contient déjà un fichier portant le nouveau nom",
+ "Im Ordner liegt schon «{0}»": "Le dossier contient déjà « {0} »",
+ "Keine Datei mit dem Namen des Downloads mehr im Ordner": "Plus aucun fichier portant le nom du téléchargement dans le dossier",
+ "{0} Datei umbenannt": "{0} fichier renommé",
+ "{0} Dateien umbenannt": "{0} fichiers renommés"
 }

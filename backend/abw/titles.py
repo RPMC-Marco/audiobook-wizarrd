@@ -1,6 +1,7 @@
 """Buchtitel für die Anzeige: Audible schreibt den Seriennamen in jeden Titel, mal vorne, mal hinten, mal in Klammern
 («Tarkin: Star Wars», «Thrawn (Star Wars)», «Star Wars™ - Episode I - …»). Gespeichert bleibt der Titel unverändert."""
 import re
+from functools import lru_cache
 
 from . import db
 
@@ -18,7 +19,8 @@ NOT_A_TITLE = re.compile(r"^(?:[^\w]|\d|[IVXLC]+\b(?!')|(?:books?|buch|band|teil
                          r"|litrpg|gamelit|isekai|progression fantasy|light novel|cultivation|\bvol(?:ume)?\.?\s*\d", re.I)
 
 
-def _names(series: str | None) -> list[str]:
+@lru_cache(maxsize=20000)
+def _names(series: str | None) -> tuple[str, ...]:
     """Seriennamen, die im Titel stehen können: ganz, der Teil vor dem Doppelpunkt («Star Wars: Legends» → «Star Wars»)
     und die Unterreihe dahinter («Star Wars: The High Republic» → «The High Republic»)."""
     s = re.sub(r"(?:\s*\([^)]*\))+\s*$", "", (series or "").replace("™", "").replace("꞉", ":"))  # «(abridged)», «(Young Adult)»
@@ -29,22 +31,32 @@ def _names(series: str | None) -> list[str]:
         n = n.strip()
         if len(n) >= 3 and n not in out:
             out.append(n)
-    return sorted(out, key=len, reverse=True)
+    return tuple(sorted(out, key=len, reverse=True))
 
 
+@lru_cache(maxsize=20000)
+def _patterns(n: str) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
+    """Die drei Muster je Seriennamen einmal übersetzen (sonst zählt Python bei jedem Aufruf neu, die Serienansicht lud so mehrere Sekunden)."""
+    name = r"\s+".join(map(re.escape, n.split()))
+    # vorne: «Star Wars: Tarkin», «Star Wars - Episode I»; ohne Trennzeichen nur bei mehreren Wörtern («Star Wars Rebel Rising»,
+    # aber nicht «Dune Messiah»)
+    gap = rf"(?:\s*{SEP})+\s*|\s+" if " " in n else rf"(?:\s*{SEP})+\s*"
+    return (re.compile(rf"\s*\(\s*{name}{EXTRA}\s*\)", re.I),
+            re.compile(rf"^{name}{EXTRA}(?:{gap})(?=\S)", re.I),
+            # hinten oder in der Mitte: «Tarkin: Star Wars», «Return of the Jedi: Star Wars: Episode VI»
+            re.compile(rf"\s*{SEP}\s*{name}{EXTRA}(?=\s*(?:{SEP}|\(|$))", re.I))
+
+
+@lru_cache(maxsize=100000)
 def display(title: str | None, series: str | None) -> str:
     """Titel ohne Seriennamen. Bleibt nichts Eigenes übrig («Dao of Healing, Book 1»), gilt der volle Titel."""
     full = (title or "").strip()
     t = full.replace("™", "").replace("®", "")
     for n in _names(series):
-        name = r"\s+".join(map(re.escape, n.split()))
-        t = re.sub(rf"\s*\(\s*{name}{EXTRA}\s*\)", "", t, flags=re.I)
-        # vorne: «Star Wars: Tarkin», «Star Wars - Episode I»; ohne Trennzeichen nur bei mehreren Wörtern («Star Wars Rebel Rising»,
-        # aber nicht «Dune Messiah»)
-        gap = rf"(?:\s*{SEP})+\s*|\s+" if " " in n else rf"(?:\s*{SEP})+\s*"
-        t = re.sub(rf"^{name}{EXTRA}(?:{gap})(?=\S)", "", t, flags=re.I)
-        # hinten oder in der Mitte: «Tarkin: Star Wars», «Return of the Jedi: Star Wars: Episode VI»
-        t = re.sub(rf"\s*{SEP}\s*{name}{EXTRA}(?=\s*(?:{SEP}|\(|$))", "", t, flags=re.I)
+        in_parens, front, back = _patterns(n)
+        t = in_parens.sub("", t)
+        t = front.sub("", t)
+        t = back.sub("", t)
     t = re.sub(rf"^\s*{SEP}+\s*|\s*{SEP}+\s*$", "", re.sub(r"\s+", " ", t)).strip()
     if (not re.search(r"\w", t) or ONLY_NUMBER.match(t) or NOT_A_TITLE.search(t) or t[0].islower()
             or db.norm(t) in {db.norm(series), *map(db.norm, _names(series))}):

@@ -669,7 +669,10 @@ def verify_arrived(progress=lambda msg: None) -> str:
             # Ein abgebrochener Abgleich darf keine offene Transaktion hinterlassen, sonst scheitert das UPDATE darunter
             if c.in_transaction:
                 c.execute("ROLLBACK")
+    from . import manual
+    copies = manual.finished_copies(c)
     c.execute("UPDATE download SET state='done', updated=? WHERE state='imported' AND book_id IN (SELECT id FROM book WHERE owned=1)", (_now(),))
+    manual.drop_copies(copies)
     if auto and not rows:
         return f"{auto} automatisch abgelegt"
     if not rows:
