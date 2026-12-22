@@ -35,4 +35,4 @@ Configured preference and the currently connected city/server are separate field
 
 ## Host controller
 
-A small host process should accept only `status`, `on`, `off`, `reconnect`, `servers`, and `location`. It should reuse the existing on-demand scripts: VPN on attaches configured apps to Gluetun (kill switch); VPN off returns them to the normal network and stops Gluetun when unused. Persist the selected mode so a host reboot can restore it.
+Generic source lives in [`contrib/vpn-host`](../../contrib/vpn-host). It accepts only `status`, `on`, `off`, `reconnect`, `servers`, and `location`. Site compose files, credentials, and host paths stay private. VPN on attaches configured apps to Gluetun (kill switch); VPN off returns them to the normal network and stops Gluetun when unused. Persist the selected mode so a host reboot can restore it. Run the bridge with Python 3 in its own session (not attached to an SSH terminal).

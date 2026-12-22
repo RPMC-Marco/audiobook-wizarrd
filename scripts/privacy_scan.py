@@ -22,6 +22,7 @@ SCAN_PATHS = [
     ".github/workflows/release-image.yml",
     ".github/workflows/upstream-sync.yml",
     "CHANGELOG.md",
+    "contrib/vpn-host",
     "Dockerfile",
     ".gitignore",
     ".dockerignore",

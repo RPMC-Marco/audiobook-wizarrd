@@ -1,6 +1,6 @@
 # Extension architecture
 
-AudioBook Wizarrd remains one process and one MCP endpoint. Upstream 0.22.1 now provides the personal listening tools and the administrator reads. The remaining custom package is `backend/extensions/abw_ext`: paged `list_series`, `catalogue_status`, and metadata/chapter previews. The same tools can also register through `plugins.add_mcp_tool` from `plugins/abw_preview.py`.
+AudioBook Wizarrd remains one process and one MCP endpoint. Upstream 0.23.1 provides the personal listening tools and the administrator reads. The remaining custom package is `backend/extensions/abw_ext`: paged `list_series`, `catalogue_status`, and metadata/chapter previews. The same tools can also register through `plugins.add_mcp_tool` from `plugins/abw_preview.py`.
 
 `ABW_EXT=0`, or a missing package, leaves the upstream tools in place. The loader catches `ImportError` and continues.
 
@@ -10,4 +10,4 @@ MCP `library_stats` hours stay on the authenticated linked account. Administrato
 
 The image still copies the remaining package to `/app/abw_ext` and still installs `unar` for RD Inventory archive checks. A stock upstream image is not yet sufficient.
 
-The optional VPN UI lives in `backend/extensions/abw_vpn` (copied to `/app/abw_vpn`). `ABW_VPN=1` plus a host controller socket or URL registers `/api/vpn/*` for administrators. Core changes are the loader in `api.py`, the Docker copy, and small navigation hooks. See [VPN.md](VPN.md).
+The optional VPN UI lives in `backend/extensions/abw_vpn` (copied to `/app/abw_vpn`). `ABW_VPN=1` plus a host controller socket or URL registers `/api/vpn/*` for administrators. Core changes are the loader in `api.py`, the Docker copy, and small navigation hooks. Generic host bridge source is `contrib/vpn-host`. See [VPN.md](VPN.md).

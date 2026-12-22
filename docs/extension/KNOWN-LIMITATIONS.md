@@ -1,6 +1,6 @@
 # Known limitations for the remaining extension
 
-Upstream version is 0.22.1. The remaining extension version is 0.2.0 and its mode is preview.
+Upstream version is 0.23.1. The remaining extension version is 0.2.0 and its mode is preview.
 
 ## Listening hours
 

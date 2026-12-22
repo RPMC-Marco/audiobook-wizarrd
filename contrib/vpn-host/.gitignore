@@ -1,0 +1,6 @@
+runtime/
+run/
+*.env
+openvpn.env
+control.token
+*.log

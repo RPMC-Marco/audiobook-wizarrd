@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2] - 2026-12-21
+
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.2` (digest recorded after publish). AudioBook Wizarrd **0.23.1** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.1` at `sha256:515e17541f6aa11c117cb6d716f46fdf66f77f2240b7adc24ff58acec44031e7`. No `latest` tag. Speech-to-text is not included.
+
+- Upstream 0.22.1 → 0.23.1: `UMASK`, switches for metadata.json / ABS match / omnibus splitting, CD-folder order on import
+- Optional VPN module kept; generic host bridge in `contrib/vpn-host` (site credentials and NAS paths stay private)
+- MCP privacy, linked-token identity, technical retry, RD Inventory, and `unar` remain
+
 ## [0.3.1] - 2026-12-21
 
 Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.1` at `sha256:515e17541f6aa11c117cb6d716f46fdf66f77f2240b7adc24ff58acec44031e7`. AudioBook Wizarrd **0.22.1** with remaining extension **0.2.0** and optional VPN module **0.3.1**. Rollback is `ext-v0.3.0` at `sha256:fff97c90c15ec99bbf1a0cfae00f7f6fa28f452768526503dd6e37360f04651c`. No `latest` tag. Speech-to-text is not included. This image does not add database migrations.
