@@ -1980,6 +1980,19 @@ def folders_move_all(body: FolderMoveAll):
         raise HTTPException(409, str(exc))
 
 
+@app.post("/api/folders/check/rename/{book_id}")
+def folders_rename(book_id: int):
+    """Dateien mit dem Auftragsnamen des Downloads nach dem Buch benennen."""
+    try:
+        return restructure.rename_files(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc))
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc))
+
+
 @app.post("/api/folders/check/ignore/{book_id}")
 def folders_ignore(book_id: int):
     try:

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, FolderInput, Loader2, PauseCircle, Undo2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, FileText, FolderInput, Loader2, PauseCircle, Undo2 } from 'lucide-react'
 import { api, fmtDateTime, fmtNum, useData } from './api'
 import { Button, Chip } from './ui'
 import { t } from './i18n'
@@ -8,6 +8,10 @@ import { t } from './i18n'
 interface Proposal {
   book_id: number; title: string; author: string | null; lang: string; series: string | null; series_id: number | null
   from: string; to: string; problems: string[]; kind: 'name' | 'group'
+}
+interface MarkerFiles {
+  book_id: number; title: string; author: string | null; lang: string; folder: string
+  files: { from: string; to: string }[]; problems: string[]
 }
 interface Moved { id: number; book_id: number; title: string | null; lang: string | null; old_rel: string; new_rel: string; moved_at: string; abs_ok: number }
 interface Job {
@@ -17,10 +21,10 @@ interface Job {
 interface Overview {
   scheme_series: string; scheme_single: string; total: number; fits: number; ready_count: number; blocked_count: number
   kinds: { name: number; group: number }; ready: Proposal[]; blocked: Proposal[]; ignored: Proposal[]; ignored_count: number
-  moved: Moved[]; job: Job; writable: boolean
+  moved: Moved[]; job: Job; writable: boolean; files: MarkerFiles[]
 }
 
-type Show = 'name' | 'group' | 'blocked' | 'ignored' | 'moved'
+type Show = 'name' | 'group' | 'blocked' | 'ignored' | 'moved' | 'files'
 const BATCH = 25
 
 function Path({ from, to }: { from: string; to: string }) {
@@ -92,6 +96,7 @@ export function FolderCheckPanel() {
         <Chip active={show === 'blocked'} onClick={() => setShow('blocked')} count={data.blocked_count}>{t('Mit Hindernis')}</Chip>
         <Chip active={show === 'ignored'} onClick={() => setShow('ignored')} count={data.ignored_count}>{t('Ignoriert')}</Chip>
         <Chip active={show === 'moved'} onClick={() => setShow('moved')} count={data.moved.length}>{t('Verschoben')}</Chip>
+        {data.files.length > 0 && <Chip active={show === 'files'} onClick={() => setShow('files')} count={data.files.length}>{t('Dateinamen')}</Chip>}
         <span className="ml-auto text-sm text-muted">{t('Nach Schema: {{v0}} von {{v1}} Büchern', { v0: fmtNum(data.fits), v1: fmtNum(data.total) })}</span>
       </div>
       <p className="mt-2 text-sm text-muted">
@@ -100,7 +105,8 @@ export function FolderCheckPanel() {
         {show === 'blocked' && t('Diese Bücher lassen sich nicht mit einem Klick verschieben.')}
         {show === 'ignored' && t('Diese Vorschläge hast du ausgeblendet. Ändert sich das Ziel, etwa durch ein anderes Schema, erscheinen sie wieder.')}
         {show === 'moved' && t('Von ABW verschobene Buchordner. «Zurück» stellt den alten Ort wieder her.')}
-        {show !== 'moved' && show !== 'ignored' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Das Schema steht oben in dieser Karte.')}
+        {show === 'files' && t('Dateien, die noch den Namen des Downloads tragen («abw-…»). Das Usenet-Programm benennt verschleierte Einzeldateien nach dem Auftrag. Umbenennen gibt ihnen den Buchtitel; Audiobookshelf behält das Buch mit Hörfortschritt und Kapiteln.')}
+        {show !== 'moved' && show !== 'ignored' && show !== 'files' && ' ' + t('Verschieben benennt den Ordner im selben Laufwerk um: Audiobookshelf behält das Buch mit Hörfortschritt, Lesezeichen und Sammlungen, Hardlinks bleiben bestehen. Das Schema steht oben in dieser Karte.')}
       </p>
       {running
         ? (
@@ -115,7 +121,7 @@ export function FolderCheckPanel() {
         )
         : msg && <p role="status" className="mt-2 text-sm">{msg}</p>}
       {!data.writable && <p className="mt-2 text-sm text-muted">{t('Verschieben braucht den Schalter «ABW darf Bücher in die Bibliothek legen» unter Ankunftsprüfung und Ablage.')}</p>}
-      {data.writable && show !== 'moved' && show !== 'blocked' && show !== 'ignored' && items.length > 0 && (
+      {data.writable && show !== 'moved' && show !== 'blocked' && show !== 'ignored' && show !== 'files' && items.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button disabled={busy !== null || running} onClick={moveAll}>
             {busy === 'all' || running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FolderInput size={14} aria-hidden />}
@@ -130,7 +136,31 @@ export function FolderCheckPanel() {
           )}
         </div>
       )}
-      {show === 'moved' ? (
+      {show === 'files' ? (
+        data.files.length === 0
+          ? <p className="mt-3 text-sm text-muted">{t('Keine Bücher in dieser Liste.')}</p>
+          : (
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {data.files.map(f => (
+                <li key={f.book_id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="min-w-0 sm:flex-1">
+                    <span className="font-medium">{f.title}</span>
+                    {f.author && <span className="text-muted"> · {f.author}</span>}
+                    <span className="text-muted"> · {f.lang.toUpperCase()}</span>
+                    <p className="break-words text-muted">{f.folder}</p>
+                    {f.files.map(x => <Path key={x.from} from={x.from} to={x.to} />)}
+                    {f.problems.length > 0 && <p className="text-bad">{f.problems.join(' · ')}</p>}
+                  </div>
+                  {data.writable && f.problems.length === 0 && (
+                    <Button variant="ghost" disabled={busy !== null || running} onClick={() => run(f.book_id, `/folders/check/rename/${f.book_id}`)}>
+                      {busy === f.book_id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}{t('Umbenennen')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )
+      ) : show === 'moved' ? (
         data.moved.length === 0
           ? <p className="mt-3 text-sm text-muted">{t('Keine Bücher in dieser Liste.')}</p>
           : (

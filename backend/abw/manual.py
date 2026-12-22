@@ -3,7 +3,8 @@
 Quellen sind der Eingangsordner (`ABW_IMPORT_ROOT`, nur lesend eingebunden) und Ordner in den Download-Zielen,
 die zu keinem ABW-Download gehören. Beim Übernehmen wird der Ordner in einen eigenen `abw-<buch>-<zufall>`-Ordner
 im Usenet-Ziel kopiert (ohne Usenet in `handimport` im Datenordner) und als angekommener Download eingetragen. Danach laufen Ankunftsprüfung, Vergleich mit dem
-Bestand und Ablage wie bei jedem Download. Der Quellordner bleibt unverändert; die Kopie räumt «Aufräumen» später weg.
+Bestand und Ablage wie bei jedem Download. Der Quellordner bleibt unverändert; die Kopie entfernt ABW, sobald das Buch
+abgelegt und in Audiobookshelf angekommen ist (sonst später «Aufräumen»).
 """
 import os
 import re
@@ -22,6 +23,7 @@ OPAQUE = re.compile(r"^[a-z]{2,4}-[0-9a-f]{8}-[0-9a-f-]{20,}$", re.I)  # Ordner 
 VOLUME = re.compile(r"\b(?:v|vol\.?|volume)\s?0*(\d{1,3})\b", re.I)  # «Dungeon v09», «Vol. 9»
 CD = re.compile(r"^(?:(?:cd|disc|disk|disque|teil|part|partie|tl)\s*[-_.]?\s*\d+\b|\d{1,2}$)", re.I)
 MAX_DEPTH = 3
+INDEXER = "Handimport"  # so steht der Handimport als Download in der Datenbank
 _cache: dict = {"at": 0.0, "items": []}
 _jobs: dict[str, dict] = {}  # Pfad -> Stand der Kopie
 
@@ -267,7 +269,7 @@ def start(path: str, book_id: int) -> dict:
             did = db.conn().execute(
                 "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces)"
                 " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (book_id, source, "Handimport", src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
+                (book_id, source, INDEXER, src.name, marker, size, "arrived", 1, 0, _now(), _now(), 1 if book["owned"] else None)).lastrowid
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": did,
                            "text": "Kopiert, wird geprüft (Tab «Prüfen»)" + (", danach mit dem Bestand verglichen" if book["owned"] else "")}
             from . import tasks
@@ -277,3 +279,31 @@ def start(path: str, book_id: int) -> dict:
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": None, "text": f"Kopieren fehlgeschlagen: {exc}"[:300], "error": True}
     threading.Thread(target=work, daemon=True, name="abw-handimport").start()
     return _jobs[path]
+
+
+def finished_copies(c) -> list[dict]:
+    """Handimporte, die gleich als abgeschlossen gelten: abgelegt, und Audiobookshelf kennt das Buch."""
+    return [dict(r) for r in c.execute("SELECT id, source, marker FROM download WHERE state='imported' AND indexer=?"
+                                       " AND book_id IN (SELECT id FROM book WHERE owned=1)", (INDEXER,))]
+
+
+def drop_copies(downloads: list[dict]) -> int:
+    """Kopien des Handimports löschen, deren Buch abgelegt ist. Die Kopie ist nur ein Zwischenstand: Das Original liegt
+    unverändert im Eingangs- oder Download-Ordner, das Buch in der Bibliothek. Darum ohne Umweg über den Papierkorb.
+    Gelöscht wird nur ein Ordner `abw-…` direkt im Zwischenordner."""
+    from . import importer
+    n = 0
+    for d in downloads:
+        marker = d.get("marker") or ""
+        if not marker.startswith("abw-") or "/" in marker or marker in (".", ".."):
+            continue
+        root = importer.source_root(d["source"])
+        copy = Path(root) / marker
+        try:
+            if not copy.is_dir() or copy.is_symlink() or copy.resolve().parent != Path(root).resolve():
+                continue
+            shutil.rmtree(copy)
+            n += 1
+        except OSError as exc:
+            print(f"ABW: manual import copy {copy} not removed ({exc})", flush=True)
+    return n

@@ -9,6 +9,10 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.24.0', items: [
+      { text: t('Ablage: Einzeldateien, die das Usenet-Programm nach dem Auftrag benannt hat («abw-…»), heissen jetzt nach dem Buch. Die Ordnerprüfung findet solche Dateien im Bestand und benennt sie um.'), admin: true },
+      { text: t('Handimport: Die Kopie im Download-Ordner verschwindet, sobald das Buch in Audiobookshelf angekommen ist.'), admin: true },
+    ] },
     { version: '0.23.1', items: [
       { text: t('Hörbücher aus mehreren CD-Ordnern behalten beim Ablegen ihre Reihenfolge, auch wenn die Dateinamen in jedem Ordner neu zählen.'), admin: true },
     ] },

@@ -1318,5 +1318,10 @@
  "Matchen nach der Ablage ist ausgeschaltet": "Matching after import is turned off",
  "Sammelbände aufteilen ist ausgeschaltet": "Splitting omnibus editions is turned off",
  "Verschoben; Audiobookshelf meldet den neuen Ort noch nicht, ABW wartet im Hintergrund weiter": "Moved; Audiobookshelf has not reported the new location yet, ABW keeps waiting in the background",
- "Nicht aufteilen (von Hand)": "Don’t split (by hand)"
+ "Nicht aufteilen (von Hand)": "Don’t split (by hand)",
+ "Im Ordner liegt schon eine Datei mit dem neuen Namen": "The folder already contains a file with the new name",
+ "Im Ordner liegt schon «{0}»": "The folder already contains “{0}”",
+ "Keine Datei mit dem Namen des Downloads mehr im Ordner": "No file with the download’s name left in the folder",
+ "{0} Datei umbenannt": "{0} file renamed",
+ "{0} Dateien umbenannt": "{0} files renamed"
 }
