@@ -1,6 +1,8 @@
 # Extension release candidate
 
-Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.1** (VPN module). Previous live tag **ext-v0.3.0**.
+Upstream **0.22.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.1** (optional VPN module). Previous live tag **ext-v0.3.0**.
+
+Tag `ext-v0.3.1` is published. Production uses digest `sha256:515e17541f6aa11c117cb6d716f46fdf66f77f2240b7adc24ff58acec44031e7`.
 
 ## Included
 
