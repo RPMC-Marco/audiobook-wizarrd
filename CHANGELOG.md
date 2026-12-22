@@ -2,7 +2,7 @@
 
 ## [0.3.3] - 2026-12-22
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.3` (digest filled after publish). AudioBook Wizarrd **0.23.1** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.2` at `sha256:35dce959858a9a08a251fc716dffb69e5e357b2a29d2e95c910d59bf146751e2`. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308`. AudioBook Wizarrd **0.23.1** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.2` at `sha256:35dce959858a9a08a251fc716dffb69e5e357b2a29d2e95c910d59bf146751e2`. No `latest` tag. Speech-to-text is not included.
 
 - RD Inventory: after a collection split, a skipped missing volume may adopt the same torrent; in-flight downloads, successful single-volume imports, and content-rejected children stay blocked
 - Search listing uses the same adopt rule, with a visible reason when a hit cannot be started
