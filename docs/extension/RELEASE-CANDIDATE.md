@@ -2,7 +2,7 @@
 
 Upstream **0.36.0**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.4**. Previous live tag **ext-v0.3.3**.
 
-Tag `ext-v0.3.4` is the current candidate. Rollback image is `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308`.
+Tag `ext-v0.3.4` is the current candidate. Image `sha256:91fc74fed2df30a4f1a1c6d7edeb71f69e6095b42f01ded9852872cbc787e2a3`. Rollback image is `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308`.
 
 ## Included
 

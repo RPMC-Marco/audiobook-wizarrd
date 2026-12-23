@@ -2,7 +2,7 @@
 
 ## [0.3.4] - 2026-12-23
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.4` (digest recorded after publish). AudioBook Wizarrd **0.36.0** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308` **plus** the matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.4` at `sha256:91fc74fed2df30a4f1a1c6d7edeb71f69e6095b42f01ded9852872cbc787e2a3`. AudioBook Wizarrd **0.36.0** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308` **plus** the matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
 - Upstream 0.23.1 → 0.36.0, using the upstream omnibus volume sort from 0.29.1
 - New native playlists, narrator-per-volume, edition choice, Listen page, and ebook matching
