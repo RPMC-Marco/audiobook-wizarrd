@@ -19,7 +19,7 @@ const span = (min: number) => min < 60 ? t('{{v0}} min', { v0: min }) : fmtRunti
 /** Hörbücher mit vielen Sprechern kurz halten */
 const who = (n: string) => { const l = n.split(', '); return l.length > 2 ? t('{{v0}} und {{v1}} weitere', { v0: l[0], v1: l.length - 1 }) : l.join(', ') }
 
-/** «Sprecher korrigieren»: Ausgabe wählen, die wirklich im Ordner liegt. */
+/** «Sprecher korrigieren»: Ausgabe wählen, die wirklich im Ordner liegt. Beim fehlenden Band: Lesung, die ABW suchen soll. */
 export function VersionDialog({ bookId, initial, onClose, onDone }: { bookId: number; initial?: string; onClose: () => void; onDone: (msg: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const { data, error, reload } = useData<BookVersions>(`/books/${bookId}/versions`)
@@ -42,12 +42,13 @@ export function VersionDialog({ bookId, initial, onClose, onDone }: { bookId: nu
       <div className="flex flex-col gap-4 p-4 sm:p-5">
         <header className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 id="versions-title" className="text-lg font-semibold">{t('Sprecher korrigieren')}</h2>
-            {data && <p className="text-sm text-muted">{data.title}{data.runtime_min ? ` · ${t('Dateien: {{v0}}', { v0: fmtRuntime(data.runtime_min) })}` : ''}</p>}
+            <h2 id="versions-title" className="text-lg font-semibold">{data && !data.owned ? t('Lesung wählen') : t('Sprecher korrigieren')}</h2>
+            {data && <p className="text-sm text-muted">{data.title}{data.owned && data.runtime_min ? ` · ${t('Dateien: {{v0}}', { v0: fmtRuntime(data.runtime_min) })}` : ''}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label={t('Schliessen')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text"><X size={18} aria-hidden /></button>
         </header>
-        <p className="text-sm text-muted">{t('Wähle die Ausgabe, die wirklich im Ordner liegt. Die Länge hilft dabei: ABW vergleicht sie mit der Spielzeit der Dateien.')}</p>
+        {data && <p className="text-sm text-muted">{data.owned ? t('Wähle die Ausgabe, die wirklich im Ordner liegt. Die Länge hilft dabei: ABW vergleicht sie mit der Spielzeit der Dateien.')
+          : t('Diese Lesung sucht ABW für den fehlenden Band.')}</p>}
         {error && !data && <ErrorBox message={error} onRetry={reload} />}
         {!data && !error && <div className="skeleton h-32 rounded-xl" />}
         {data?.versions.length === 0 && <p className="text-sm">{t('Audible führt zu diesem Buch keine Ausgabe mit bekanntem Sprecher.')}</p>}
@@ -66,16 +67,16 @@ export function VersionDialog({ bookId, initial, onClose, onDone }: { bookId: nu
             ))}
           </div>
         )}
-        <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+        {data?.owned && <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
           <li>{t('Titel, Sprecher, Audible-Nummer und Cover kommen von der gewählten Ausgabe.')}</li>
           <li>{t('Der Ordner bekommt den neuen Namen nach deinen Ablage-Regeln, wenn er bisher danach benannt war.')}</li>
           <li>{t('Die Tondateien und dein Hörstand bleiben, wie sie sind.')}</li>
-        </ul>
+        </ul>}
         {err && <ErrorBox message={err} plain />}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} disabled={busy}>{t('Abbrechen')}</Button>
           <Button variant="primary" onClick={save} disabled={busy || !pick || pick === data?.current && data.versions.find(v => v.asin === pick)?.narrator === data.narrator}>
-            {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}{t('Ausgabe übernehmen')}
+            {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}{data && !data.owned ? t('Diese Lesung suchen') : t('Ausgabe übernehmen')}
           </Button>
         </div>
       </div>

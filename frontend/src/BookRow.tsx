@@ -89,6 +89,8 @@ interface Props {
   ownToRead?: boolean
   /** Sprecher zeigen, z. B. weil dieser Band anders gelesen wird als die übrigen */
   showNarrator?: boolean
+  /** Lesung eines fehlenden Bandes am Band wählbar (nicht bei Hörspielen und fest gebundenen Fassungen) */
+  pickReading?: boolean
   index?: number
 }
 
@@ -171,12 +173,13 @@ export function BookRow(p: Props) {
 }
 
 /** Alles zu einem Band: hören, markieren, bewerten, E-Book, Sprecher, umwandeln, ignorieren. */
-function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, ownToRead, auto, onClose }: Props & { title: string; auto: ReturnType<typeof useAutoSearch>; onClose: () => void }) {
+function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, ownToRead, pickReading, auto, onClose }: Props & { title: string; auto: ReturnType<typeof useAutoSearch>; onClose: () => void }) {
   const admin = useAdmin()
   const listen = useFeature('listen')
   const [busy, setBusy] = useState(false)
   const [fix, setFix] = useState(false)
   const owned = b.state === 'owned'
+  const choose = !!pickReading && admin && !!b.asin && !b.download && ['missing', 'upcoming', 'failed', 'searching'].includes(b.state)
   const link = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : b.asin ? audibleUrl(lang, b.asin) : b.source?.url ?? null
   const where = b.abs_item_id ? t('In Audiobookshelf öffnen') : b.asin || !b.source ? t('Bei Audible ansehen') : t('Bei {{v0}} ansehen', { v0: b.source.name })
   const run = async (call: () => Promise<unknown>) => {
@@ -250,9 +253,9 @@ function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, 
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"><span className="mr-1 text-[0.9375rem]">{t('E-Book')}</span><EbookControl b={b} onChange={onChange} /></div>
           </div>
         )}
-        {b.narrator && (admin && owned && b.abs_item_id ? (
+        {b.narrator && (admin && owned && b.abs_item_id || choose ? (
           <button type="button" onClick={() => setFix(true)} className={rowBtn}>
-            <Mic size={20} aria-hidden className="shrink-0" /><span className="min-w-0"><span className="line-clamp-2">{b.narrator}</span><span className={sub}>{t('Sprecher korrigieren')}</span></span>
+            <Mic size={20} aria-hidden className="shrink-0" /><span className="min-w-0"><span className="line-clamp-2">{b.narrator}</span><span className={sub}>{choose ? t('Andere Lesung wählen') : t('Sprecher korrigieren')}</span></span>
           </button>
         ) : <p className={`${rowBtn} hover:text-text!`}><Mic size={20} aria-hidden className="shrink-0" /><span className="line-clamp-2 min-w-0">{b.narrator}</span></p>)}
         {!b.narrator && admin && owned && b.abs_item_id && (

@@ -9,6 +9,11 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.36.0', items: [
+      { text: t('Handimport: E-Books werden auch dann ihrem Hörbuch zugeordnet, wenn Untertitel oder Serienname fehlen. Bei einzelnen Dateien zählt auch der Dateiname.'), admin: true },
+      { text: t('Übernommene E-Books stehen im Handimport unter «Schon im Bestand» statt erneut zur Auswahl.'), admin: true },
+      { text: t('Fehlender Band mit dem falschen Sprecher? Tippe am Band auf den Sprecher und wähle die Lesung, die ABW suchen soll.'), admin: true },
+    ] },
     { version: '0.35.0', items: [
       { text: t('«Entdecken» richtet sich nur noch nach dem, was du selbst hörst: Was nur über eine andere Liste lief, etwa «Zum Einschlafen», zählt dort nicht mehr. Die Vorschläge dieser Liste berücksichtigen es weiterhin.') },
       { text: t('Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.') },

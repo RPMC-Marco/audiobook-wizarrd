@@ -2952,5 +2952,12 @@
  "ungelesen": "unread",
  "Fragezeichen": "question marks",
  "«{{v0}}» weiterempfehlen": "Recommend “{{v0}}”",
- "Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.": "About 50 short English and French texts now say the right thing, for example in the statistics, the listening history and the user list."
+ "Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.": "About 50 short English and French texts now say the right thing, for example in the statistics, the listening history and the user list.",
+ "Handimport: E-Books werden auch dann ihrem Hörbuch zugeordnet, wenn Untertitel oder Serienname fehlen. Bei einzelnen Dateien zählt auch der Dateiname.": "Manual import: ebooks are now matched to their audiobook even if the subtitle or series name is missing. For single files, the file name counts too.",
+ "Übernommene E-Books stehen im Handimport unter «Schon im Bestand» statt erneut zur Auswahl.": "Imported ebooks are listed under “Already in the library” in the manual import instead of being offered again.",
+ "Fehlender Band mit dem falschen Sprecher? Tippe am Band auf den Sprecher und wähle die Lesung, die ABW suchen soll.": "Missing volume with the wrong narrator? Tap the narrator on the volume and choose the reading ABW should search for.",
+ "Andere Lesung wählen": "Choose another reading",
+ "Lesung wählen": "Choose reading",
+ "Diese Lesung sucht ABW für den fehlenden Band.": "ABW searches for the missing volume in this reading.",
+ "Diese Lesung suchen": "Search for this reading"
 }

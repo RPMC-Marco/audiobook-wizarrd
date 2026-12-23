@@ -427,7 +427,7 @@ function SeriesDetailView({ id }: { id: string }) {
                 {shown.length === 0
                   ? <p className="mt-3 rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{t('Zu dieser Fassung sind noch keine Bände bekannt.')}</p>
                   : <ul key={`${e.id}-${filter}`} className="mt-1">{shown.map((b, i) => (
-                    <BookRow key={b.id} b={b} index={i} title={titles.get(b.id)} absUrl={s.abs_url} lang={e.lang} canMark={s.can_mark} onSearch={setSearchBook} onChange={reload} ownToRead={!numbered}
+                    <BookRow key={b.id} b={b} index={i} title={titles.get(b.id)} absUrl={s.abs_url} lang={e.lang} canMark={s.can_mark} onSearch={setSearchBook} onChange={reload} pickReading={!!e.audible_asin && !e.extra && !e.drama} ownToRead={!numbered}
                       showNarrator={!e.variant && !!b.narrator && (!main || !b.narrator.startsWith(main))} />
                   ))}</ul>}
                 {admin && (

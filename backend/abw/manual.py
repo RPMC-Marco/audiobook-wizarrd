@@ -167,7 +167,35 @@ def _books() -> list[dict]:
         " e.name series, e.series_id FROM book b"
         " LEFT JOIN edition e ON e.id=b.edition_id").fetchall()
     return [{**dict(r), "_t": scoring.significant(r["title"]), "_s": scoring.significant(r["series"] or ""),
-             "_a": scoring.significant(r["author"] or "")} for r in rows]
+             "_a": scoring.significant(r["author"] or ""), "_k": _short(r["title"], r["series"])} for r in rows]
+
+
+# Untertitel nach Doppelpunkt, Klammer oder Strich, und ohne Trennzeichen («Shogun The Epic Novel of Japan») ab dem Artikel
+CUT = re.compile(r"[:(]|\s[-–—]\s|\s(?=(?:The|An?|Der|Die|Das|Eine?|Les?|La|Une?)\s)")
+
+
+def _short(title: str | None, series: str | None) -> frozenset[str]:
+    """Kennwörter des Titelteils, der das Buch benennt: ohne Untertitel und ohne vorangestellte Serie samt Bandnummer
+    («The Asian Saga 6 - Whirlwind» → whirlwind). Leer, wenn nichts Eigenes bleibt."""
+    from .ebook import NOISE
+    ser = scoring.significant(series or "")
+    for part in CUT.split(title or ""):
+        own = scoring.significant(part)
+        if own - ser - NOISE - {"book", "band", "volume", "vol", "teil"}:
+            return frozenset(own)
+    return frozenset()
+
+
+def _short_hit(b: dict, name: str, have: set[str], nums: set[str]) -> bool:
+    """Nennt der Name nur den kurzen Titel, muss alles andere stimmen: Nachname des Autors, keine andere Bandnummer
+    und keine Wörter, die nicht zum Buch gehören («Dune Messiah» ist nicht «Dune: The Graphic Novel»)."""
+    from . import ebook
+    key = b.get("_k") or _short(b["title"], b["series"])
+    if not key or not key <= have or not ebook._all_surnames(b["author"]) & set(scoring.words(name)):
+        return False
+    if nums and b["sequence"] and scoring.seq_key(b["sequence"]) not in nums:
+        return False
+    return not ebook._extra(b, ebook.AUDIO.sub(" ", re.sub(r"\([^)]*\)", " ", name)))
 
 
 def _numbers(name: str) -> set[str]:
@@ -192,8 +220,11 @@ def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> li
             continue
         cov = scoring.coverage(b["_t"], have)
         ser = scoring.coverage(b["_s"], have) if b["_s"] else 0
+        short = False
         if cov < 0.6 and not (ser >= 0.8 and scoring.seq_key(b["sequence"]) in nums):
-            continue
+            if not _short_hit(b, name, have, nums):
+                continue
+            cov, short = 0.75, True  # hinter einem Buch, dessen Titel ganz dasteht
         pts = round(60 * cov) + (20 if b["_a"] and b["_a"] & have else 0) + (10 if ser >= 0.8 else 0)
         if b["sequence"] and scoring.seq_key(b["sequence"]) in nums:
             pts += 15
@@ -203,13 +234,28 @@ def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> li
                 pts -= 15  # der Name nennt einen anderen Band: der geht vor, auch wenn er schon ein E-Book hat
         else:
             pts -= 10 if b["owned"] else 0
-        scored.append((pts, b))
+        scored.append((pts, {**b, "_short": True} if short else b))
     scored.sort(key=lambda x: -x[0])
     # Sprecher und beim Bestand Dateien, Grösse und Laufzeit: so lassen sich Fassungen desselben Titels auseinanderhalten
     return [{"book_id": b["id"], "title": b["title"], "series": b["series"], "series_id": b["series_id"], "sequence": b["sequence"],
              "lang": b["lang"], "owned": bool(b["owned"]), "points": p, "narrator": b.get("narrator") or None,
              "files": b.get("num_files") if b["owned"] else None, "bytes": b.get("size") if b["owned"] else None,
-             "runtime_min": b.get("runtime_min"), "epub": bool(b.get("epub"))} for p, b in scored[:n]]
+             "runtime_min": b.get("runtime_min"), "epub": bool(b.get("epub")), "short": bool(b.get("_short"))} for p, b in scored[:n]]
+
+
+def suggest_all(names: list[str], books: list[dict], n: int = 3, ebook: bool = False) -> list[dict]:
+    """Vorschläge aus mehreren Namen derselben Quelle (Dateiname, Ordnername, Titel im EPUB): je Buch der beste."""
+    best: dict[int, dict] = {}
+    for name in dict.fromkeys(x for x in names if x):
+        for s in suggest(name, books, n, ebook):
+            if s["book_id"] not in best or s["points"] > best[s["book_id"]]["points"]:
+                best[s["book_id"]] = s
+    return sorted(best.values(), key=lambda s: -s["points"])[:n]
+
+
+def _ebook_names(d: Path, shown: str) -> list[str]:
+    """Namen eines E-Books: Ordner oder Datei, dazu Autor und Titel aus dem EPUB, wenn es nur eines ist."""
+    return [shown, d.stem if d.is_file() else d.name, (_epub_label(d) if len(_epubs(d)) == 1 else None) or ""]
 
 
 def _same(b: dict, bytes_: int, files: int) -> bool:
@@ -249,7 +295,9 @@ def twin(bytes_: int, files: int, suggestions: list[dict], books: list[dict] | N
 def taken(c, books: dict[int, dict]) -> dict[str, tuple[str | None, dict]]:
     """Schon übernommene Quellen: Pfad -> (Anzahl und Grösse beim Kopieren, Buch). Nur solange das Buch im Bestand ist."""
     return {r["origin"]: (r["origin_sig"], books[r["book_id"]]) for r in c.execute(
-        "SELECT book_id, origin, origin_sig FROM download WHERE origin IS NOT NULL AND state IN ('imported','done') ORDER BY id")
+        "SELECT book_id, origin, origin_sig, updated FROM download WHERE origin IS NOT NULL AND state IN ('imported','done')"
+        " UNION ALL SELECT j.book_id, j.origin, j.origin_sig, j.updated FROM ebook_job j JOIN book b ON b.id=j.book_id"
+        " WHERE j.origin IS NOT NULL AND j.state='done' AND b.epub=1 ORDER BY updated")
         if r["book_id"] in books and books[r["book_id"]]["owned"]}
 
 
@@ -296,7 +344,7 @@ def folders(refresh: bool = False) -> list[dict]:
                 except OSError:
                     mtime = None
                 shown = label(d)
-                found = suggest(shown, books, n=12, ebook=kind == "ebook")
+                found = suggest_all(_ebook_names(d, shown) if kind == "ebook" else [shown], books, n=12, ebook=kind == "ebook")
                 before = done.get(str(d))
                 if before and before[0] in (None, signature(d)):  # von hier übernommen und seither unverändert
                     copy = {**_entry(before[1]), "taken": True}
@@ -635,9 +683,9 @@ def start_ebook(path: str, book_id: int, replace: bool = False) -> dict:
     target = ebook.replace(book, f) if swap else ebook.place(book, f)
     c = db.conn()
     c.execute("UPDATE book SET epub=1, no_ebook=NULL WHERE id=?", (book_id,))
-    c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, size, marker, state, imported_to, auto, created, updated, source, seq_ok)"
-              " VALUES(?,?,?,?,?,?,?,?,?,?,?,1)",
-              (book_id, INDEXER, src.name, f.stat().st_size, f"abw-ebook-{book_id}-{secrets.token_hex(4)}", "done", target, 0, _now(), _now(), "manual"))
+    c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, size, marker, state, imported_to, auto, created, updated, source, origin, origin_sig, seq_ok)"
+              " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
+              (book_id, INDEXER, src.name, f.stat().st_size, f"abw-ebook-{book_id}-{secrets.token_hex(4)}", "done", target, 0, _now(), _now(), "manual", str(src), signature(src)))
     try:
         abs_mod.scan(book["lang"], target)
     except Exception:  # noqa: BLE001
@@ -707,6 +755,8 @@ def clear_match(item: dict) -> dict | None:
     if not sug or item.get("twin") or item.get("job"):
         return None
     top, second = sug[0], (sug[1]["points"] if len(sug) > 1 else 0)
+    if top.get("short"):  # nur der kurze Titel passt: vorschlagen, aber nicht ohne Rückfrage übernehmen
+        return None
     if top["points"] >= 200:
         if second >= 200:
             return None

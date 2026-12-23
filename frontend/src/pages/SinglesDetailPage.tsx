@@ -56,7 +56,7 @@ export default function SinglesDetailPage() {
           return (
             <Section key={l.lang} title={langName(l.lang)} hint={`${books.length} ${books.length === 1 ? t('Buch') : t('Bücher')}`}>
               <ul className="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
-                {books.map((b, i) => <BookRow key={b.id} index={i} b={b} absUrl={g.abs_url} lang={l.lang} canMark={g.can_mark} onSearch={setSearchBook} onChange={reload} note={note(b)} />)}
+                {books.map((b, i) => <BookRow key={b.id} index={i} b={b} absUrl={g.abs_url} lang={l.lang} canMark={g.can_mark} onSearch={setSearchBook} onChange={reload} pickReading note={note(b)} />)}
               </ul>
             </Section>
           )

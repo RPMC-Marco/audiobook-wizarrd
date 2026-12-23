@@ -2813,5 +2813,12 @@
  "ungelesen": "non lu",
  "Fragezeichen": "points d’interrogation",
  "«{{v0}}» weiterempfehlen": "Recommander « {{v0}} »",
- "Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.": "Une cinquantaine de textes courts en anglais et en français sont maintenant justes, par exemple dans les statistiques, l’historique d’écoute et les utilisateurs."
+ "Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.": "Une cinquantaine de textes courts en anglais et en français sont maintenant justes, par exemple dans les statistiques, l’historique d’écoute et les utilisateurs.",
+ "Handimport: E-Books werden auch dann ihrem Hörbuch zugeordnet, wenn Untertitel oder Serienname fehlen. Bei einzelnen Dateien zählt auch der Dateiname.": "Import manuel : les e-books sont associés à leur livre audio même s’il manque le sous-titre ou le nom de la série. Pour un fichier seul, le nom du fichier compte aussi.",
+ "Übernommene E-Books stehen im Handimport unter «Schon im Bestand» statt erneut zur Auswahl.": "Les e-books déjà importés figurent sous « Déjà dans la bibliothèque » dans l’import manuel au lieu d’être proposés à nouveau.",
+ "Fehlender Band mit dem falschen Sprecher? Tippe am Band auf den Sprecher und wähle die Lesung, die ABW suchen soll.": "Tome manquant avec le mauvais narrateur ? Touche le narrateur du tome et choisis la lecture qu’ABW doit rechercher.",
+ "Andere Lesung wählen": "Choisir une autre lecture",
+ "Lesung wählen": "Choisir la lecture",
+ "Diese Lesung sucht ABW für den fehlenden Band.": "ABW recherche le tome manquant dans cette lecture.",
+ "Diese Lesung suchen": "Rechercher cette lecture"
 }

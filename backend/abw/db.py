@@ -362,6 +362,8 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("download", "bundle", "TEXT"),  # Sammelband: "[14, 16]" = enthält die Bände 14 bis 16
     ("download", "parent_id", "INTEGER"),
     ("download", "origin", "TEXT"),  # Handimport: Quellordner (oder -datei), aus dem kopiert wurde
+    ("ebook_job", "origin", "TEXT"),  # Handimport: Quelle des E-Books, damit sie nicht erneut angeboten wird
+    ("ebook_job", "origin_sig", "TEXT"),
     ("download", "origin_sig", "TEXT"),  # Handimport: Anzahl und Grösse der Dateien beim Kopieren («12:345678»)
     ("download", "misfit", "INTEGER"),  # 1 = aus Sammelband nach Titel herausgelöst, Laufzeit passt nicht: nur von Hand ablegen
     ("download", "replaces", "INTEGER"),  # 1 = Band liegt schon im Bestand; nur nach Vergleich und von Hand ersetzen  # Teil eines aufgeteilten Sammelbands
