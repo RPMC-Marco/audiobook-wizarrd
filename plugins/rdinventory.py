@@ -612,7 +612,11 @@ def _parse_json(raw):
 
 
 def _technical_failure(row: dict) -> bool:
-    """Same idea as native search.technical_failure: failed before audio checks, still retryable by hand."""
+    """Inventory-only: a fetch that failed before audio checks may be adopted again by hand.
+
+    Core search treats every ``failed`` GUID as blocked unless the operator uses
+    upstream «Trotzdem herunterladen» (``retry=True``). This helper is not that patch.
+    """
     if (row.get("state") or "") != "failed":
         return False
     parsed = _parse_json(row.get("checks"))

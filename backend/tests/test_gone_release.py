@@ -51,8 +51,7 @@ def test_verworfener_treffer_von_hand_nochmals(monkeypatch):
     monkeypatch.setattr(search, "ensure_release", lambda b, r: None)
     monkeypatch.setattr(search.torrent, "submit", lambda guid, marker: "neu")
     hit = {"guid": "g-haengt", "title": "Stuck Download Test", "source": "audiobookbay"}
-    # Client timeout before audio verification is a technical failure: manual grab without retry is allowed.
-    assert "g-haengt" in search.technical_failure_reasons(bid)
-    assert "g-haengt" not in search.rejected_reasons(bid)
-    assert search.grab(bid, hit)
+    with pytest.raises(search.AlreadyRejected, match="24 Stunden"):
+        search.grab(bid, hit)
+    assert search.grab(bid, hit, retry=True)
     assert search.active_download(bid)["client_id"] == "neu"

@@ -9,7 +9,6 @@ interface Reason { points: number; text: string }
 interface Result {
   source: string; seeders?: number | null; guid: string; title: string; indexer: string | null; size: number | null; age_days: number | null; grabs: number | null
   score: number; verdict: 'sicher' | 'möglich' | 'unsicher' | 'verworfen'; reasons: Reason[]; hidden_until?: string
-  technical_retry?: boolean
 }
 interface BookInfo {
   id: number; title: string; author: string | null; narrator: string | null; sequence: string | null; series: string | null
@@ -133,7 +132,7 @@ function HitRow({ r, srcName, busy, canStart, onStart, onHide }: { r: Row; srcNa
           <Meta r={r} srcName={srcName} busy={busy} />
         </button>
         <button type="button" onClick={onStart} disabled={!canStart} aria-label={t('«{{v0}}» herunterladen', { v0: r.title })}
-          title={canStart ? (r.verdict === 'verworfen' ? t('Trotzdem herunterladen') : r.technical_retry ? t('Erneut herunterladen') : t('Herunterladen')) : t('Kein Download-Programm eingerichtet')}
+          title={canStart ? (r.verdict === 'verworfen' ? t('Trotzdem herunterladen') : t('Herunterladen')) : t('Kein Download-Programm eingerichtet')}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line text-text hover:border-faint disabled:opacity-45">
           <Download size={17} aria-hidden />
         </button>

@@ -2,7 +2,7 @@ name: Extension CI
 "on":
   workflow_dispatch:
   push:
-    branches: [dev, release, "ext/**", "fix/**", "sync/**"]
+    branches: [dev, release, "ext/**", "fix/**", "sync/**", "simplify/**"]
   pull_request:
 
 permissions:

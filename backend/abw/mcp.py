@@ -283,7 +283,7 @@ def call(name: str, args: dict, user: dict, load, calendar) -> object:
         res = notifications.listing(uid, limit=min(int(args.get("limit") or 20), 100), unread_only=bool(args.get("unread_only")))
         return [{k: n[k] for k in ("kind", "title", "body", "created", "read_at")} for n in res["items"]]
     if name == "library_stats":
-        # MCP hours stay on the authenticated linked account. Admins use listening_overview for all users.
+        # Remaining privacy patch: native admin hours are aggregate. MCP stays on the linked caller.
         abs_id, _name = auth.linked_account(user)
         return metrics.collect(only=abs_id or "")
     if name == "search_audible":
