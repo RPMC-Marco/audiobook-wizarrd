@@ -67,8 +67,8 @@ export default function LoadingAdmin() {
 
       <TaskCard id="ebooks" a={a} task="ebook_auto" title={t('E-Books suchen')} on={auto.auto_ebook || auto.auto_ebook_listening || auto.auto_ebook_upcoming}
         info={ebookSrc && !ebookSrc.ok ? t('Torrent für E-Books nicht eingerichtet') : undefined}
-        hint={t('Sucht EPUBs in Stufen, je drei Bücher pro Lauf: gerade gehörte Serien, To Read, schon gehörte Serien, dann alle übrigen Hörbücher. Jedes EPUB wird geprüft und kommt in den Buchordner.')}>
-        <SwitchRow label={t('Zu gehörten Serien und To Read')} on={auto.auto_ebook_listening} paused={ebookPaused(auto.auto_ebook_listening)} onChange={v => a.set({ auto_ebook_listening: v })} />
+        hint={t('Sucht EPUBs in Stufen, je drei Bücher pro Lauf: gerade gehörte Serien, Wiedergabelisten, schon gehörte Serien, dann alle übrigen Hörbücher. Jedes EPUB wird geprüft und kommt in den Buchordner.')}>
+        <SwitchRow label={t('Zu gehörten Serien und Wiedergabelisten')} on={auto.auto_ebook_listening} paused={ebookPaused(auto.auto_ebook_listening)} onChange={v => a.set({ auto_ebook_listening: v })} />
         <SwitchRow label={t('Zu allen übrigen Hörbüchern')} on={auto.auto_ebook} paused={ebookPaused(auto.auto_ebook)} onChange={v => a.set({ auto_ebook: v })} />
         {auto.import_enabled
           ? <SwitchRow label={t('Vorab zu angekündigten Bänden')} on={auto.auto_ebook_upcoming} paused={ebookPaused(auto.auto_ebook_upcoming)} onChange={v => a.set({ auto_ebook_upcoming: v })} />

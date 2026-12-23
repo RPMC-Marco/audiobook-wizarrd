@@ -862,10 +862,10 @@ def listening_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
 
 
 def toread_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
-    """Bände auf «To Read» irgendeines Benutzers: ganze Fassungen ab dem ersten Band ohne EPUB und einzelne Bücher,
+    """Bände auf Wiedergabelisten irgendeines Benutzers: ganze Fassungen ab dem ersten Band ohne EPUB und einzelne Bücher,
     in der Reihenfolge der Listen (vorderste Plätze zuerst)."""
     c, out = db.conn(), []
-    rows = c.execute("SELECT kind, ref_id FROM toread WHERE kind IN ('edition','book') GROUP BY kind, ref_id ORDER BY MIN(pos), MIN(added)").fetchall()
+    rows = c.execute("SELECT kind, ref_id FROM playlist_item WHERE kind IN ('edition','book') GROUP BY kind, ref_id ORDER BY MIN(pos), MIN(added)").fetchall()
     p = _params()
     for r in rows:
         if r["kind"] == "edition":
@@ -886,7 +886,7 @@ def heard_candidates(limit: int = AUTO_BATCH, skip=()) -> list[int]:
 
 def auto(progress=lambda msg: None) -> str:
     """Holt EPUBs in Stufen, jede mit bis zu AUTO_BATCH Büchern pro Lauf: Serien, die gerade gehört werden; Serien und
-    Bücher auf «To Read»; schon gehörte Serien; alle übrigen Hörbücher; vorab angekündigte Bände. Die ersten drei Stufen
+    Bücher auf Wiedergabelisten; schon gehörte Serien; alle übrigen Hörbücher; vorab angekündigte Bände. Die ersten drei Stufen
     hängen am Schalter für gehörte Serien, die übrigen Hörbücher an auto_ebook, angekündigte Bände an auto_ebook_upcoming."""
     if all(db.setting(k) != "1" for k in ("auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening")):
         return "Alle E-Book-Schalter sind aus"
@@ -915,7 +915,7 @@ def auto(progress=lambda msg: None) -> str:
         except Exception:
             continue
     listening, toread, heard, rest, upcoming = counts
-    return (f"{listening} Bände gerade gehörter Serien, {toread} von To Read, {heard} schon gehörter Serien, {rest} übrige Hörbücher"
+    return (f"{listening} Bände gerade gehörter Serien, {toread} von Wiedergabelisten, {heard} schon gehörter Serien, {rest} übrige Hörbücher"
             f" und {upcoming} angekündigte Bände gesucht, {started} EPUBs gestartet")
 
 

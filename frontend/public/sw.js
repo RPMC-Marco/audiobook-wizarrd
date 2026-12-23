@@ -3,7 +3,7 @@
 const SHELL = 'abw-shell-v1'
 const DATA = 'abw-data-v1'
 // Nur was «Hören» offline braucht; Hördateien, Downloads und alles Schreibende nie
-const API = /^\/api\/(auth\/state|me|toread|ratings\/count|player\/book\/\d+(\/queue)?)$/
+const API = /^\/api\/(auth\/state|me|toread|lists|ratings\/count|player\/book\/\d+(\/queue)?)$/
 const COVER = /^\/api\/cover\/[A-Za-z0-9_-]+$/
 // Bilder der Oberfläche ohne Prüfsumme im Namen (Logo oben links, Favicon): Server zuerst, ohne Netz der letzte Stand
 const IMAGE = /^\/(logo\.svg|favicon\.svg|icon-192\.png|apple-touch-icon\.png)$/
@@ -70,7 +70,7 @@ self.addEventListener('fetch', e => {
   } else if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req, SHELL))
   else if (IMAGE.test(url.pathname) && !url.search) e.respondWith(fresh(req, SHELL, url.pathname))
   else if (COVER.test(url.pathname)) e.respondWith(kept(req, DATA))
-  else if (API.test(url.pathname) && !url.search) e.respondWith(fresh(req, DATA, url.pathname))
+  else if (API.test(url.pathname) && (!url.search || (url.pathname === '/api/toread' && /^\?list=\d+$/.test(url.search)))) e.respondWith(fresh(req, DATA, url.pathname + url.search))
 })
 
 self.addEventListener('push', e => {

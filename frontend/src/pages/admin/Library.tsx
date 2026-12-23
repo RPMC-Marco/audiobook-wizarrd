@@ -44,6 +44,8 @@ export default function LibraryAdmin() {
           hint={t('Nur wenn Downloads und Bibliothek auf derselben Platte liegen. Sonst kopiert ABW.')} onSaved={changed} />
         <SwitchRow label={t('Nach der Ablage in Audiobookshelf matchen')} on={a.auto.auto_abs_match} paused={a.auto.paused && a.auto.auto_abs_match}
           hint={t('Übernimmt Cover, Beschreibung und weitere Angaben von Audible. Serie und ASIN bleiben, Übersetzer und Herausgeber kommen nicht zu den Autoren.')} onChange={v => a.set({ auto_abs_match: v })} />
+        <SwitchRow label={t('Wiedergabelisten in Audiobookshelf abbilden')} on={a.auto.auto_abs_lists} paused={a.auto.paused && a.auto.auto_abs_lists}
+          hint={t('Jede Liste erscheint im Konto des Benutzers als Playlist. Selbst angelegte Playlists bleiben unberührt.')} onChange={v => a.set({ auto_abs_lists: v })} />
         <ConfigSwitch cfg={c} name="WRITE_METADATA_JSON" label={t('metadata.json in den Buchordner legen')}
           hint={t('Damit Audiobookshelf Serie, Bandnummer und ASIN gleich beim ersten Scan liest. Audiobookshelf zieht die Datei aber bei jedem Scan vor: Änderungen, die du dort machst, setzt ein neuer Scan zurück.')} onSaved={changed} />
       </TaskCard>

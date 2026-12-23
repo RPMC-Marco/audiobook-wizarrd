@@ -36,7 +36,11 @@ def profile(user_id: int | None) -> dict[str, float]:
     """Anteil je Genre, gewichtet wie die gehörten Serien (siehe `sources`), z. B. {"Fantasy": 0.8, "Science Fiction": 0.3}.
 
     Je Serie zählt ihr zuletzt gehörter Band; eine nur angefangene Serie zählt nicht."""
-    srcs = sources(user_id)
+    return profile_of(sources(user_id))
+
+
+def profile_of(srcs: list[dict]) -> dict[str, float]:
+    """Genreprofil bestimmter Serien, siehe `profile`."""
     if not srcs:
         return {}
     count, total = Counter(), sum(s["weight"] for s in srcs)

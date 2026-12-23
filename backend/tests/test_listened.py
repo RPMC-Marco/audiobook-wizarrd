@@ -93,7 +93,7 @@ def abs_server(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "ABS_URL", "http://abs")
     monkeypatch.setattr(config, "abs_token", lambda: "API-KEY")
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(tasks, "request", lambda key: None)
+    monkeypatch.setattr(tasks, "request", lambda key, now=False: None)
     listened._own.clear()
     listened._access.clear()
     db.init()

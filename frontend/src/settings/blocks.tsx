@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Save, Undo2 } from 'lucide-react'
 import { t } from '../i18n'
@@ -172,7 +173,7 @@ export function SavedHost() {
     return () => { showSaved = null }
   }, [])
   if (!text) return null
-  return <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-text px-4 py-1.5 text-sm font-semibold text-bg shadow-[var(--shadow)] lg:bottom-8">{text}</div>
+  return createPortal(<div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[85] -translate-x-1/2 rounded-full bg-text px-4 py-1.5 text-sm font-semibold text-bg shadow-[var(--shadow)] lg:bottom-8">{text}</div>, document.body)
 }
 
 /** Am Handy über jeder Seite der Verwaltung: zurück zur Startseite der Verwaltung (dort stehen die Themen). */

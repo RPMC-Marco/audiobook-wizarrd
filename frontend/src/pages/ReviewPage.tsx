@@ -294,14 +294,14 @@ function PairCard({ pairs, onChange }: { pairs: Pair[]; onChange: () => void }) 
 }
 
 export default function ReviewPage() {
-  const { data, error, reload } = useData<Review>('/review', 5000)
+  const { data, error, reload } = useData<Review>('/review', 5000, true)  // der letzte Stand steht sofort da
   // Register steht in der Adresse (?tab=), damit Zurück und Links aus Meldungen im richtigen Register landen
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
   const tab: Tab = raw && raw in TABS ? raw as Tab : 'decide'
   const setTab = (tx: Tab) => setParams(tx === 'decide' ? {} : { tab: tx })
   const [pick, setPick] = useState<Unsure | null>(null)
-  const pairs = useData<Pair[]>('/pairs', 0)
+  const pairs = useData<Pair[]>(data ? '/pairs' : null, 0, true)
   const groups = (pairs.data ?? []).reduce<Pair[][]>((g, p) => {
     const last = g[g.length - 1]
     if (last && last[0].de.edition_id === p.de.edition_id) last.push(p); else g.push([p])

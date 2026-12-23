@@ -71,3 +71,21 @@ def test_abgleich_stand_fuer_die_serienliste(monkeypatch):
     st = TestClient(api.app).get("/api/series/sync").json()
     assert not st["running"] and st["done"] == 0 and st["total"] == 0  # Zähler nur während eines Laufs
     assert set(st) == {"running", "queued", "next", "done", "total"}
+
+
+def test_einzelne_serie_gleich_wie_aus_allen():
+    """Die Serienseite lädt nur ihre Serie; das Ergebnis muss dasselbe sein wie aus der vollen Liste."""
+    c = db.conn()
+    sids = []
+    for name in ("Allein Eins", "Allein Zwei"):
+        sid = c.execute("INSERT INTO series(name, norm) VALUES(?,?)", (name, db.norm(name))).lastrowid
+        eid = c.execute("INSERT INTO edition(series_id, lang, name, norm, audible_asin) VALUES(?,'de',?,?,?)", (sid, name, db.norm(name), f"A{sid}")).lastrowid
+        for n, owned in ((1, 1), (2, 0)):
+            c.execute("INSERT INTO book(edition_id, lang, title, sequence, seq, owned, release_date) VALUES(?,'de',?,?,?,?,'2020-01-01')", (eid, f"{name} {n}", str(n), n, owned))
+        sids.append(sid)
+    alle = api.load(1)
+    for sid in sids:
+        eine = api.load(1, sid)
+        assert list(eine) == [sid]
+        assert api.public(eine[sid], True, 1) == api.public(alle[sid], True, 1)
+    assert api.load(1, 999999) == {}

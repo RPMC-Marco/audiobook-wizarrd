@@ -1208,7 +1208,7 @@ def auto_overview() -> dict:
             "auto_ebook_upcoming": db.stored("auto_ebook_upcoming") == "1", "auto_ebook_listening": db.stored("auto_ebook_listening") == "1", "notify_ebook": db.stored("notify_ebook") == "1", "auto_author_series": db.stored("auto_author_series") == "1",
             "auto_integrity": db.stored("auto_integrity") == "1", "integrity": integrity.stats(),
             "auto_embed": db.stored("auto_embed") == "1", "embed": embed.stats(), "auto_upgrade": db.stored("auto_upgrade") == "1", "auto_asin": db.stored("auto_asin") == "1",
-            "auto_libsplit": db.stored("auto_libsplit") == "1", "auto_abs_match": db.stored("auto_abs_match") == "1",
+            "auto_libsplit": db.stored("auto_libsplit") == "1", "auto_abs_match": db.stored("auto_abs_match") == "1", "auto_abs_lists": db.stored("auto_abs_lists") == "1",
             "auto_sab_history": db.stored("auto_sab_history") == "1", "auto_manual_import": db.stored("auto_manual_import") == "1",
             "auto_remove_originals": db.stored("auto_remove_originals") == "1", "import_writable": __import__("abw.manual", fromlist=["entry_writable"]).entry_writable(),
             "update_check": db.stored("update_check") == "1", "update": __import__("abw.updates", fromlist=["status"]).status(), "asin": __import__("abw.asinmatch", fromlist=["stats"]).stats(),

@@ -9,6 +9,38 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.34.1', items: [
+      { text: t('Übersetzungen ergänzt: Einige Hinweise erschienen auch auf Englisch oder Französisch noch auf Deutsch, zum Beispiel beim Vormerken neuer Titel und in der E-Book-Suche.') },
+    ] },
+    { version: '0.34.0', items: [
+      { text: t('Jede eigene Wiedergabeliste hat jetzt eigene Vorschläge unter «Empfohlen und Vorschläge»: passend zu dem, was auf ihr steht oder von ihr gehört wurde, aus deiner Bibliothek und neu von Audible. «Entdecken» und deine Standardliste bleiben, wie sie waren.') },
+    ] },
+    { version: '0.33.0', items: [
+      { text: t('«Hören»: Zieh eine Serie an den Punkten links nach oben oder unten, um die Reihenfolge zu ändern. Steht die Liste auch in Audiobookshelf, wird sie dort gleich angepasst.') },
+      { text: t('«Prüfen» öffnet schneller: Der letzte Stand steht sofort da und wird im Hintergrund aufgefrischt.'), admin: true },
+    ] },
+    { version: '0.32.1', items: [
+      { text: t('«Hören»: Die Fenster für neue Listen und Einstellungen öffnen sich jetzt immer im sichtbaren Bereich und lassen sich ganz scrollen.') },
+      { text: t('Serien nimmst du direkt beim aktuellen Buch oder unter «Bearbeiten» von der Liste, mit «Rückgängig» kommen sie an ihren Platz zurück.') },
+    ] },
+    { version: '0.32.0', items: [
+      { text: t('Die Seite «Hören» ist neu: oben deine Listen, darunter das aktuelle Buch und was danach kommt. Tippe auf eine Serie, um ihre Bände zu sehen.') },
+      { text: t('Du kannst mehrere Wiedergabelisten anlegen, zum Beispiel «Zum Einschlafen». Beim Hinzufügen fragt ABW, auf welche Liste. Aus «To Read» wird «Meine Wiedergabeliste».') },
+      { text: t('Deine Listen können auch in Audiobookshelf als Playlists erscheinen, das wählst du in den Einstellungen der Liste. Ändere sie immer in ABW: Änderungen in Audiobookshelf setzt ABW zurück.') },
+      { text: t('Unter Bibliothek & Ablage lässt sich abschalten, dass ABW die Wiedergabelisten nach Audiobookshelf überträgt.'), admin: true },
+    ] },
+    { app: '2.25', items: [
+      { text: t('Die App holt die Serienübersicht einmal in der Nacht, damit sie am Morgen sofort dasteht. Je nach Energiesparen verschiebt Android das auf später.') },
+    ] },
+    { version: '0.31.0', items: [
+      { text: t('Die Serienübersicht steht sofort da und die Suche findet Serien, Autoren und einzelne Bände ohne Wartezeit. Der neuste Stand lädt im Hintergrund nach.') },
+      { text: t('Serienseiten öffnen schneller: Cover und Titel erscheinen gleich, zuletzt geöffnete Serien samt allen Bänden.') },
+    ] },
+    { version: '0.30.0', items: [
+      { text: t('Die Serienseite ist neu gestaltet: grosse Cover, ein Knopf zum Weiterhören und eine schlanke Liste der Bände. Bei mehreren Lesungen wählst du oben Sprache und Sprecher und siehst nur diese Fassung.') },
+      { text: t('Tippe auf einen Band für alles Weitere: gehört, Bewertung, Zieldatum und E-Book. Das kleine Buch zeigt, ob ein EPUB da ist (grün) oder fehlt (rot).') },
+      { text: t('Suche, Automatik, Überwachung, Lesungen und Trennen liegen jetzt gesammelt unter «Serie verwalten».'), admin: true },
+    ] },
     { version: '0.29.1', items: [
       { text: t('Serien: Sammelbände wie «1-2» stehen jetzt an der richtigen Stelle statt am Ende, und nach einem Sammelband geht es mit dem nächsten Band weiter.') },
     ] },

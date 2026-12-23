@@ -46,6 +46,8 @@ Download the signed APK from the [releases](https://github.com/moritzfrey95-beep
   interface, with a preview, and only takes progress that is newer than in Audiobookshelf.
 - **Notifications** (`Notifier`, `NotifyJob`): WebView can't do Web Push, so the app registers its own device key with the
   server (only its hash is stored) and fetches a per-device inbox about every 15 minutes with JobScheduler. No Google services needed.
+- **Nightly refresh** (`NightRefresh`): once a night after 2 a.m. the app fetches the series overview, so it is there right away in
+  the morning and after a server update. Android may delay this while the phone is in deep sleep; the app then loads it when opened.
 - **Read-along** (`Whisper`, `ReadAlong`, `Aligner`, `BookText`): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5,
   arm64 with ARMv8.2 (most phones from about 2018). While the view is open, the app transcribes the audio in 30-second pieces
   ahead of the playback position, finds the spoken words in the EPUB text from the server (word triples, then word by word) and

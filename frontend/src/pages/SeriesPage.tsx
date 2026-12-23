@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
-import { api, langName, useData, useHead, type Flag, type Lang, type LibraryTags, type Series, type SingleGroup } from '../api'
+import { api, langName, useData, type Flag, type Lang, type LibraryTags, type Series, type SingleGroup } from '../api'
 import { SeriesCard, SingleCard } from '../SeriesCard'
 import { Chip, Empty, ErrorBox, GRID, Page, SkeletonGrid, STATUS } from '../ui'
 import { FilterButton, FilterGroup } from '../FilterButton'
@@ -29,8 +29,8 @@ function stored<T>(key: string, fallback: T): T {
 }
 
 export default function SeriesPage() {
-  const { data, error, loading, reload } = useData<Series[]>('/series', 60000)
-  const { data: singles } = useData<SingleGroup[]>('/singles', 60000)
+  const { data, error, loading, reload } = useData<Series[]>('/series', 60000, true)
+  const { data: singles } = useData<SingleGroup[]>('/singles', 60000, true)
   const [q, setQ] = useState(() => stored('abw-q', ''))
   const [flag, setFlag] = useState<Flag | null>(() => stored('abw-flag', null))
   const [lang, setLang] = useState<'all' | Lang>(() => stored('abw-lang', 'all'))
@@ -38,13 +38,13 @@ export default function SeriesPage() {
   const [sort, setSort] = useState<Sort>(() => stored('abw-sort', 'name'))
   const [rev, setRev] = useState<boolean>(() => stored('abw-sort-rev', false))
   const [heard, setHeard] = useState<Heard | ''>(() => stored('abw-heard', ''))
-  const { data: lt } = useData<LibraryTags>('/library/tags', 300000)
+  const { data: lt } = useData<LibraryTags>('/library/tags', 300000, true)
   const [genre, setGenre] = useState<string>(() => stored('abw-genre', ''))
   const [tag, setTag] = useState<string>(() => stored('abw-tag', ''))
   // Wer was gewünscht hat, nur für Administratoren
   const admin = useAdmin()
   const { data: setup } = useData<SetupState>(admin ? '/setup' : null)
-  const { data: wished } = useData<{ series: Record<string, string[]>; singles: Record<string, string[]> }>(admin ? '/library/wished' : null, 300000)
+  const { data: wished } = useData<{ series: Record<string, string[]>; singles: Record<string, string[]> }>(admin ? '/library/wished' : null, 300000, true)
   const [wisher, setWisher] = useState<string>(() => (admin ? stored('abw-wisher', '') : ''))
   const [shown, setShown] = useState(84)
   useEffect(() => {
@@ -92,25 +92,20 @@ export default function SeriesPage() {
     for (const it of byLang) for (const f of common(it).flags) c[f] = (c[f] ?? 0) + 1
     return c
   }, [byLang])
-  // Bände mit passendem Titel: sucht der Server, die Serienliste enthält keine Buchtitel
-  const [titleHits, setTitleHits] = useState<Set<number>>(new Set())
-  useEffect(() => {
-    const needle = q.trim()
-    if (needle.length < 3) { setTitleHits(new Set()); return }
-    let live = true
-    const timer = setTimeout(() => {
-      api<{ series: number[] }>(`/series/titles?q=${encodeURIComponent(needle)}`)
-        .then(r => { if (live) setTitleHits(new Set(r.series)) }).catch(() => { if (live) setTitleHits(new Set()) })
-    }, 300)
-    return () => { live = false; clearTimeout(timer) }
-  }, [q])
+  // Suchtext je Karte einmal vorbereiten. Bandtitel zählen bei Serien erst ab drei Zeichen, sonst passt fast alles.
+  const texts = useMemo(() => new Map(all.map(it => {
+    const s = common(it)
+    const names = [s.name, s.author, ...(it.kind === 'series' ? it.s.editions.map(e => e.name) : it.g.titles)]
+    return [it, { names: names.join('\n').toLowerCase(), titles: it.kind === 'series' ? (it.s.titles ?? []).join('\n').toLowerCase() : '' }]
+  })), [all])
+  // Das Suchfeld bleibt beim Tippen flüssig, die Karten folgen
+  const typed = useDeferredValue(q)
   const list = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = typed.trim().toLowerCase()
     const l = byLang.filter(it => {
       const s = common(it)
       const x = gt(it)
-      return (!flag || s.flags.includes(flag)) && (!heard || heardOf(s) === heard) && (!genre || x.genres.includes(genre)) && (!tag || x.tags.includes(tag)) && (!wisher || wishersOf(it).includes(wisher)) && (!needle || s.name.toLowerCase().includes(needle) || s.author.toLowerCase().includes(needle) ||
-        (it.kind === 'series' ? titleHits.has(it.s.id) || it.s.editions.some(e => e.name.toLowerCase().includes(needle)) : it.g.titles.some(tx => tx.toLowerCase().includes(needle))))
+      return (!flag || s.flags.includes(flag)) && (!heard || heardOf(s) === heard) && (!genre || x.genres.includes(genre)) && (!tag || x.tags.includes(tag)) && (!wisher || wishersOf(it).includes(wisher)) && (!needle || texts.get(it)!.names.includes(needle) || (needle.length > 2 && texts.get(it)!.titles.includes(needle)))
     })
     const cmp: Record<Sort, (a: Common, b: Common) => number> = {
       name: () => 0,
@@ -122,11 +117,8 @@ export default function SeriesPage() {
     const sorted = sort === 'name' ? l : [...l].sort((a, b) => cmp[sort](common(a), common(b)))
     return rev ? [...sorted].reverse() : sorted
     // eslint-disable-next-line react-hooks/exhaustive-deps -- gt hängt nur an lt
-  }, [byLang, q, flag, sort, rev, heard, genre, tag, wisher, lt, wished, titleHits])
+  }, [byLang, texts, typed, flag, sort, rev, heard, genre, tag, wisher, lt, wished])
 
-  // Erste Karten der ungefilterten Ansicht vom letzten Mal, bis der Bestand geladen ist
-  const head = useHead('series', data && singles ? all : null)
-  const plain = !q.trim() && !flag && !heard && lang === 'all' && !genre && !tag && !wisher && sort === 'name' && !rev
   const active = [flag, heard, lang !== 'all', genre, tag, wisher, sort !== 'name' || rev].filter(Boolean).length
   const resetFilters = () => { setFlag(null); setHeard(''); setLang('all'); setGenre(''); setTag(''); setWisher(''); setSort('name'); setRev(false) }
   const reset = () => { setQ(''); resetFilters() }
@@ -151,9 +143,7 @@ export default function SeriesPage() {
         </div>
       </div>
       {error && !data && <div className="mb-5"><ErrorBox message={error} onRetry={reload} /></div>}
-      {!data ? (plain && head?.length
-          ? <div className={GRID}>{head.map(it => it.kind === 'series' ? <SeriesCard key={it.s.id} s={it.s} /> : <SingleCard key={`e-${it.g.key}`} g={it.g} />)}</div>
-          : loading && <SkeletonGrid />)
+      {!data ? loading && <SkeletonGrid />
         : list.length === 0 ? (
           <Empty title={t('Keine Serie passt zu diesen Filtern')}
             text={t('Ändere die Suche oder setze die Filter zurück, um wieder alle Serien zu sehen.')}

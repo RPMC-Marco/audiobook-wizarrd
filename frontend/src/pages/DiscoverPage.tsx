@@ -28,7 +28,7 @@ type Tab = 'foryou' | 'authors' | 'voices' | 'top'
 const known = (i: Item) => i.in_library || !!i.present
 
 /** Was ausgeblendet wird. Standard: Vorhandenes zeigen, fertig Gehörtes ausblenden.
- *  Titel auf der eigenen Liste «To Read» standardmässig ausblenden. */
+ *  Titel auf der eigenen Wiedergabeliste standardmässig ausblenden. */
 interface Hide { known: boolean; heard: boolean; toread: boolean; minRating: number; byRating: boolean }
 type HideProps = { hide: Hide; setHide: (v: Hide) => void }
 const HIDE: Hide = { known: false, heard: true, toread: true, minRating: 0, byRating: false }
@@ -47,7 +47,7 @@ function HideKnown({ hide, setHide }: HideProps) {
       {label}
     </label>
   )
-  return <>{box('heard', t('Gehörte Titel'))}{box('known', t('Vorhandene Titel'))}{box('toread', t('Titel auf To Read'))}</>
+  return <>{box('heard', t('Gehörte Titel'))}{box('known', t('Vorhandene Titel'))}{box('toread', t('Titel auf deinen Listen'))}</>
 }
 
 /** Mindestwertung bei Audible und Sortieren nach Wertung. */

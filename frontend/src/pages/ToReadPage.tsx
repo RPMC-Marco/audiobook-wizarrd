@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, GripVertical, Headphones, Play, Send, Sparkles, ThumbsUp, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowDownToLine, ArrowLeft, ArrowUpToLine, Check, Play, Send, Sparkles, ThumbsUp, X } from 'lucide-react'
 import { api, fmtDate, fmtDateTime, fmtSeriesSize, useData, type BookState } from '../api'
-import { Badge, Cover, Empty, ErrorBox, LangTag, Page, SkeletonGrid } from '../ui'
+import { Badge, Cover, Empty, ErrorBox, LangTag, Page, roundBtn, SkeletonGrid } from '../ui'
+import { listName, useLists, type PlayList } from '../Lists'
+import { ShelvesSection } from '../Shelves'
 import { locale, t } from '../i18n'
 import { play as startPlayer } from '../player/store'
 import { openPlayer } from '../player/host'
@@ -13,31 +16,29 @@ interface TBook {
   cover: string | null; abs_item_id: string | null; state: BookState; release_date: string | null; progress: number | null; finished: boolean
 }
 interface Stats { done: number; total: number; pct: number | null; hours_done: number; hours_total: number; min_left: number }
-interface Entry {
+export interface Entry {
   key: string; kind: 'edition' | 'book'; source: 'manual' | 'auto' | 'rec' | 'suggest'; series_id: number | null; series: string | null; author: string | null
   cover: string | null; lang: string; variant: string | null; left: number; stats: Stats; last: string; pinned?: boolean; eta?: string | null; book: TBook
+  vols?: { id: number; title: string; sequence: string | null; runtime_min: number | null }[]; vols_n?: number
   from?: string[]; why?: string[]
 }
-export interface Overview { next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[]; resume?: Entry | null }
+export interface Overview { list_id: number; next: Entry[]; waiting: Entry[]; hours: number; pace_h: number | null; abs_url: string; recommended: Entry[]; suggested: Entry[]; resume?: Entry | null }
 export interface Heard {
   id: number; title: string; sequence: string | null; author: string | null; lang: string; series: string | null; series_id: number | null
   finished_at: string; key: string; cover: string | null; sent_to: string[]; count: number
   series_books: number | null; series_hours: number | null
   blocked: { id: number; name: string; why: 'heard' | 'listed' }[]
 }
-const WHY = { heard: t('hat sie schon gehört'), listed: t('hat sie auf To Read') } as const
+const WHY = { heard: t('hat sie schon gehört'), listed: t('hat sie auf einer Liste') } as const
 interface Pick {
   asin: string; lang: string; title: string; author: string; series: string | null; series_asin: string | null; series_id: number | null
-  series_books: number | null; series_min: number | null; cover_url: string | null; genre: string | null; explore: boolean; because: string[]; rating: number | null; in_library: boolean
+  series_books: number | null; series_min: number | null; cover_url: string | null; genre: string | null; explore: boolean; because: string[]; voices?: string[]; rating: number | null; in_library: boolean
 }
 
 const parse = (key: string) => ({ kind: key[0] === 'e' ? 'edition' : 'book', id: Number(key.slice(1)) })
 
 /** Eine Zeile je Serie: Serienname, nächster Band, Fortschritt über die ganze Serie. */
-function Row({ x, absUrl, onRemove, children, drag, actions }: {
-  x: Entry; absUrl: string; onRemove?: () => void; children?: React.ReactNode; actions?: React.ReactNode
-  drag?: { onStart: () => void; onOver: () => void; onDrop: () => void; active: boolean }
-}) {
+function Row({ x, absUrl, onRemove, actions }: { x: Entry; absUrl: string; onRemove?: () => void; actions?: React.ReactNode }) {
   const b = x.book
   const st = x.stats
   const play = b.abs_item_id && absUrl ? `${absUrl}/item/${b.abs_item_id}` : null
@@ -45,9 +46,7 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
   const name = x.series ?? b.title
   const bookPct = Math.round((b.progress ?? 0) * 100)
   return (
-    <li draggable={!!drag} onDragStart={drag?.onStart} onDragOver={e => { if (drag) { e.preventDefault(); drag.onOver() } }} onDrop={e => { e.preventDefault(); drag?.onDrop() }}
-      className={`flex items-center gap-3 border-t border-line px-3 py-3 first:border-t-0 sm:px-4 ${drag?.active ? 'bg-surface-2' : ''} ${x.pinned ? 'shadow-[inset_3px_0_0_var(--accent)]' : ''}`}>
-      {drag && <GripVertical size={16} aria-hidden className="hidden shrink-0 cursor-grab text-faint lg:block" />}
+    <li className="flex items-center gap-3 border-t border-line px-3 py-3 first:border-t-0 sm:px-4">
       <Cover src={x.cover ?? b.cover} alt={name} className={`w-14 shrink-0 rounded-md ${b.state === 'owned' ? '' : 'opacity-70 saturate-50'}`} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">
@@ -65,14 +64,11 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
             <span className="tabular font-semibold text-text">{st.pct ?? 0} %</span>
             <span className="tabular">{st.done} {t('von')}{' '}{st.total} {t('Bänden gehört')}</span>
             {st.hours_total > 0 && <span className="tabular text-faint">{st.hours_done} {t('von')}{' '}{st.hours_total} h</span>}
-            {x.eta && <span className="tabular font-medium text-text" title={t('Geschätzt aus deinem Hörtempo der letzten 30 Tage, in der Reihenfolge der Liste')}>{t('fertig ca.')}{' '}{fmtDate(x.eta)}</span>}
           </div>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <LangTag lang={x.lang} />
           {x.variant && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">{t(x.variant)}</span>}
-          {x.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted"><Headphones size={11} aria-hidden />{t('zuletzt gehört')}</span>}
-          {x.source === 'auto' && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted" title={t('Automatisch eingereiht, weil du den Band davor fertig gehört hast')}><Sparkles size={11} aria-hidden />{t('automatisch')}</span>}
           {b.state !== 'owned' && <Badge status={b.state} label={b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Termin offen')) : undefined} />}
         </div>
         {x.from && x.from.length > 0 && (
@@ -84,7 +80,6 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
         {actions && <div className="mt-2 flex flex-wrap gap-1.5">{actions}</div>}
       </div>
       <div className="flex shrink-0 flex-col items-center">
-        {children}
         {canPlay ? (
           <button type="button" onClick={() => { startPlayer(b.id); openPlayer() }} aria-label={t('{{v0}} abspielen', { v0: b.title })} title={t('Abspielen')}
             className="flex h-8 w-9 items-center justify-center rounded-lg text-accent hover:bg-surface-2"><Play size={16} aria-hidden /></button>
@@ -93,7 +88,7 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
             className="flex h-8 w-9 items-center justify-center rounded-lg text-accent hover:bg-surface-2"><Play size={16} aria-hidden /></a>
         )}
         {onRemove && (
-          <button type="button" onClick={onRemove} aria-label={t('{{v0}} von To Read entfernen', { v0: name })} title={t('Von To Read entfernen')}
+          <button type="button" onClick={onRemove} aria-label={t('{{v0}} von der Liste nehmen', { v0: name })} title={t('Von der Liste nehmen')}
             className="flex h-8 w-9 items-center justify-center rounded-lg text-faint hover:bg-surface-2 hover:text-text"><X size={16} aria-hidden /></button>
         )}
       </div>
@@ -101,15 +96,72 @@ function Row({ x, absUrl, onRemove, children, drag, actions }: {
   )
 }
 
-function Block({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
+function Block({ title, hint, children }: { title?: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="mb-8">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+      {title && <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{title}</h2>
         {hint && <span className="text-sm text-muted">{hint}</span>}
-      </div>
+      </div>}
       <ul className="overflow-hidden rounded-xl border border-line bg-surface">{children}</ul>
     </section>
+  )
+}
+
+/** Ein Vorschlag mit Cover, Angaben und den drei Knöpfen. */
+function PickRow({ p, onPick }: { p: Pick; onPick: (a: Action) => Promise<void> }) {
+  return (
+    <li className="flex items-center gap-3 border-t border-line px-3 py-3 first:border-t-0 sm:px-4">
+    <Cover src={p.cover_url} alt={p.series ?? p.title} className="w-14 shrink-0 rounded-md" />
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-sm font-semibold">
+        {p.series_id ? <Link to={`/serie/${p.series_id}`} className="hover:text-accent">{p.series ?? p.title}</Link>
+          : <a href={audibleUrl(p.lang, p.asin)} target="_blank" rel="noreferrer" className="hover:text-accent">{p.series ?? p.title}</a>}
+      </p>
+      <p className="truncate text-xs text-muted">{[p.author, p.series && fmtSeriesSize(p.series_books, p.series_min), p.rating && t('★ {{v0}}', { v0: p.rating.toLocaleString(locale()) })].filter(Boolean).join(' · ')}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <LangTag lang={p.lang} />
+        {p.genre && <span className="rounded-full border border-line px-2 py-0.5 text-[0.6875rem] text-muted">{p.genre}</span>}
+        {p.explore && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs" style={{ color: 'var(--info)' }}><Sparkles size={11} aria-hidden />{t('Mal was anderes')}</span>}
+      </div>
+      {p.because.length > 0 && <p className="mt-1 line-clamp-1 text-xs text-faint">{t('Ähnlich wie')}{' '}{p.because.join(', ')}</p>}
+      {!!p.voices?.length && <p className="mt-1 line-clamp-1 text-xs text-faint">{t('Bekannte Stimme')}{': '}{p.voices.join(', ')}</p>}
+      {!p.in_library && <p className="mt-1 text-xs text-faint">{t('Noch nicht in ABW: kommt beim Übernehmen in die Bibliothek und wird gesucht.')}</p>}
+      <div className="mt-2 flex flex-wrap gap-1.5"><Decide name={p.series ?? p.title} onPick={onPick} /></div>
+    </div>
+  </li>
+  )
+}
+
+/** Vorschläge, die zu einer eigenen Liste passen: aus dem, was darauf steht oder von ihr gehört wurde. */
+function ListPicks({ list, onChange }: { list: PlayList; onChange: () => void }) {
+  const path = `/lists/${list.id}/suggest`
+  const { data, error, loading, reload } = useData<{ based_on: string[]; own: Pick[]; new: Pick[] }>(path, 0, true)
+  const [err, setErr] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [done, setDone] = useState<string[]>([])  // schon entschieden, bis die neuen Vorschläge da sind
+  const decide = async (p: Pick, action: Action) => {
+    setErr(null); setNote(null)
+    try {
+      const r = await api<{ pending?: boolean; message?: string; library?: boolean }>(path, { method: 'POST', body: JSON.stringify({ ...p, action }) })
+      const name = p.series ?? p.title
+      setDone(d => [...d, p.asin])
+      if (r.pending) setNote(r.message ?? t('Vorgemerkt.'))
+      else if (action !== 'no') setNote(r.library ? t('«{{v0}}» in die Bibliothek aufgenommen und auf die Liste gesetzt.', { v0: name }) : t('«{{v0}}» steht jetzt auf «{{v1}}».', { v0: name, v1: listName(list) }))
+      reload(); if (action !== 'no') onChange()
+    } catch (e) { setErr((e as Error).message) }
+  }
+  const own = data?.own.filter(p => !done.includes(p.asin)) ?? [], fresh = data?.new.filter(p => !done.includes(p.asin)) ?? []
+  const part = (items: Pick[], title: string, hint: string) => !!items.length && <Block title={title} hint={hint}>{items.map(p => <PickRow key={p.asin} p={p} onPick={a => decide(p, a)} />)}</Block>
+  return (
+    <>
+      {err && <ErrorBox message={err} plain />}
+      {note && <p role="status" className="mb-3 text-sm text-muted">{note}</p>}
+      {error && !data ? <ErrorBox message={error} onRetry={reload} />
+        : loading && !data ? <p className="mb-8 rounded-xl border border-line bg-surface px-4 py-6 text-sm text-muted">{t('Sucht, was zu dieser Liste passt. Das dauert beim ersten Mal einen Moment…')}</p>
+        : !own.length && !fresh.length ? <div className="mb-8"><Empty title={t('Noch keine Vorschläge für diese Liste')} text={data?.based_on.length ? t('Gerade passt nichts Weiteres. Mit jeder Serie auf der Liste werden die Vorschläge besser.') : t('Sobald etwas auf der Liste steht oder von ihr gehört wurde, findet ABW Ähnliches.')} /></div>
+        : <>{part(own, t('Schon in deiner Bibliothek'), t('noch nicht gehört'))}{part(fresh, t('Neu entdecken'), t('noch nicht in der Bibliothek'))}</>}
+    </>
   )
 }
 
@@ -119,10 +171,13 @@ function Picks({ onChange }: { onChange: () => void }) {
   const { data, error, loading, reload } = useData<Pick[]>('/toread/picks')
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const { choose } = useLists()
   const decide = async (p: Pick, action: Action) => {
+    const to = action === 'no' ? {} : await choose(p.series ?? p.title)
+    if (!to) return
     setErr(null); setNote(null)
     try {
-      const r = await api<{ pending?: boolean; message?: string; library?: boolean }>('/toread/picks/decide', { method: 'POST', body: JSON.stringify({ ...p, action }) })
+      const r = await api<{ pending?: boolean; message?: string; library?: boolean }>('/toread/picks/decide', { method: 'POST', body: JSON.stringify({ ...p, action, list: to.list }) })
       if (r.pending) setNote(r.message ?? t('Vorgemerkt.'))
       else if (r.library) setNote(t('«{{v0}}» in die Bibliothek aufgenommen und auf die Liste gesetzt.', { v0: p.series ?? p.title }))
       reload(); onChange()
@@ -141,109 +196,88 @@ function Picks({ onChange }: { onChange: () => void }) {
         : !data?.length ? <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{t('Gerade keine neuen Vorschläge.')}</p>
         : (
           <ul className="overflow-hidden rounded-xl border border-line bg-surface">
-            {data.map(p => (
-              <li key={p.asin} className="flex items-center gap-3 border-t border-line px-3 py-3 first:border-t-0 sm:px-4">
-                <Cover src={p.cover_url} alt={p.series ?? p.title} className="w-14 shrink-0 rounded-md" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">
-                    {p.series_id ? <Link to={`/serie/${p.series_id}`} className="hover:text-accent">{p.series ?? p.title}</Link>
-                      : <a href={audibleUrl(p.lang, p.asin)} target="_blank" rel="noreferrer" className="hover:text-accent">{p.series ?? p.title}</a>}
-                  </p>
-                  <p className="truncate text-xs text-muted">{[p.author, p.series && fmtSeriesSize(p.series_books, p.series_min), p.rating && t('★ {{v0}}', { v0: p.rating.toLocaleString(locale()) })].filter(Boolean).join(' · ')}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <LangTag lang={p.lang} />
-                    {p.genre && <span className="rounded-full border border-line px-2 py-0.5 text-[0.6875rem] text-muted">{p.genre}</span>}
-                    {p.explore && <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs" style={{ color: 'var(--info)' }}><Sparkles size={11} aria-hidden />{t('Mal was anderes')}</span>}
-                  </div>
-                  {p.because.length > 0 && <p className="mt-1 line-clamp-1 text-xs text-faint">{t('Ähnlich wie')}{' '}{p.because.join(', ')}</p>}
-                  {!p.in_library && <p className="mt-1 text-xs text-faint">{t('Noch nicht in ABW: kommt beim Übernehmen in die Bibliothek und wird gesucht.')}</p>}
-                  <div className="mt-2 flex flex-wrap gap-1.5"><Decide name={p.series ?? p.title} onPick={a => decide(p, a)} /></div>
-                </div>
-              </li>
-            ))}
+            {data.map(p => <PickRow key={p.asin} p={p} onPick={a => decide(p, a)} />)}
           </ul>
         )}
     </section>
   )
 }
 
-/** Die ganze Liste «To Read» mit Wartenden, Empfehlungen und Vorschlägen. Die Daten lädt die Übersicht «Hören», die sie auch für «Als Nächstes» braucht. */
-export function ToReadList({ src }: { src: { data: Overview | null; error: string | null; loading: boolean; reload: () => void } }) {
-  const { data, error, loading, reload } = src
-  const [order, setOrder] = useState<string[] | null>(null)  // Reihenfolge während und direkt nach dem Verschieben
-  const [dragKey, setDragKey] = useState<string | null>(null)
+/** Rahmen der Unterseiten von «Hören» mit Weg zurück. */
+function SubPage({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <main className="anim-page mx-auto w-full max-w-3xl px-4 pb-16 pt-3 sm:px-6">
+      <Link to="/hoeren" aria-label={t('Zurück zu Hören')} title={t('Zurück zu Hören')} className={roundBtn}><ArrowLeft size={20} aria-hidden /></Link>
+      <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{title}</h1>
+      <p className="mb-5 mt-1 text-sm text-muted">{subtitle}</p>
+      {children}
+    </main>
+  )
+}
+
+const useOverview = () => {
+  const id = Number(useSearchParams()[0].get('liste')) || null
+  return useData<Overview>(id ? `/toread?list=${id}` : '/toread', 60000, true)
+}
+
+/** Einträge einer Liste, deren nächster Band noch fehlt. */
+export function WaitingPage() {
+  const { data, error, loading, reload } = useOverview()
+  const { reload: reloadLists } = useLists()
   const [err, setErr] = useState<string | null>(null)
-  if (error && !data) return <ErrorBox message={error} onRetry={reload} />
-  if (loading && !data) return <SkeletonGrid n={6} />
-  const d = data!
-  // Die zuletzt gehörte Serie steht fest zuoberst; verschoben wird nur der Rest
-  const pinned = d.next.filter(x => x.pinned)
-  const rest = d.next.filter(x => !x.pinned)
-  const keysNow = rest.map(x => x.key)
-  const keys = order && order.length === keysNow.length && order.every(k => keysNow.includes(k)) ? order : keysNow
-  const sorted = keys.map(k => rest.find(x => x.key === k)!)
-  const save = async (k: string[]) => {
-    setOrder(k); setErr(null)
-    try { await api('/toread/order', { method: 'PUT', body: JSON.stringify({ keys: [...pinned.map(x => x.key), ...k] }) }); reload() } catch (e) { setErr((e as Error).message); setOrder(null) }
-  }
-  const move = (i: number, by: number) => {
-    const k = [...keys]; const j = i + by
-    if (j < 0 || j >= k.length) return
-    ;[k[i], k[j]] = [k[j], k[i]]
-    save(k)
-  }
   const remove = async (key: string) => {
     const { kind, id } = parse(key)
     setErr(null)
-    try { await api(`/toread/${kind}/${id}`, { method: 'DELETE' }); reload() } catch (e) { setErr((e as Error).message) }
-  }
-  const decide = async (path: string, action: Action) => {
-    setErr(null)
-    try { await api(path, { method: 'POST', body: JSON.stringify({ action }) }); reload() } catch (e) { setErr((e as Error).message) }
-  }
-  const dragOver = (target: string) => {
-    if (!dragKey || dragKey === target) return
-    const k = keys.filter(x => x !== dragKey)
-    k.splice(keys.indexOf(target), 0, dragKey)
-    setOrder(k)
+    try { await api(`/toread/${kind}/${id}?list=${data!.list_id}`, { method: 'DELETE' }); reload(); reloadLists() } catch (e) { setErr((e as Error).message) }
   }
   return (
-    <>
+    <SubPage title={t('Wartet auf den nächsten Band')} subtitle={t('Sobald der Band da ist, rückt die Serie von selbst auf die Liste.')}>
       {err && <ErrorBox message={err} plain />}
-      {d.next.length > 0 && (
-        <Block title={t('To Read')} hint={t('{{v0}} auf der Liste · nächste Bände rund {{v1}} h{{v2}}', { v0: d.next.length, v1: d.hours, v2: d.pace_h ? t(' · dein Tempo: {{h}} h pro Tag (letzte 30 Tage)', { h: d.pace_h.toLocaleString(locale()) }) : '' })}>
-          {pinned.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)} />)}
-          {sorted.map((x, i) => (
-            <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)}
-              drag={{ onStart: () => setDragKey(x.key), onOver: () => dragOver(x.key), onDrop: () => { setDragKey(null); save(keys) }, active: dragKey === x.key }}>
-              <div className="contents">
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t('{{v0}} nach oben', { v0: x.series ?? x.book.title })}
-                className="flex h-8 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"><ArrowUp size={16} aria-hidden /></button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === sorted.length - 1} aria-label={t('{{v0}} nach unten', { v0: x.series ?? x.book.title })}
-                className="flex h-8 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"><ArrowDown size={16} aria-hidden /></button>
-              </div>
-            </Row>
-          ))}
-        </Block>
-      )}
-      {d.waiting.length > 0 && (
-        <Block title={t('Wartet')} hint={t('nächster Band noch nicht im Bestand')}>
-          {d.waiting.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} onRemove={() => remove(x.key)} />)}
-        </Block>
-      )}
-      {d.recommended.length > 0 && (
-        <Block title={t('Empfohlen')} hint={t('von anderen Benutzern')}>
-          {d.recommended.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} actions={<Decide name={x.series ?? x.book.title} onPick={a => decide(`/toread/rec/${x.key}`, a)} />} />)}
-        </Block>
-      )}
-      {d.suggested.length > 0 && (
-        <Block title={t('Vorschläge')} hint={t('hoch bewertet oder fast fertig gehört, mit neuem Band')}>
-          {d.suggested.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} actions={<Decide name={x.series ?? x.book.title} onPick={a => decide(`/toread/suggest/${x.key.slice(1)}`, a)} />} />)}
-        </Block>
-      )}
-      <Picks onChange={reload} />
-    </>
+      {error && !data ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <SkeletonGrid n={4} />
+        : !data?.waiting.length ? <Empty title={t('Nichts wartet')} text={t('Von allen Serien auf dieser Liste liegt der nächste Band bereit.')} />
+        : <Block>{data.waiting.map(x => <Row key={x.key} x={x} absUrl={data.abs_url} onRemove={() => remove(x.key)} />)}</Block>}
+    </SubPage>
   )
+}
+
+/** Empfehlungen anderer Benutzer, Vorschläge aus dem Gehörten und drei Serien aus Entdecken. */
+export function SuggestionsPage() {
+  const { data: d, error, loading, reload } = useOverview()
+  const { choose, lists, reload: reloadLists } = useLists()
+  const [err, setErr] = useState<string | null>(null)
+  // Eigene Liste (nicht die Standardliste): Vorschläge nur aus ihr, und sie landen ohne Rückfrage auf ihr
+  const id = Number(useSearchParams()[0].get('liste'))
+  const list = lists.find(x => x.id === id && !x.std) ?? null
+  const decide = async (path: string, action: Action, name: string) => {
+    const to = action === 'no' ? {} : list ? { list: list.id } : await choose(name)
+    if (!to) return
+    setErr(null)
+    try { await api(path, { method: 'POST', body: JSON.stringify({ action, list: to.list }) }); reload(); reloadLists() } catch (e) { setErr((e as Error).message) }
+  }
+  const nameOf = (x: Entry) => x.series ?? x.book.title
+  return (
+    <SubPage title={t('Empfohlen und Vorschläge')} subtitle={list ? t('Passend zu «{{v0}}»: aus dem, was auf der Liste steht oder von ihr gehört wurde.', { v0: listName(list) }) : t('Von anderen Benutzern, aus deinen Serien und aus Entdecken.')}>
+      {err && <ErrorBox message={err} plain />}
+      {list && <ListPicks key={list.id} list={list} onChange={() => { reload(); reloadLists() }} />}
+      {error && !d ? <ErrorBox message={error} onRetry={reload} /> : loading && !d ? <SkeletonGrid n={4} /> : null}
+      {!!d?.recommended.length && (
+        <Block title={t('Empfohlen')} hint={t('von anderen Benutzern')}>
+          {d.recommended.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} actions={<Decide name={nameOf(x)} onPick={a => decide(`/toread/rec/${x.key}`, a, nameOf(x))} />} />)}
+        </Block>
+      )}
+      {!!d?.suggested.length && (
+        <Block title={t('Vorschläge')} hint={list ? t('von dieser Liste gehört, mit weiterem Band') : t('hoch bewertet oder fast fertig gehört, mit neuem Band')}>
+          {d.suggested.map(x => <Row key={x.key} x={x} absUrl={d.abs_url} actions={<Decide name={nameOf(x)} onPick={a => decide(`/toread/suggest/${x.key.slice(1)}`, a, nameOf(x))} />} />)}
+        </Block>
+      )}
+      {!list && <Picks onChange={() => { reload(); reloadLists() }} />}
+    </SubPage>
+  )
+}
+
+/** Eigene Regale (Filter über die Bibliothek). */
+export function ShelvesPage() {
+  return <SubPage title={t('Regale')} subtitle={t('Eigene Reihen nach deinen Regeln.')}><ShelvesSection /></SubPage>
 }
 
 type Action = 'top' | 'bottom' | 'no'
@@ -276,12 +310,12 @@ export function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClos
       onSent(); onClose()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  return (
+  return createPortal(
     <div className="anim-fade fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rec-title" onClick={e => e.stopPropagation()}
         className="anim-rise w-full max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl">
         <h2 id="rec-title" className="text-base font-semibold">«{what}{t('» weiterempfehlen')}</h2>
-        <p className="mt-1 text-sm text-muted">{book.series ? t('Die Serie erscheint') : t('Das Buch erscheint')} {t('bei den gewählten Benutzern unter ihrer Liste «To Read».')}</p>
+        <p className="mt-1 text-sm text-muted">{book.series ? t('Die Serie erscheint') : t('Das Buch erscheint')} {t('bei den gewählten Benutzern unter «Hören».')}</p>
         {users.error && <ErrorBox message={users.error} plain />}
         {users.data && users.data.length === 0 && <p className="mt-3 text-sm text-muted">{t('Es gibt keine anderen Benutzer in ABW.')}</p>}
         <ul className="mt-3 flex max-h-72 flex-col gap-1 overflow-y-auto">
@@ -310,7 +344,8 @@ export function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClos
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -6,7 +6,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import abs as abs_mod
-from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, manual, narrators, notifications, rss, search, updates, upgrade, wishlist
+from . import asinmatch, audible, chapters, cleanup, convert, db, ebook, embed, fallback, goodreads, integrity, libsplit, library, librarytags, listened, listening, listmirror, manual, narrators, notifications, rss, search, updates, upgrade, wishlist
 
 try:  # Tracing nur, wenn ein Agent (z. B. OpenTelemetry-Autoinstrumentierung) das Paket mitbringt: ein Span je Lauf,
     # damit die Aufrufe einer Aufgabe zusammen erscheinen statt als lose Einzelanfragen
@@ -23,6 +23,7 @@ TASKS = {
     "abs_tags": ("«Gewünscht von» taggen", "Setzt in Audiobookshelf den Tag «Gewünscht von <Name>» bei allen vorhandenen Büchern einer Serie, die ein Benutzer gewünscht hat (Buch, Serie oder anderer Band). Administratoren und Konten ohne Audiobookshelf nicht. Jeder Tag nur einmal: von Hand entfernt, bleibt er weg. Höchstens 100 Einträge pro Lauf.", 60, abs_mod.tag_wishes),
     "listening": ("Hörfortschritt abgleichen", "Liest den Hörfortschritt jedes mit Audiobookshelf verknüpften Benutzers. Hat jemand ein Buch fertig gehört, werden Serie und Autor für ihn markiert.", 10, abs_mod.sync_progress),
     "sessions": ("Hörverlauf abgleichen", "Liest neue Hörsitzungen aller Konten aus Audiobookshelf (wer wann was gehört hat) für den Hörverlauf. Nur lesend.", 15, listening.sync),
+    "abs_lists": ("Wiedergabelisten abbilden", "Bildet die Wiedergabelisten jedes Benutzers in seinem Konto in Audiobookshelf als Playlists ab, je Bibliothek eine. Änderungen dort werden überschrieben; Playlists, die jemand selbst angelegt hat, bleiben unberührt.", 30, listmirror.run),
     "abs_sessions": ("Audiobookshelf-Sitzungen erneuern", "Erneuert die Sitzungen, mit denen ABW für andere Benutzer «als gehört markieren» nach Audiobookshelf überträgt. Ohne Erneuerung verfallen sie nach 30 Tagen.", 1440, listened.keep_alive),
     "convert": ("MP3 zu M4B umwandeln", "Fasst ein Buch aus vielen Dateien zu einer M4B mit Kapiteln zusammen, prüft sie und legt die Originale in den Papierkorb. Ein Buch pro Lauf und nur, wenn der Rechner ruhig ist (unter 25 % CPU, keine Ankunftsprüfung, Schadensprüfung, Sammelband-Teilung oder Metadaten-Einbettung aktiv). Nur bei eingeschaltetem Schalter.", 10, convert.auto),
     "chapters": ("Kapitel ergänzen", "Setzt bei Büchern aus einer Datei ohne Kapitel die Kapitel von Audible, wenn die Laufzeit passt. Nur bei eingeschaltetem Schalter.", 60, chapters.auto),
@@ -39,7 +40,7 @@ TASKS = {
     "cleanup": ("Aufräumen", "Verschiebt Reste abgelegter, defekter und verworfener Downloads nach einem Tag in den Papierkorb. Läuft nur bei eingeschaltetem Schalter. Leert den Papierkorb nach der eingestellten Frist und den Verlauf im Usenet-Programm, wenn das jeweils eingeschaltet ist. Unbenutzte Etiketten von ABW in qBittorrent löscht sie immer.", 60, cleanup.auto),
     "ebooks": ("E-Books im Bestand prüfen", "Merkt je Buch, ob in seinem Ordner ein EPUB liegt. Liest nur, ändert keine Dateien.", 360, ebook.scan),
     "ebook_dl": ("E-Book-Downloads verfolgen", "Fragt den Stand der EPUB-Downloads in SABnzbd und qBittorrent ab, prüft angekommene EPUBs (Titel, Autor, Sprache) und legt sie in den Ordner des Hörbuchs.", 1, ebook.track),
-    "ebook_auto": ("E-Books suchen (Automatik)", "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf To Read, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.", 30, ebook.auto),
+    "ebook_auto": ("E-Books suchen (Automatik)", "Sucht EPUBs in Stufen, je drei Bücher pro Lauf: Serien, die gerade gehört werden, Serien und Bücher auf Wiedergabelisten, schon gehörte Serien, alle übrigen Hörbücher und vorab angekündigte Bände. Usenet zuerst, dann Erweiterungen, zuletzt EBookBay und Internet Archive. Jeder Teil hat seinen Schalter.", 30, ebook.auto),
     "added": ("Hinzugefügtes aufnehmen", "Nimmt Serien und Bücher, die unter Entdecken oder über Goodreads hinzugefügt wurden, als fehlend in die Bibliothek auf, falls das beim Hinzufügen nicht gelang.", 10, library.pending),
     "author_series": ("Serien gehörter Autoren aufnehmen", "Hat irgendein Benutzer ein Buch fertig gehört, kommen alle Serien dieses Autors aus dem Autorenkatalog auf Deutsch und Englisch als fehlend in die Bibliothek; Sprachfassungen derselben Serie kommen auf eine Karte, wo das eindeutig ist. Gekürzte Fassungen nicht. Jede Serie nur einmal: Wird sie wieder entfernt, bleibt sie weg. Nur bei eingeschaltetem Schalter.", 60, library.finished_authors),
     "notify": ("Benachrichtigungen", "Meldet erschienene Hörbücher markierter Serien und Autoren, schickt die Wochen-Zusammenfassungen per Push, meldet am Monatsanfang den Monatsrückblick und räumt Meldungen weg, die älter als ein halbes Jahr sind.", 60, notifications.released),
@@ -54,11 +55,12 @@ TASKS = {
     "authors": ("Autorenkatalog prüfen", "Sucht weitere Serien deiner Autoren auf Audible.com und Audible.de und verknüpft Sprachfassungen.", 1440, audible.sync_authors),
 }
 # Aufgaben, die nur für eine zuschaltbare Funktion arbeiten; ist sie aus, laufen sie nicht
-FEATURE = {"goodreads": "discover", "sessions": "history", "abs_tags": "users", "abs_sessions": "users"}
+FEATURE = {"abs_lists": "listen", "goodreads": "discover", "sessions": "history", "abs_tags": "users", "abs_sessions": "users"}
 
 PLANNED: list[tuple[str, str, str, str]] = []
 
 _state = {k: {"running": False, "progress": "", "queued": False} for k in TASKS}
+_wake = {k: threading.Event() for k in TASKS}
 
 
 def _now() -> datetime:
@@ -89,8 +91,11 @@ def run(key: str) -> None:
     st.update(running=False, progress="")
 
 
-def request(key: str) -> None:
+def request(key: str, now: bool = False) -> None:
+    """Aufgabe einreihen; mit `now` startet sie sofort statt bei der nächsten Runde nach höchstens fünf Sekunden."""
     _state[key]["queued"] = True
+    if now:
+        _wake[key].set()
 
 
 def status(key: str) -> dict:
@@ -122,7 +127,9 @@ SLOW = ("series", "authors")  # lange Läufe blockieren die kurzen nicht
 
 
 def loop(keys) -> None:
+    wake = _wake[keys[0]]
     while True:
+        wake.clear()
         for key in keys:
             try:
                 if db.setting("setup_done") != "1":
@@ -131,7 +138,7 @@ def loop(keys) -> None:
                     run(key)
             except Exception:
                 traceback.print_exc()
-        time.sleep(5)
+        wake.wait(5)
 
 
 def start() -> None:

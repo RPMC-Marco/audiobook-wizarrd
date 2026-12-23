@@ -63,6 +63,8 @@ export interface Series {
   audible?: AudibleRating | null
   /** Sortierschlüssel wie im Backend (ohne Artikel), damit Einzelbuch-Karten richtig einsortiert werden */
   sort?: string
+  /** Titel aller Bände, nur in der Serienliste: so findet die Suche auch einzelne Bände */
+  titles?: string[]
 }
 /** Karte «Autor – Einzelbücher» in der Serienansicht: alle Einzelbücher ohne Serie eines Autors. */
 export interface SingleGroup {
@@ -103,14 +105,90 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 /** Lädt Daten, optional mit Auffrischen im Intervall. */
 /** Zuletzt geladene Antwort auf diesem Gerät, damit Listen beim Öffnen sofort dastehen. */
 const cacheKey = (path: string) => `abw-cache:${path}`
-function cached<T>(path: string | null, on: boolean): T | null {
+/** Dieselben Antworten im Arbeitsspeicher: beim Zurückkehren auf eine Seite muss nichts neu gelesen werden. */
+const held = new Map<string, { raw: string; data: unknown }>()
+export function cached<T>(path: string | null, on = true): T | null {
   if (!path || !on) return null
-  try { const v = localStorage.getItem(cacheKey(path)); return v ? JSON.parse(v) as T : null } catch { return null }
+  const hit = held.get(path)
+  if (hit) return hit.data as T
+  try {
+    const raw = localStorage.getItem(cacheKey(path))
+    if (!raw) return null
+    const data = JSON.parse(raw) as T
+    held.set(path, { raw, data })
+    return data
+  } catch { return null }
+}
+
+// Nach einem Update können gespeicherte Antworten anders aufgebaut sein: einmal leeren
+try {
+  if (localStorage.getItem('abw-cache-version') !== __APP_VERSION__) {
+    dropCached(() => true)
+    localStorage.setItem('abw-cache-version', __APP_VERSION__)
+  }
+} catch { /* kein Speicher: dann gibt es auch nichts zu leeren */ }
+
+function dropCached(which: (path: string) => boolean) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('abw-cache:') && which(k.slice(10))) localStorage.removeItem(k)
+}
+
+/** Serienseiten sind viele und zum Teil gross: gespeichert bleiben nur die zuletzt geöffneten. */
+const DETAIL = /^\/series\/\d+$/, DETAILS_KEPT = 30, RECENT = 'abw-recent-series'
+
+/** Antwort merken. Ist sie gleich wie die vorige, bleibt deren Objekt, damit die Seite nicht unnötig neu zeichnet. */
+function keep<T>(path: string, data: T): T {
+  if (path === '/series') try { localStorage.setItem(SEEN_AT, String(Date.now())) } catch { /* ohne Speicher gilt der Vorrat der App */ }
+  const raw = JSON.stringify(data)
+  const before = held.get(path)
+  if (before?.raw === raw) return before.data as T
+  held.set(path, { raw, data })
+  const store = () => localStorage.setItem(cacheKey(path), raw)
+  try {
+    if (DETAIL.test(path)) {
+      const recent = [path, ...(JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]).filter(p => p !== path)].slice(0, DETAILS_KEPT)
+      localStorage.setItem(RECENT, JSON.stringify(recent))
+      dropCached(p => DETAIL.test(p) && !recent.includes(p))
+    }
+    store()
+  } catch {
+    // Speicher voll: Serienseiten weg, sie sind schnell wieder geladen. Eine alte Fassung dieser Antwort bleibt nicht stehen.
+    try { dropCached(p => DETAIL.test(p) || p === path); store() } catch { /* privat oder immer noch voll: gilt dann nur bis zum Schliessen */ }
+  }
+  return data
+}
+
+/** Was für die Serienübersicht schon vor dem Öffnen bereitliegen soll */
+const OVERVIEW = ['/series', '/singles', '/library/tags']
+const SEEN_AT = 'abw-overview-at'
+
+/** Übersicht im Hintergrund bereitlegen: in der Android-App den Stand aus der Nacht, wenn er neuer ist; sonst vom Server,
+ *  was auf diesem Gerät noch fehlt (beim ersten Mal und nach einem Update). */
+export async function prefetchOverview() {
+  let seen = 0
+  try { seen = Number(localStorage.getItem(SEEN_AT)) } catch { /* kein Speicher */ }
+  for (const p of OVERVIEW) {
+    try {
+      if (window.ABWAndroid) {
+        const r = await fetch('/app/stored/api' + p)
+        const at = Date.parse(r.headers.get('Date') ?? '')
+        // Ältere Apps kennen den Vorrat nicht: dann antwortet der Server mit der Seite statt mit Daten
+        if (r.ok && r.headers.get('content-type')?.includes('json') && r.headers.get('X-ABW-Version') === __APP_VERSION__
+          && (!cached(p) || at > seen)) { keep(p, await r.json()); continue }
+      }
+      if (!cached(p)) keep(p, await api(p))
+    } catch { /* lädt dann beim Öffnen der Seite */ }
+  }
+}
+
+/** Eine Antwort schon vorher holen, wenn sie noch nicht gespeichert ist (etwa die übrigen Wiedergabelisten). */
+export async function prefetch(path: string) {
+  try { if (!cached(path)) keep(path, await api(path)) } catch { /* lädt dann beim Öffnen */ }
 }
 
 /** Beim Abmelden: gespeicherte Antworten gehören zum bisherigen Benutzer. */
 export function clearCache() {
-  try { Object.keys(localStorage).filter(k => k.startsWith('abw-cache:')).forEach(k => localStorage.removeItem(k)) } catch { /* nichts gespeichert */ }
+  held.clear()
+  try { dropCached(() => true); localStorage.removeItem(RECENT) } catch { /* nichts gespeichert */ }
   // Auch den Vorrat des Service Workers für «Hören» ohne Netz
   navigator.serviceWorker?.controller?.postMessage({ type: 'clear' })
 }
@@ -135,8 +213,7 @@ export function useData<T>(path: string | null, refreshMs = 0, cache = false) {
     try {
       const d = await api<T>(path)
       if (fresh()) {
-        setData(d); setError(null)
-        if (cache) try { localStorage.setItem(cacheKey(path), JSON.stringify(d)) } catch { /* Speicher voll oder privat: dann ohne Zwischenspeicher */ }
+        setData(cache ? keep(path, d) : d); setError(null)
       }
     } catch (e) {
       if (fresh()) setError((e as Error).message)

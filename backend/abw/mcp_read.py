@@ -174,7 +174,8 @@ def reading_queue(args: dict, who: dict, load) -> dict:
     editions = {e["id"]: (s, e) for s in v.graph.values() for e in s["editions"]}
     books = {b["id"]: b for b in v.books}
     items = []
-    for r in db.conn().execute("SELECT kind, ref_id, pos FROM toread WHERE user_id=? ORDER BY pos", (who["id"],)):
+    from . import lists
+    for r in db.conn().execute("SELECT kind, ref_id, pos FROM playlist_item WHERE list_id=? ORDER BY pos", (lists.current(who["id"]),)):
         if r["kind"] == "edition" and r["ref_id"] in editions:
             s, e = editions[r["ref_id"]]
             nxt = toread.next_of(e)
@@ -442,7 +443,7 @@ TOOLS = {
     "my_progress": _spec("Hörfortschritt des Benutzers, zuletzt gehörte zuerst: fertig gehört, angefangen oder beides.", {**_STATUS, **_PAGE}),
     "my_sessions": _spec("Hörsitzungen des verknüpften Audiobookshelf-Kontos, neueste zuerst. Leer, wenn kein Konto verknüpft ist.", _PAGE),
     "my_stats": _spec("Hörstunden des verknüpften Kontos in den letzten 7, 30 und 365 Tagen und insgesamt."),
-    "reading_queue": _spec("Die Liste «To Read» des Benutzers mit dem jeweils nächsten Band."),
+    "reading_queue": _spec("Die aktuelle Wiedergabeliste des Benutzers mit dem jeweils nächsten Band."),
     "my_ratings": _spec("Sterne des Benutzers und fertig gehörte Bücher, die er noch nicht bewertet hat."),
     "check_owned": _spec("Prüfen, ob Titel schon in der Bibliothek sind (Buchtitel oder Serienname, optional mit Autor). Höchstens 20.",
                          {"queries": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "author": {"type": "string"}}}}},
@@ -458,7 +459,7 @@ TOOLS = {
     "list_users": _spec("Konten auflisten: id, Name, Rolle und verknüpftes Audiobookshelf-Konto. Keine Passwörter oder Schlüssel.",
                         {"query": {"type": "string"}}, admin=True),
     "user_listening": _spec("Hördaten eines ausdrücklich genannten Mitglieds (user oder user_id aus list_users): Fortschritt, Sitzungen, Hörstunden, "
-                            "Bewertungen, «To Read», Serienlücken, liegengebliebene Bücher und Geschmack. Gilt nur für diese Anfrage; "
+                            "Bewertungen, Wiedergabeliste, Serienlücken, liegengebliebene Bücher und Geschmack. Gilt nur für diese Anfrage; "
                             "die persönlichen Werkzeuge bleiben beim angemeldeten Konto.",
                             {"user": {"type": "string"}, "user_id": {"type": "integer"},
                              "include": {"type": "array", "items": {"type": "string", "enum": list(PARTS)}}, **_STATUS, **_PAGE, **_STALL, **_TOP},

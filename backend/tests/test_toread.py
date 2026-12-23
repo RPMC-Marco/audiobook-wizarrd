@@ -7,7 +7,7 @@ from abw import api, db, toread
 def _setup():
     db.init()
     c = db.conn()
-    for t in ("toread", "toread_skip", "toread_pending", "toread_pick_dismiss", "rating", "user_progress", "download", "book", "edition", "series"):
+    for t in ("playlist_item", "playlist", "toread", "toread_skip", "toread_pending", "toread_pick_dismiss", "rating", "user_progress", "download", "book", "edition", "series"):
         c.execute(f"DELETE FROM {t}")
     sid = c.execute("INSERT INTO series(name, norm) VALUES('Serie','serie')").lastrowid
     eid = c.execute("INSERT INTO edition(series_id, lang, name, norm, monitored) VALUES(?,?,?,?,1)", (sid, "en", "Serie", "serie")).lastrowid

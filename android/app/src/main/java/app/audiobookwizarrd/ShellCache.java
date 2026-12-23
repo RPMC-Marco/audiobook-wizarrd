@@ -37,6 +37,8 @@ final class ShellCache {
     private static final Pattern USED = Pattern.compile("/assets/[^\"' )]+");
     private static final int CONNECT_MS = 4000, READ_MS = 15000;
     private static final Object lock = new Object();
+    private static final String STORED = "/app/stored";
+    private static final List<String> NIGHT = java.util.Arrays.asList("/api/series", "/api/singles", "/api/library/tags");
 
     private ShellCache() {}
 
@@ -58,6 +60,11 @@ final class ShellCache {
             return fresh(c, origin, req, false, "/");
         }
         if (query) return null;
+        // Was in der Nacht geholt wurde; die Oberfläche fragt beim Start danach
+        if (path.startsWith(STORED)) {
+            Stored hit = NIGHT.contains(path.substring(STORED.length())) ? load(c, true, path.substring(STORED.length())) : null;
+            return hit != null ? response(hit) : new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+        }
         if (ASSET.matcher(path).matches()) return kept(c, origin, req, false, path);
         if (IMAGE.matcher(path).matches()) return fresh(c, origin, req, false, path);
         if (COVER.matcher(path).matches()) return kept(c, origin, req, true, path);
@@ -113,6 +120,16 @@ final class ShellCache {
             }
         } catch (Exception ignored) { /* ohne Netz bleibt der bisherige Vorrat */ }
     }
+
+    /** Serienübersicht für den Morgen. */
+    static void night(Context c, String origin, String cookie) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cookie", cookie);
+        headers.put("X-ABW-Lang", L.code());
+        headers.put("X-ABW-Date", L.dateOrder());
+        for (String p : NIGHT) store(c, origin, headers, true, p);
+    }
+
     private static void store(Context c, String origin, Map<String, String> headers, boolean data, String path) {
         try {
             Stored got = fetch(origin, origin + path, headers);

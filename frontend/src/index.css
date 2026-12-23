@@ -80,6 +80,17 @@ button:disabled { cursor: not-allowed; }
 }
 /* Eigene Balken nur mit Maus: auf Touch-Geräten blenden sie sonst dauerhaft ein, statt wie üblich nach dem Wischen zu verschwinden */
 @media (pointer: fine) { ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; } }
+/* Serienseite: Coverfächer klappt auf, Bände steigen nacheinander ein. Nur transform und opacity, damit es flüssig bleibt */
+@keyframes fan-in { from { transform: translateX(0) rotate(0) scale(.8); } }
+.fan-left { transform: translateX(-38%) rotate(-9deg) scale(.82); animation: fan-in .6s cubic-bezier(.2,1.1,.3,1) backwards; }
+.fan-right { transform: translateX(38%) rotate(9deg) scale(.82); animation: fan-in .6s cubic-bezier(.2,1.1,.3,1) backwards; }
+@keyframes row-in { from { opacity: 0; transform: translateY(12px); } }
+.row-in { animation: row-in .36s ease-out backwards; }
+@keyframes eq { from { transform: scaleY(.3); } }
+.eq > i { transform-origin: bottom; animation: eq .7s ease-in-out infinite alternate; }
+.series-glow { --mix: 48%; -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); transition: background-color .5s; }
+:root[data-theme="light"] .series-glow { --mix: 28%; }
+@media (prefers-reduced-motion: reduce) { .fan-left, .fan-right, .row-in, .eq > i { animation: none; } }
 /* Seitlich wischbare Leisten: nie senkrecht scrollbar. Register ohne Balken, die Linie als Schatten, damit nichts über den Rand ragt */
 .scroll-x { overflow-x: auto; overflow-y: hidden; }
 .no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
@@ -93,3 +104,8 @@ button:disabled { cursor: not-allowed; }
 .search-new { animation: search-new 1.8s ease-out both; }
 .search-glow { animation: search-glow 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .search-sweep, .search-new, .search-glow { animation: none; } }
+/* «Hören»: Grundton aus dem Cover hinter dem aktuellen Buch; Listen-Leiste ohne sichtbaren Rollbalken */
+.hero { --mix: 46%; }
+:root[data-theme="light"] .hero { --mix: 26%; }
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }

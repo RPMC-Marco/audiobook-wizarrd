@@ -588,6 +588,7 @@ public class MainActivity extends Activity {
         super.onResume();
         syncOffline(false);
         Notifier.ensureScheduled(this);
+        NightRefresh.ensureScheduled(getApplicationContext());
         Notifier.pollSoon(this);
         if (pendingUpdate != null && getPackageManager().canRequestPackageInstalls()) startUpdate(pendingUpdate);
         else if (origin != null) checkUpdate(false);
@@ -903,6 +904,7 @@ public class MainActivity extends Activity {
         controllerFuture = null;
         controller = null;
         origin = valid;
+        if (!valid.equals(getSharedPreferences("abw", MODE_PRIVATE).getString("server", valid))) ShellCache.clearData(this);  // Daten des vorigen Servers
         getSharedPreferences("abw", MODE_PRIVATE).edit().putString("server", valid).apply();
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             // No unsafe bridge fallback: open the site in the regular browser instead.

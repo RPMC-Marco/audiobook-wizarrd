@@ -7,10 +7,8 @@ import { SearchDialog } from '../SearchDialog'
 import { useAdmin } from '../session'
 import { AuthorLink } from '../ui'
 import { ToReadKeys } from '../ToRead'
-import { BookCard } from './SeriesDetailPage'
+import { BookRow, SEARCHABLE } from '../BookRow'
 import { t } from '../i18n'
-
-const SEARCHABLE = ['missing', 'searching', 'failed']
 
 /** «Autor – Einzelbücher»: alle Bücher ohne Serie eines Autors, wie eine Serie aufgebaut. */
 export default function SinglesDetailPage() {
@@ -57,8 +55,8 @@ export default function SinglesDetailPage() {
           const books = g.books.filter(b => b.lang === l.lang)
           return (
             <Section key={l.lang} title={langName(l.lang)} hint={`${books.length} ${books.length === 1 ? t('Buch') : t('Bücher')}`}>
-              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-                {books.map(b => <BookCard key={b.id} b={b} absUrl={g.abs_url} lang={l.lang} canMark={g.can_mark} onSearch={setSearchBook} onChange={reload} note={note(b)} />)}
+              <ul className="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
+                {books.map((b, i) => <BookRow key={b.id} index={i} b={b} absUrl={g.abs_url} lang={l.lang} canMark={g.can_mark} onSearch={setSearchBook} onChange={reload} note={note(b)} />)}
               </ul>
             </Section>
           )

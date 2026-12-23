@@ -1,4 +1,4 @@
-"""E-Books in Stufen: gerade gehörte Serien, To Read, schon gehörte Serien, übrige Hörbücher; gehörter Band und folgende vorn."""
+"""E-Books in Stufen: gerade gehörte Serien, Wiedergabelisten, schon gehörte Serien, übrige Hörbücher; gehörter Band und folgende vorn."""
 from datetime import datetime, timedelta, timezone
 
 from abw import config, db, ebook
@@ -7,7 +7,7 @@ from abw import config, db, ebook
 def _setup(monkeypatch, updated=None):
     db.init()
     c = db.conn()
-    for t in ("user_progress", "ebook_search", "ebook_job", "toread", "download", "book", "edition", "series"):
+    for t in ("user_progress", "ebook_search", "ebook_job", "playlist_item", "playlist", "download", "book", "edition", "series"):
         c.execute(f"DELETE FROM {t}")
     monkeypatch.setattr(config, "IMPORT_ENABLED", True)
     updated = updated or datetime.now(timezone.utc).isoformat()
@@ -50,7 +50,7 @@ def test_automatik_sucht_gehoerte_serie_vor_den_anderen(monkeypatch):
     monkeypatch.setattr(ebook, "request", lambda book_id, auto=False: asked.append(book_id) or {"started": False})
     msg = ebook.auto()
     # danach die früheren Bände derselben Serie als «schon gehört»
-    assert asked == [ids[3], ids[5], ids[6], ids[1], ids[2]] and msg.startswith("3 Bände gerade gehörter Serien, 0 von To Read, 2 schon")
+    assert asked == [ids[3], ids[5], ids[6], ids[1], ids[2]] and msg.startswith("3 Bände gerade gehörter Serien, 0 von Wiedergabelisten, 2 schon")
     db.set_setting("auto_ebook_listening", "0")
     assert ebook.auto() == "Alle E-Book-Schalter sind aus"
 
@@ -69,15 +69,15 @@ def _edition(c, name, n=3, owned=True, abw=False):
 
 def test_stufen_hoeren_to_read_gehoert_rest(monkeypatch):
     c, ids = _setup(monkeypatch)  # Serie S: Band 3 wird gerade gehört
-    c.execute("DELETE FROM toread")
+    c.execute("DELETE FROM playlist_item")
     c.execute("DELETE FROM download")
-    t_eid, t_ids = _edition(c, "T")  # auf To Read
+    t_eid, t_ids = _edition(c, "T")  # auf einer Liste
     _, e_ids = _edition(c, "E")  # lange nicht mehr gehört
-    _, r_ids = _edition(c, "R", n=4)  # nie gehört, nicht auf To Read
+    _, r_ids = _edition(c, "R", n=4)  # nie gehört, nicht auf einer Liste
     _, a_ids = _edition(c, "A", n=1, abw=True)  # von ABW abgelegt: im Rest zuerst
     single = c.execute("INSERT INTO book(lang, title, owned, rel_path, epub) VALUES('en','Einzel',1,'Einzel',0)").lastrowid
-    c.execute("INSERT INTO toread VALUES(2,'edition',?,2,'user','2026-12-01')", (t_eid,))
-    c.execute("INSERT INTO toread VALUES(5,'book',?,1,'user','2026-12-02')", (single,))
+    c.execute("INSERT INTO playlist_item VALUES(2,2,'edition',?,2,'user','2026-12-01')", (t_eid,))
+    c.execute("INSERT INTO playlist_item VALUES(5,5,'book',?,1,'user','2026-12-02')", (single,))
     c.execute("INSERT INTO user_progress VALUES(4,?,0.5,1,'2026-03-01T00:00:00+00:00')", (e_ids[0],))
     assert ebook.toread_candidates(10) == [single, *t_ids]  # vorderster Platz zuerst, egal welcher Benutzer
     # zuletzt gehörte Serie zuerst: die früheren Bände von S, dann E; die Bände aus der ersten Stufe fallen weg
@@ -90,13 +90,13 @@ def test_stufen_hoeren_to_read_gehoert_rest(monkeypatch):
     assert asked[:9] == [ids[3], ids[5], ids[6], single, t_ids[0], t_ids[1], ids[1], ids[2], e_ids[0]]
     # Rest: zuerst die von ABW abgelegten, dann alle übrigen Hörbücher ohne EPUB (auch nie gehörte, nicht von ABW)
     assert asked[9:] == [a_ids[0], *sorted([t_ids[2], *e_ids[1:], *r_ids])[:2]]
-    assert msg.startswith("3 Bände gerade gehörter Serien, 3 von To Read, 3 schon gehörter Serien, 3 übrige Hörbücher")
+    assert msg.startswith("3 Bände gerade gehörter Serien, 3 von Wiedergabelisten, 3 schon gehörter Serien, 3 übrige Hörbücher")
 
 
 def test_rest_umfasst_die_ganze_bibliothek(monkeypatch):
     c, _ = _setup(monkeypatch)
     c.execute("DELETE FROM user_progress")
-    c.execute("DELETE FROM toread")
+    c.execute("DELETE FROM playlist_item")
     c.execute("DELETE FROM download")
     _, r_ids = _edition(c, "R", n=2)  # nicht von ABW abgelegt: früher nie gesucht
     found = [r["id"] for r in c.execute(ebook.AUTO_CANDIDATES, (ebook._now(),))]

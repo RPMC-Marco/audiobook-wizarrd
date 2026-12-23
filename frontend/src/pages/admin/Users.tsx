@@ -156,7 +156,7 @@ function RecRulesCard() {
     { key: 'off', label: t('Aus'), hint: t('Niemand kann empfehlen.') },
   ]
   return (
-    <Card id="empfehlen" title={t('Weiterempfehlen')} hint={t('Empfohlene Serien erscheinen beim Empfänger unter «To Read», er entscheidet selbst, ob sie auf seine Liste kommen.')}>
+    <Card id="empfehlen" title={t('Weiterempfehlen')} hint={t('Empfohlene Serien erscheinen beim Empfänger unter «Hören», er entscheidet selbst, ob sie auf seine Liste kommen.')}>
       <div role="radiogroup" aria-label={t('Wer wem empfehlen darf')}>
         {modes.map(m => (
           <button key={m.key} type="button" role="radio" aria-checked={data.mode === m.key} onClick={() => data.mode !== m.key && store(m.key, pairs)}

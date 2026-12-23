@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { BookOpen, BookX, ListFilter, Loader2 } from 'lucide-react'
 import { api, type Book } from './api'
 import { SearchDialog } from './SearchDialog'
@@ -52,7 +53,7 @@ export function EbookControl({ b, onChange }: { b: EbookBook; onChange: () => vo
         <BookX size={13} aria-hidden />{t('Gibt es nicht')}
       </button>
       {res && !res.started && <span role="status" className="basis-full text-xs text-muted">{res.message}</span>}
-      {pick && <SearchDialog kind="ebook" books={[b as Book]} initial={b.id} onClose={() => setPick(false)} onStarted={onChange} />}
+      {pick && createPortal(<SearchDialog kind="ebook" books={[b as Book]} initial={b.id} onClose={() => setPick(false)} onStarted={onChange} />, document.body)}
     </>
   )
 }

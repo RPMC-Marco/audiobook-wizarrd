@@ -180,8 +180,8 @@ def sessions(user_id: int, book_id: int, limit: int = 40) -> list[dict]:
 
 def queue(user_id: int, book_id: int, limit: int = 20) -> list[dict]:
     """Was nach diesem Buch kommt: die weiteren nicht gehörten Bände derselben Fassung, danach als Ausblick nur die
-    nächste Serie unter «Als Nächstes» (mit «next_series»). Die übrigen Serien zeigt «To Read».
-    Gleiche Form wie die Einträge von «To Read»."""
+    nächste Serie unter «Als Nächstes» (mit «next_series»). Die übrigen Serien zeigt die Wiedergabeliste.
+    Gleiche Form wie die Einträge der Wiedergabeliste."""
     c = db.conn()
     b = c.execute("SELECT id, edition_id, seq, sequence FROM book WHERE id=?", (book_id,)).fetchone()
     if not b:
@@ -212,7 +212,7 @@ def queue(user_id: int, book_id: int, limit: int = 20) -> list[dict]:
 
 def shelf(user_id: int, limit: int = 20) -> dict:
     """Listen für Android Auto: «Weiterhören» (angefangene Bücher im Bestand, zuletzt gehörtes zuerst) und «Als Nächstes»
-    (nächster Band je Serie aus «To Read»). Nur Bücher aus Bibliotheken, die der Benutzer sieht."""
+    (nächster Band je Serie aus der aktuellen Wiedergabeliste). Nur Bücher aus Bibliotheken, die der Benutzer sieht."""
     from . import api, toread
     c = db.conn()
     hidden = api.hidden_for(user_id)[1]

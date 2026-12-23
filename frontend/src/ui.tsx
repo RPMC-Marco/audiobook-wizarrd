@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle, BookCheck, BookOpen, CalendarClock, CheckCircle2, CircleDashed, CircleHelp, Download, EyeOff, Radar, SearchX, ShieldQuestion,
@@ -29,6 +30,12 @@ export const STATUS: Record<Flag | BookState, { label: string; icon: LucideIcon;
 
 /** «Unvollständig» zeigt schon der Zähler (4/5); der Status bleibt nur zum Filtern. «Beendet» sagt mehr als «Abgeschlossen». */
 export const shownFlags = <T extends Flag>(flags: T[]): T[] => flags.filter(f => f !== 'incomplete' && !(f === 'complete' && flags.includes('ended' as T)))
+
+/** Runder Knopf nur mit Symbol und Zeile in einem Blatt: gleiche Form auf der Serienseite und bei den Einzelbüchern. */
+export const roundBtn = 'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface-2 text-text transition duration-150 hover:text-accent active:scale-95 disabled:opacity-50'
+export const rowBtn = 'flex min-h-13 w-full items-center gap-3.5 border-b border-line py-2 text-left text-[0.9375rem] last:border-b-0 hover:text-accent disabled:opacity-50'
+/** Form der Knöpfe, die es als Knopf mit Text, rund oder als Zeile gibt */
+export type Look = 'button' | 'icon' | 'row'
 
 export function Badge({ status, label, solid }: { status: Flag | BookState; label?: string; solid?: boolean }) {
   const s = STATUS[status]
@@ -268,8 +275,8 @@ export function DialogHost() {
   }, [a])
   if (!a) return null
   const close = (ok: boolean) => { a.resolve(ok); setA(null) }
-  return (
-    <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => close(a.info)}>
+  return createPortal(
+    <div className="anim-fade fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => close(a.info)}>
       <div role="alertdialog" aria-modal="true" aria-describedby="abw-dialog-text" onClick={e => e.stopPropagation()}
         className="anim-rise w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
         <p id="abw-dialog-text" className="whitespace-pre-line break-words text-sm leading-relaxed">{a.text}</p>
@@ -283,7 +290,8 @@ export function DialogHost() {
           <Button variant="primary" autoFocus={!a.input || !!a.choices} onClick={() => close(true)}>{a.confirm}</Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

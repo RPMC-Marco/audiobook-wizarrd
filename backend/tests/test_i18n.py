@@ -169,7 +169,7 @@ def test_serienliste_genres_und_tags_auf_englisch():
     """GitHub #7: Serienliste, Hinweis «keine Serie» sowie Genre- und Tag-Namen kommen auf Englisch an."""
     from abw import audible, i18n
     from abw.api import TRANSLATE
-    assert all(TRANSLATE.match(p) for p in ("/api/series", "/api/singles", "/api/singles/x", "/api/library/tags"))
+    assert all(TRANSLATE.match(p) for p in ("/api/singles", "/api/singles/x", "/api/library/tags"))
     assert i18n.tr("Terry Pratchett – Einzelbücher", "en") == "Terry Pratchett – standalone books"
     for text in audible.NO_SERIES.values():
         assert i18n.tr(text, "en") != text
@@ -326,3 +326,16 @@ def test_gesperrter_indexer_in_der_gefuehrten_suche():
     assert tree["errors"] == ["ABB is blocked in Prowlarr until 20.12. 15:56"]
     assert i18n.tr("ABB ist in Prowlarr bis 15:56 gesperrt", "fr") == "ABB est bloqué dans Prowlarr jusqu’à 15:56"
     assert i18n.tr_tree({"errors": ["Suche «Dune»: ReadTimeout"]}, "en")["errors"] == ["Search “Dune”: ReadTimeout"]
+
+
+def test_neue_antworten_werden_uebersetzt():
+    """Meldungen der Wiedergabelisten, der Wunschliste und der E-Book-Suche gehen durch die Übersetzung."""
+    from abw import api
+    for path in ("/api/lists/3/suggest", "/api/watchlist", "/api/chapters/names/7", "/api/toread/discover"):
+        assert api.TRANSLATE.match(path), path
+    assert not api.TRANSLATE.match("/api/lists")  # nur selbst vergebene Namen
+    text = "Vorgemerkt; kommt auf die Liste, sobald der Titel in der Bibliothek ist."
+    for lang in ("en", "fr"):
+        out = i18n.tr_tree({"message": text, "blocked": "Der Ordner des Hörbuchs ist nicht zu finden", "title": "Laufzeit"}, lang)
+        assert out["message"] != text and "Ordner" not in out["blocked"] and out["title"] == "Laufzeit"
+    assert i18n.tr_tree({"blocked": [{"id": 1, "why": "x"}]}, "en") == {"blocked": [{"id": 1, "why": "x"}]}

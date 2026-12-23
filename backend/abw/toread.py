@@ -1,17 +1,21 @@
-"""«To Read»: was ein Benutzer als Nächstes hört (nur Hörbücher).
+"""Einträge der Wiedergabelisten (abw/lists.py): was ein Benutzer als Nächstes hört (nur Hörbücher).
 
 Ein Eintrag ist eine ganze Serie (genauer: eine Fassung) oder ein Einzelbuch. Eine Serie zeigt immer den nächsten Band,
 den der Benutzer noch nicht fertig gehört hat; damit wandert der Eintrag beim Hören von selbst weiter.
-- Hat jemand einen Band fertig gehört und folgt in der Fassung ein weiterer, kommt die Serie automatisch oben auf die Liste.
-  Wer einen Serien-Eintrag entfernt, bekommt ihn nicht automatisch zurück (Tabelle toread_skip), von Hand aber jederzeit.
-- Fertig gehörte Einzelbücher und Serien ohne weiteren Band fallen weg.
-- Die Seite zeigt eine Zeile je Serie mit Fortschritt über die ganze Serie, geteilt in «Als Nächstes» (vorhanden; zuoberst
-  die zuletzt gehörte Serie, sonst eigene Reihenfolge) und «Wartet» (noch nicht im Bestand: angekündigt, gesucht, am Laden).
-ABW schreibt dafür nichts nach Audiobookshelf.
+- Hat jemand einen Band fertig gehört und folgt in der Fassung ein weiterer, kommt die Serie automatisch oben auf die
+  Standardliste, ausser sie steht schon auf einer seiner Listen. Wer einen Serien-Eintrag entfernt, bekommt ihn nicht
+  automatisch zurück (Tabelle toread_skip), von Hand aber jederzeit.
+- Fertig gehörte Einzelbücher und Serien ohne weiteren Band fallen weg, ausser die Liste behält Gehörtes.
+- Die Seite zeigt eine Zeile je Serie, geteilt in «Danach» (vorhanden; zuoberst die zuletzt gehörte Serie, sonst eigene
+  Reihenfolge) und «Wartet» (noch nicht im Bestand: angekündigt, gesucht, am Laden).
+Das Abbild in Audiobookshelf macht abw/listmirror.py.
 """
+import threading
+import time
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
-from . import config, db
+from . import config, db, lists
 
 KINDS = ("edition", "book")
 
@@ -33,45 +37,62 @@ def _check(kind: str, ref: int) -> None:
         raise LookupError("Nicht gefunden")
 
 
-def keys(user_id: int) -> list[str]:
-    return [_key(r["kind"], r["ref_id"]) for r in db.conn().execute("SELECT kind, ref_id FROM toread WHERE user_id=? ORDER BY pos", (user_id,))]
+def keys(user_id: int, list_id: int | None = None) -> list[str]:
+    """Schlüssel der Einträge einer Liste; ohne Angabe von allen Listen, jeder einmal."""
+    return list(dict.fromkeys(_key(r["kind"], r["ref_id"]) for r in db.conn().execute(
+        "SELECT i.kind, i.ref_id FROM playlist_item i JOIN playlist p ON p.id=i.list_id WHERE i.user_id=? AND (? IS NULL OR i.list_id=?)"
+        " ORDER BY p.std DESC, p.pos, i.pos", (user_id, list_id, list_id))))
 
 
-def add(user_id: int, kind: str, ref: int, top: bool = False, source: str = "manual") -> bool:
-    """Eintrag ans Ende (oder an den Anfang) setzen. Liefert False, wenn er schon auf der Liste steht."""
+def _changed(user_id: int) -> None:
+    from . import listmirror
+    listmirror.touch(user_id)
+
+
+def _ends(list_id: int) -> tuple[float, float]:
+    lo, hi = db.conn().execute("SELECT MIN(pos), MAX(pos) FROM playlist_item WHERE list_id=?", (list_id,)).fetchone()
+    return lo or 0, hi or 0
+
+
+def add(user_id: int, kind: str, ref: int, top: bool = False, source: str = "manual", list_id: int | None = None) -> bool:
+    """Eintrag ans Ende (oder an den Anfang) einer Liste setzen. Liefert False, wenn er schon darauf steht."""
     _check(kind, ref)
-    c = db.conn()
-    lo, hi = c.execute("SELECT MIN(pos), MAX(pos) FROM toread WHERE user_id=?", (user_id,)).fetchone()
-    pos = ((lo or 0) - 1) if top else ((hi or 0) + 1)
-    new = c.execute("INSERT OR IGNORE INTO toread(user_id, kind, ref_id, pos, source, added) VALUES(?,?,?,?,?,?)",
-                    (user_id, kind, ref, pos, source, _now())).rowcount
+    c, lid = db.conn(), lists.get(user_id, list_id)["id"]
+    lo, hi = _ends(lid)
+    new = c.execute("INSERT OR IGNORE INTO playlist_item(list_id, user_id, kind, ref_id, pos, source, added) VALUES(?,?,?,?,?,?,?)",
+                    (lid, user_id, kind, ref, lo - 1 if top else hi + 1, source, _now())).rowcount
     if source == "manual":
         c.execute("DELETE FROM toread_skip WHERE user_id=? AND edition_id=?", (user_id, ref if kind == "edition" else -1))
+    if new:
+        _changed(user_id)
     return bool(new)
 
 
-def remove(user_id: int, kind: str, ref: int, remember: bool = True) -> None:
+def remove(user_id: int, kind: str, ref: int, remember: bool = True, list_id: int | None = None) -> None:
+    """Von einer Liste nehmen; ohne Angabe von allen. Steht die Serie danach auf keiner mehr, kommt sie nicht von selbst zurück."""
     c = db.conn()
-    c.execute("DELETE FROM toread WHERE user_id=? AND kind=? AND ref_id=?", (user_id, kind, ref))
-    if remember and kind == "edition":
+    c.execute("DELETE FROM playlist_item WHERE user_id=? AND kind=? AND ref_id=? AND (? IS NULL OR list_id=?)", (user_id, kind, ref, list_id, list_id))
+    _changed(user_id)
+    if remember and kind == "edition" and _key(kind, ref) not in keys(user_id):
         c.execute("INSERT OR IGNORE INTO toread_skip(user_id, edition_id, created) VALUES(?,?,?)", (user_id, ref, _now()))
-        se = _Ctx(user_id).eds.get(ref)
+        se = _ctx(user_id).eds.get(ref)
         nxt = next_of(se[1]) if se else None
         if nxt:
             c.execute("INSERT OR REPLACE INTO toread_dismiss(user_id, edition_id, book_id, created) VALUES(?,?,?,?)",
                       (user_id, ref, nxt[0]["id"], _now()))
 
 
-def reorder(user_id: int, order: list[str]) -> None:
+def reorder(user_id: int, order: list[str], list_id: int | None = None) -> None:
     """Neue Reihenfolge als Liste von Schlüsseln («e12», «b40»). Nicht genannte Einträge behalten ihren Platz dahinter."""
-    c = db.conn()
-    rows = c.execute("SELECT kind, ref_id FROM toread WHERE user_id=? ORDER BY pos", (user_id,)).fetchall()
+    c, lid = db.conn(), lists.get(user_id, list_id)["id"]
+    rows = c.execute("SELECT kind, ref_id FROM playlist_item WHERE list_id=? ORDER BY pos", (lid,)).fetchall()
     have = [_key(r["kind"], r["ref_id"]) for r in rows]
     seen = [k for k in dict.fromkeys(order) if k in have]
     final = seen + [k for k in have if k not in seen]
     by_key = {_key(r["kind"], r["ref_id"]): r for r in rows}
-    c.executemany("UPDATE toread SET pos=? WHERE user_id=? AND kind=? AND ref_id=?",
-                  [(i, user_id, by_key[k]["kind"], by_key[k]["ref_id"]) for i, k in enumerate(final)])
+    c.executemany("UPDATE playlist_item SET pos=? WHERE list_id=? AND kind=? AND ref_id=?",
+                  [(i, lid, by_key[k]["kind"], by_key[k]["ref_id"]) for i, k in enumerate(final)])
+    _changed(user_id)
 
 
 def _numbered(e: dict) -> list:
@@ -164,13 +185,26 @@ class _Ctx:
         self.dl = api.own_downloads()
         self.hidden = api.hidden_for(user_id)[1]  # Bücher aus Bibliotheken, die der Benutzer nicht sieht
 
-    def entry(self, kind: str, ref: int) -> dict | None:
-        """Eine Zeile (Serie mit nächstem Band oder Einzelbuch); None, wenn nichts mehr offen ist."""
+    def again(self, e: dict) -> tuple | None:
+        """Liste behält Gehörtes: der angefangene Band (zuletzt gehörter zuerst), sonst der nächste offene, sonst von vorne."""
+        nb = _numbered(e)
+        started = [(b, st) for b, st in nb if st == "owned" and self.prog.get(b["id"], (0, False))[0] and not self.prog[b["id"]][1]]
+        if started:
+            b, st = max(started, key=lambda x: self.heard.get(x[0]["id"], ""))
+            return b, st, len(nb)
+        nxt = next_of(e)
+        if nxt and nxt[1] == "owned":
+            return nxt
+        first = next(((b, st, len(nb)) for b, st in nb if st == "owned"), None)
+        return first or nxt
+
+    def entry(self, kind: str, ref: int, keep: bool = False) -> dict | None:
+        """Eine Zeile (Serie mit nächstem Band oder Einzelbuch); None, wenn nichts mehr offen ist (mit `keep` bleibt sie)."""
         from . import api
         prog = self.prog
         if kind == "edition":
             se = self.eds.get(ref)
-            nxt = next_of(se[1]) if se else None
+            nxt = (self.again(se[1]) if keep else next_of(se[1])) if se else None
             if not nxt:
                 return None
             s, e = se
@@ -181,7 +215,7 @@ class _Ctx:
                     "last": max((self.heard.get(bk["id"], "") for bk, _ in _numbered(e)), default=""), "book": _book_out(b, st, prog)}
         b = db.conn().execute("SELECT b.*, e.series_id, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id WHERE b.id=?",
                               (ref,)).fetchone()
-        if not b or prog.get(b["id"], (0, False))[1] or b["id"] in self.hidden:
+        if not b or (prog.get(b["id"], (0, False))[1] and not keep) or b["id"] in self.hidden:
             return None
         out = _book_out(b, api.book_state(b, self.today, self.dl), prog)
         return {"key": _key(kind, ref), "kind": kind, "series_id": b["series_id"], "series": b["series"], "author": b["author"],
@@ -189,30 +223,90 @@ class _Ctx:
                 "last": self.heard.get(b["id"], ""), "book": out}
 
 
-def overview(user_id: int) -> dict:
-    """Eine Zeile je Serie: «Als Nächstes» (nächster Band im Bestand) und «Wartet» (fehlt noch).
-    Zuoberst die zuletzt gehörte Serie, danach die eigene Reihenfolge. Darunter Empfehlungen anderer Benutzer und
-    Vorschläge. Entfernt dabei Einträge, die erledigt sind."""
-    c = db.conn()
+_ready: OrderedDict[int, tuple] = OrderedDict()  # Benutzer -> (Stand, Zeit, _Ctx)
+_ready_lock = threading.Lock()
+READY_USERS = 6
+READY_SECONDS = 600
+
+
+def _ctx(user_id: int) -> _Ctx:
+    """Stand für einen Benutzer; gerechnet wird nur neu, wenn sich etwas geändert hat (db.list_rev), am nächsten Tag oder
+    nach zehn Minuten. Der Stand wird nur gelesen, nie verändert. So ist der Wechsel zwischen Listen sofort da."""
+    key = (str(config.DB_PATH), db.list_rev(), datetime.now(timezone.utc).date())
+    with _ready_lock:
+        hit = _ready.get(user_id)
+        if hit and hit[0] == key and time.monotonic() - hit[1] < READY_SECONDS:
+            _ready.move_to_end(user_id)
+            return hit[2]
     ctx = _Ctx(user_id)
+    with _ready_lock:
+        _ready[user_id] = (key, time.monotonic(), ctx)
+        _ready.move_to_end(user_id)
+        while len(_ready) > READY_USERS:
+            _ready.popitem(last=False)
+    return ctx
+
+
+def _sorted(user_id: int, x: dict, ctx: _Ctx) -> tuple[list[dict], list[dict], list]:
+    """Einträge einer Liste in der gezeigten Reihenfolge: (vorhanden, wartet, erledigt)."""
     entries, gone = [], []
-    for r in c.execute("SELECT * FROM toread WHERE user_id=? ORDER BY pos", (user_id,)).fetchall():
-        x = ctx.entry(r["kind"], r["ref_id"])
-        if not x:
+    for r in db.conn().execute("SELECT * FROM playlist_item WHERE list_id=? ORDER BY pos", (x["id"],)).fetchall():
+        e = ctx.entry(r["kind"], r["ref_id"], bool(x["keep"]))
+        if not e:
             gone.append(r)
             continue
-        x["source"] = r["source"]
-        entries.append(x)
-    for r in gone:  # fertig gehört: weg, ohne Sperre (kommt mit einem neuen Band automatisch wieder)
-        c.execute("DELETE FROM toread WHERE user_id=? AND kind=? AND ref_id=?", (user_id, r["kind"], r["ref_id"]))
-    ready = [x for x in entries if x["book"]["state"] == "owned"]
-    waiting = sorted((x for x in entries if x["book"]["state"] != "owned"), key=lambda x: x["book"]["release_date"] or "9999")
-    latest = max(ready, key=lambda x: x["last"], default=None)
+        e["source"] = r["source"]
+        entries.append(e)
+    ready = [e for e in entries if e["book"]["state"] == "owned"]
+    waiting = sorted((e for e in entries if e["book"]["state"] != "owned"), key=lambda e: e["book"]["release_date"] or "9999")
+    latest = max(ready, key=lambda e: e["last"], default=None)
     if latest and latest["last"]:
         ready.remove(latest)
         ready.insert(0, latest)
+    for e in ready:
+        e["pinned"] = e is latest and bool(latest["last"])
+    return ready, waiting, gone
+
+
+def _books_of(e: dict, keep: bool, ctx: _Ctx) -> list:
+    """Vorhandene Bände eines Eintrags, die noch kommen: ab dem nächsten, bleibt Gehörtes auf der Liste, alle."""
+    if e["kind"] == "book":
+        return [db.conn().execute("SELECT * FROM book WHERE id=?", (e["book"]["id"],)).fetchone()]
+    ed = ctx.eds[int(e["key"][1:])][1]
+    nb = _numbered(ed)
+    if not keep:
+        nxt = next_of(ed)
+        start = nxt[0]["seq"] if nxt else 0
+        nb = [(b, st) for b, st in nb if b["seq"] >= start and not ctx.prog.get(b["id"], (0, False))[1]]
+    return [b for b, st in nb if st == "owned" and b["abs_item_id"]]
+
+
+def volumes(user_id: int, x: dict, ctx: _Ctx | None = None) -> list:
+    """Alle vorhandenen Bände einer Liste der Reihe nach, so wie sie in Audiobookshelf stehen sollen. Serien, deren
+    nächster Band noch fehlt, warten auch dort."""
+    ctx = ctx or _ctx(user_id)
+    return [b for e in _sorted(user_id, x, ctx)[0] for b in _books_of(e, bool(x["keep"]), ctx)]
+
+
+VOLS = 6  # so viele Bände zeigt eine aufgeklappte Serie
+
+
+def overview(user_id: int, list_id: int | None = None) -> dict:
+    """Eine Liste (ohne Angabe die aktuelle), eine Zeile je Serie: vorhanden (nächster Band im Bestand) und «Wartet».
+    Zuoberst die zuletzt gehörte Serie, danach die eigene Reihenfolge. Dazu Empfehlungen anderer Benutzer und
+    Vorschläge. Entfernt dabei Einträge, die erledigt sind."""
+    c = db.conn()
+    ctx = _ctx(user_id)
+    x_list = lists.get(user_id, list_id or lists.current(user_id))
+    ready, waiting, gone = _sorted(user_id, x_list, ctx)
+    for r in gone:  # fertig gehört: weg, ohne Sperre (kommt mit einem neuen Band automatisch wieder)
+        c.execute("DELETE FROM playlist_item WHERE list_id=? AND kind=? AND ref_id=?", (x_list["id"], r["kind"], r["ref_id"]))
+    if gone:
+        _changed(user_id)
     for x in ready:
-        x["pinned"] = x is latest and bool(latest["last"])
+        vols = _books_of(x, bool(x_list["keep"]), ctx) if x["kind"] == "edition" else []
+        x["vols"] = [{"id": b["id"], "title": b["title"], "sequence": b["sequence"], "runtime_min": b["runtime_min"]} for b in vols[:VOLS]]
+        x["vols_n"] = len(vols)
     hours = round(sum(x["book"]["runtime_min"] or 0 for x in ready) / 60)
     # Ungefähr fertig: Resthörzeit jeder Serie in der Reihenfolge der Liste, beim Tempo der letzten 30 Tage
     per_day = pace(user_id)
@@ -220,8 +314,9 @@ def overview(user_id: int) -> dict:
     for x in ready:
         cum += x["stats"]["min_left"]
         x["eta"] = (datetime.now(timezone.utc) + timedelta(days=cum / per_day)).date().isoformat() if per_day else None
-    listed = {x["key"] for x in entries}
+    listed = set(keys(user_id)) | {x["key"] for x in ready + waiting}
     recs = recommended(user_id, ctx, listed)
+    only, without = _belongs(user_id, x_list)
     # Ohne Band im Bestand auf der Liste: das zuletzt angefangene Buch, damit «Hören» etwas zum Weiterhören hat
     resume = None
     if not ready:
@@ -229,20 +324,20 @@ def overview(user_id: int) -> dict:
                         " AND up.progress>0 AND b.owned=1 AND b.abs_item_id IS NOT NULL ORDER BY up.updated DESC LIMIT 1",
                         (user_id,)).fetchone()
         resume = ctx.entry("book", row["book_id"]) if row else None
-    return {"next": ready, "waiting": waiting, "hours": hours, "pace_h": round(per_day / 60, 1) if per_day else None,
+    return {"list_id": x_list["id"], "next": ready, "waiting": waiting, "hours": hours, "pace_h": round(per_day / 60, 1) if per_day else None,
             "abs_url": config.ABS_PUBLIC_URL, "recommended": recs, "resume": resume,
-            "suggested": suggestions(user_id, ctx, listed | {x["key"] for x in recs})}
+            "suggested": suggestions(user_id, ctx, listed | {x["key"] for x in recs} | without, only=only)}
 
 
 # ---------- Weiterempfehlen ----------
 
-def place(user_id: int, kind: str, ref: int, top: bool) -> None:
-    """Auf die Liste setzen, zuoberst oder zuunterst; steht der Eintrag schon darauf, wird er dorthin verschoben."""
-    c = db.conn()
-    if not add(user_id, kind, ref, top=top):
-        lo, hi = c.execute("SELECT MIN(pos), MAX(pos) FROM toread WHERE user_id=?", (user_id,)).fetchone()
-        c.execute("UPDATE toread SET pos=? WHERE user_id=? AND kind=? AND ref_id=?",
-                  ((lo or 0) - 1 if top else (hi or 0) + 1, user_id, kind, ref))
+def place(user_id: int, kind: str, ref: int, top: bool, list_id: int | None = None) -> None:
+    """Auf eine Liste setzen, zuoberst oder zuunterst; steht der Eintrag schon darauf, wird er dorthin verschoben."""
+    if not add(user_id, kind, ref, top=top, list_id=list_id):
+        lid = lists.get(user_id, list_id)["id"]
+        lo, hi = _ends(lid)
+        db.conn().execute("UPDATE playlist_item SET pos=? WHERE list_id=? AND kind=? AND ref_id=?", (lo - 1 if top else hi + 1, lid, kind, ref))
+        _changed(user_id)
 
 
 def _target(book_id: int) -> tuple[str, int]:
@@ -346,7 +441,7 @@ def _series_of(kind: str, ref: int) -> int | None:
 
 def blocked(key: str, user_ids: list[int]) -> dict[int, str]:
     """Wem man nicht empfehlen kann: «heard» = hat aus der Serie (egal welche Fassung) schon etwas
-    gehört oder angefangen, «listed» = steht schon auf seiner Liste «To Read»."""
+    gehört oder angefangen, «listed» = steht schon auf einer seiner Listen."""
     kind, ref = _parse(key)
     if not user_ids:
         return {}
@@ -355,12 +450,12 @@ def blocked(key: str, user_ids: list[int]) -> dict[int, str]:
     qs = ",".join("?" * len(user_ids))
     if sid:
         books = "SELECT b.id FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id=?"
-        listed_q = (f"SELECT t.user_id FROM toread t JOIN edition e ON t.kind='edition' AND e.id=t.ref_id WHERE e.series_id=? AND t.user_id IN ({qs})",
+        listed_q = (f"SELECT t.user_id FROM playlist_item t JOIN edition e ON t.kind='edition' AND e.id=t.ref_id WHERE e.series_id=? AND t.user_id IN ({qs})",
                     (sid, *user_ids))
         arg = (sid,)
     else:
         books = "SELECT ?"
-        listed_q = (f"SELECT user_id FROM toread WHERE kind='book' AND ref_id=? AND user_id IN ({qs})", (ref, *user_ids))
+        listed_q = (f"SELECT user_id FROM playlist_item WHERE kind='book' AND ref_id=? AND user_id IN ({qs})", (ref, *user_ids))
         arg = (ref,)
     out = {r[0]: "listed" for r in c.execute(*listed_q)}
     for r in c.execute(f"SELECT DISTINCT user_id FROM user_progress WHERE book_id IN ({books}) AND (finished=1 OR progress>0.01)"
@@ -370,7 +465,7 @@ def blocked(key: str, user_ids: list[int]) -> dict[int, str]:
 
 
 def recommend(user_id: int, book_id: int, to: list[int]) -> int:
-    """Serie eines gehörten Buchs an andere Benutzer empfehlen; sie erscheint dort unter der Liste «To Read».
+    """Serie eines gehörten Buchs an andere Benutzer empfehlen; sie erscheint dort unter «Hören».
     Liefert die Anzahl Empfänger."""
     from . import auth, notifications
     kind, ref = _target(book_id)
@@ -391,8 +486,8 @@ def recommend(user_id: int, book_id: int, to: list[int]) -> int:
                   (user_id, uid, kind, ref, _now()))
         n += 1
         try:
-            notifications.emit("recommend", f"{name} empfiehlt dir «{what}»", "Unter «To Read» entscheiden: oben, unten oder nicht auf die Liste.",
-                               "/to-read", f"rec:{user_id}:{_key(kind, ref)}:{_now()[:10]}",
+            notifications.emit("recommend", f"{name} empfiehlt dir «{what}»", "Unter «Hören» entscheiden: oben, unten oder nicht auf die Liste.",
+                               "/hoeren/vorschlaege", f"rec:{user_id}:{_key(kind, ref)}:{_now()[:10]}",
                                f"/api/cover/{b['abs_item_id']}" if b["abs_item_id"] else b["cover_url"], users=(uid,))
         except Exception:
             pass  # die Meldung darf die Empfehlung nicht verhindern
@@ -406,7 +501,7 @@ def recommended(user_id: int, ctx: _Ctx | None = None, listed: set[str] = frozen
                              " WHERE t.to_user=? AND t.state='open' ORDER BY t.created DESC", (user_id,)).fetchall()
     if not rows:
         return []
-    ctx = ctx or _Ctx(user_id)
+    ctx = ctx or _ctx(user_id)
     out: dict[str, dict] = {}
     for r in rows:
         key = _key(r["kind"], r["ref_id"])
@@ -422,13 +517,13 @@ def recommended(user_id: int, ctx: _Ctx | None = None, listed: set[str] = frozen
     return list(out.values())
 
 
-def decide_rec(user_id: int, key: str, action: str) -> None:
+def decide_rec(user_id: int, key: str, action: str, list_id: int | None = None) -> None:
     """Empfehlung annehmen (zuoberst oder zuunterst auf die Liste) oder ablehnen."""
     kind, ref = _parse(key)
     if action not in ("top", "bottom", "no"):
         raise ValueError("Unbekannte Auswahl")
     if action != "no":
-        place(user_id, kind, ref, action == "top")
+        place(user_id, kind, ref, action == "top", list_id)
     db.conn().execute("UPDATE toread_rec SET state=? WHERE to_user=? AND kind=? AND ref_id=? AND state='open'",
                       ("declined" if action == "no" else "accepted", user_id, kind, ref))
 
@@ -445,18 +540,29 @@ HIGH = 4.5  # Schnitt der eigenen Sterne für «hoch bewertet» (Sterne gehen bi
 MOSTLY = 0.8  # Anteil gehörter Bände für «fast fertig gehört»
 
 
-def suggestions(user_id: int, ctx: _Ctx | None = None, skip: set[str] = frozenset(), limit: int = 30) -> list[dict]:
+def _belongs(user_id: int, x: dict) -> tuple[set[str] | None, set[str]]:
+    """Welche Serien als «neuer Band» zu einer Liste gehören: bei einer eigenen Liste nur die von ihr gehörten, bei der
+    Standardliste alle ausser denen, die ausschliesslich von anderen Listen gehört wurden."""
+    on: dict[int, set[str]] = {}
+    for r in db.conn().execute("SELECT DISTINCT h.list_id, b.edition_id FROM playlist_heard h JOIN book b ON b.id=h.book_id"
+                               " WHERE h.user_id=? AND b.edition_id IS NOT NULL", (user_id,)):
+        on.setdefault(r["list_id"], set()).add(_key("edition", r["edition_id"]))
+    here = on.pop(x["id"], set())
+    return (None, set().union(*on.values()) - here) if x["std"] else (here, set())
+
+
+def suggestions(user_id: int, ctx: _Ctx | None = None, skip: set[str] = frozenset(), limit: int = 30, only: set[str] | None = None) -> list[dict]:
     """Serien mit einem nächsten, schon erschienenen Band, die der Benutzer hoch bewertet (Schnitt ab 4,5 Sternen) oder zu
     mindestens 80 % gehört hat. «Nicht auf die Liste» blendet eine Serie aus, bis ein anderer Band der nächste ist."""
     from . import ratings
-    ctx = ctx or _Ctx(user_id)
+    ctx = ctx or _ctx(user_id)
     c = db.conn()
     stars = ratings.stars_of(user_id)
     dismissed = {r["edition_id"]: r["book_id"] for r in c.execute("SELECT edition_id, book_id FROM toread_dismiss WHERE user_id=?", (user_id,))}
     out = []
     for eid, (s, e) in ctx.eds.items():
         key = _key("edition", eid)
-        if key in skip:
+        if key in skip or (only is not None and key not in only):
             continue
         nxt = next_of(e)
         if not nxt or nxt[1] == "upcoming" or dismissed.get(eid) == nxt[0]["id"]:
@@ -470,7 +576,7 @@ def suggestions(user_id: int, ctx: _Ctx | None = None, skip: set[str] = frozense
         why = []
         if avg is not None and avg >= HIGH:
             why.append(f"{avg:.1f} Sterne".replace(".", ","))
-        if st["total"] and st["done"] / st["total"] >= MOSTLY:
+        if st["total"] and (only is not None or st["done"] / st["total"] >= MOSTLY):
             why.append(f"{st['done']} von {st['total']} Bänden gehört")
         if not why:
             continue
@@ -479,13 +585,13 @@ def suggestions(user_id: int, ctx: _Ctx | None = None, skip: set[str] = frozense
     return out[:limit]
 
 
-def decide_suggestion(user_id: int, edition_id: int, action: str) -> None:
+def decide_suggestion(user_id: int, edition_id: int, action: str, list_id: int | None = None) -> None:
     if action not in ("top", "bottom", "no"):
         raise ValueError("Unbekannte Auswahl")
     if action != "no":
-        place(user_id, "edition", edition_id, action == "top")
+        place(user_id, "edition", edition_id, action == "top", list_id)
         return
-    ctx = _Ctx(user_id)
+    ctx = _ctx(user_id)
     se = ctx.eds.get(edition_id)
     nxt = next_of(se[1]) if se else None
     db.conn().execute("INSERT OR REPLACE INTO toread_dismiss(user_id, edition_id, book_id, created) VALUES(?,?,?,?)",
@@ -499,10 +605,12 @@ def on_finished(c, user_id: int, book_ids) -> int:
     ids = set(book_ids)
     if not ids:
         return 0
+    lists.heard(user_id, ids)
     eds = {r["edition_id"] for r in c.execute(
         f"SELECT DISTINCT edition_id FROM book WHERE id IN ({','.join('?' * len(ids))}) AND edition_id IS NOT NULL", tuple(ids))}
+    _changed(user_id)  # der fertige Band fällt auch aus dem Abbild
     skip = {r[0] for r in c.execute("SELECT edition_id FROM toread_skip WHERE user_id=?", (user_id,))}
-    eds -= skip
+    eds -= skip | {int(k[1:]) for k in keys(user_id) if k[0] == "e"}  # steht schon auf einer Liste
     if not eds:
         return 0
     found = {e["id"]: e for s in api.load(user_id).values() for e in s["editions"] if e["id"] in eds}
@@ -527,10 +635,12 @@ def resolve(asin: str, lang: str, kind: str) -> tuple[str, int] | None:
     return ("edition", b["edition_id"]) if b["edition_id"] else ("book", b["id"])
 
 
-def from_discover(user_id: int, item: dict) -> dict:
-    """Knopf «Zu To Read» unter Entdecken: kennt ABW den Titel, kommt seine Serie (oder das Einzelbuch)
+def from_discover(user_id: int, item: dict, list_id: int | None = None) -> dict:
+    """Knopf «Auf die Liste» unter Entdecken: kennt ABW den Titel, kommt seine Serie (oder das Einzelbuch)
     auf die Liste; sonst wird er wie mit «Hinzufügen» in die Bibliothek aufgenommen und danach eingereiht."""
     from . import library
+    if list_id:
+        lists.get(user_id, list_id)
     asin = (item.get("asin") or "").strip()
     lang = item.get("lang") if item.get("lang") in config.CONTENT_LANGS else config.main_lang()
     kind = "series" if item.get("kind") == "series" else "book"
@@ -539,11 +649,11 @@ def from_discover(user_id: int, item: dict) -> dict:
     ref = resolve(asin, lang, kind)
     added_to_library = False
     if not ref:
-        db.conn().execute("INSERT OR IGNORE INTO toread_pending(user_id, asin, created) VALUES(?,?,?)", (user_id, asin, _now()))
+        db.conn().execute("INSERT OR REPLACE INTO toread_pending(user_id, asin, created, list_id) VALUES(?,?,?,?)", (user_id, asin, _now(), list_id))
         res = library.add({**item, "asin": asin, "lang": lang, "kind": kind}, user_id)
         added_to_library = True
         if not res.get("ok"):
-            return {"ok": True, "pending": True, "message": res.get("message") or "Vorgemerkt; kommt auf To Read, sobald der Titel in der Bibliothek ist."}
+            return {"ok": True, "pending": True, "message": res.get("message") or "Vorgemerkt; kommt auf die Liste, sobald der Titel in der Bibliothek ist."}
         ref = resolve(asin, lang, kind)
         if not ref and res.get("series_id"):
             e = db.conn().execute("SELECT id FROM edition WHERE series_id=? ORDER BY lang<>?, variant IS NOT NULL LIMIT 1",
@@ -552,21 +662,23 @@ def from_discover(user_id: int, item: dict) -> dict:
         if not ref and res.get("book_id"):
             ref = ("book", res["book_id"])
         if not ref:
-            return {"ok": True, "pending": True, "message": "Vorgemerkt; kommt auf To Read, sobald der Titel in der Bibliothek ist."}
+            return {"ok": True, "pending": True, "message": "Vorgemerkt; kommt auf die Liste, sobald der Titel in der Bibliothek ist."}
     db.conn().execute("DELETE FROM toread_pending WHERE user_id=? AND asin=?", (user_id, asin))
-    add(user_id, ref[0], ref[1])
+    add(user_id, ref[0], ref[1], list_id=list_id)
     return {"ok": True, "key": _key(*ref), "library": added_to_library}
 
 
 def after_process(asin: str, lang: str, kind: str) -> None:
-    """Nach der Aufnahme in die Bibliothek: vorgemerkte «Zu To Read» einlösen."""
+    """Nach der Aufnahme in die Bibliothek: vorgemerkte Einträge auf ihre Liste setzen."""
     c = db.conn()
-    users = [r[0] for r in c.execute("SELECT user_id FROM toread_pending WHERE asin=?", (asin,))]
+    users = [(r["user_id"], r["list_id"]) for r in c.execute("SELECT user_id, list_id FROM toread_pending WHERE asin=?", (asin,))]
     ref = resolve(asin, lang, kind) if users else None
     if not ref:
         return
-    for u in users:
-        add(u, ref[0], ref[1])
+    for u, lid in users:
+        if lid and not c.execute("SELECT 1 FROM playlist WHERE id=? AND user_id=?", (lid, u)).fetchone():
+            lid = None  # inzwischen gelöscht: auf die Standardliste
+        add(u, ref[0], ref[1], list_id=lid)
     c.execute("DELETE FROM toread_pending WHERE asin=?", (asin,))
 
 
@@ -574,9 +686,9 @@ def asins(user_id: int) -> list[str]:
     """Audible-Nummern, die auf der Liste stehen (Serien-ASIN und alle Bände der Serie), für die Knöpfe unter Entdecken."""
     c = db.conn()
     out = {r[0] for r in c.execute(
-        "SELECT b.asin FROM toread t JOIN book b ON (t.kind='book' AND b.id=t.ref_id) OR (t.kind='edition' AND b.edition_id=t.ref_id)"
+        "SELECT b.asin FROM playlist_item t JOIN book b ON (t.kind='book' AND b.id=t.ref_id) OR (t.kind='edition' AND b.edition_id=t.ref_id)"
         " WHERE t.user_id=? AND b.asin IS NOT NULL", (user_id,))}
-    out |= {r[0] for r in c.execute("SELECT e.audible_asin FROM toread t JOIN edition e ON e.id=t.ref_id"
+    out |= {r[0] for r in c.execute("SELECT e.audible_asin FROM playlist_item t JOIN edition e ON e.id=t.ref_id"
                                      " WHERE t.user_id=? AND t.kind='edition' AND e.audible_asin IS NOT NULL", (user_id,))}
     out |= {r[0] for r in c.execute("SELECT asin FROM toread_pending WHERE user_id=?", (user_id,))}
     return sorted(out)
@@ -627,14 +739,19 @@ def picks(user_id: int) -> list[dict]:
         used.add(g)
     out.sort(key=lambda i: bool(i.get("explore")))  # «Mal was anderes» zuletzt
     foryou.fill_series_info(out)  # Bandzahl und Gesamtdauer auch für Vorschläge hinter den ersten 60
-    return [{"asin": i["asin"], "lang": i["lang"], "title": i["title"], "author": i["author"], "series": i.get("series"),
-             "series_asin": i.get("series_asin"), "series_id": i.get("series_id"), "series_books": i.get("series_books"),
-             "series_min": i.get("series_min"), "cover_url": i.get("cover_url"), "genre": _genre(i), "explore": bool(i.get("explore")),
-             "because": i.get("because") or [], "rating": i.get("rating"), "in_library": i.get("in_library", False)} for i in out]
+    return [pick_out(i) for i in out]
 
 
-def decide_pick(user_id: int, item: dict, action: str) -> dict:
-    """Zuoberst oder zuunterst: wie «Zu To Read» unter Entdecken (fehlt der Titel, kommt er zuerst in die Bibliothek),
+def pick_out(i: dict) -> dict:
+    """Ein Vorschlag, wie ihn die Seite zeigt."""
+    return {"asin": i["asin"], "lang": i["lang"], "title": i["title"], "author": i["author"], "series": i.get("series"),
+            "series_asin": i.get("series_asin"), "series_id": i.get("series_id"), "series_books": i.get("series_books"),
+            "series_min": i.get("series_min"), "cover_url": i.get("cover_url"), "genre": _genre(i), "explore": bool(i.get("explore")),
+            "because": i.get("because") or [], "voices": (i.get("voices") or [])[:2], "rating": i.get("rating"), "in_library": i.get("in_library", False)}
+
+
+def decide_pick(user_id: int, item: dict, action: str, list_id: int | None = None) -> dict:
+    """Zuoberst oder zuunterst: wie «Auf die Liste» unter Entdecken (fehlt der Titel, kommt er zuerst in die Bibliothek),
     dann an die gewünschte Stelle. «Nicht auf die Liste»: dieser Vorschlag kommt nicht wieder."""
     if action not in ("top", "bottom", "no"):
         raise ValueError("Unbekannte Auswahl")
@@ -646,8 +763,8 @@ def decide_pick(user_id: int, item: dict, action: str) -> dict:
         for a in {asin, item.get("series_asin")} - {None, ""}:
             c.execute("INSERT OR IGNORE INTO toread_pick_dismiss(user_id, asin, created) VALUES(?,?,?)", (user_id, a, _now()))
         return {"ok": True}
-    res = from_discover(user_id, item)
+    res = from_discover(user_id, item, list_id)
     if res.get("key") and action == "top":
         kind, ref = _parse(res["key"])
-        place(user_id, kind, ref, True)
+        place(user_id, kind, ref, True, list_id)
     return res

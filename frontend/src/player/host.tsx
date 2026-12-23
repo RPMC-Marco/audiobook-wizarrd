@@ -7,7 +7,7 @@ import { SleptPrompt } from './sessions'
 import { AppNotifyPrompt } from '../Push'
 
 const OPEN = 'abw-player-open'
-/** Vollbild-Player von überall öffnen (Übersicht, To Read, Mini-Player). */
+/** Vollbild-Player von überall öffnen (Übersicht, Listen, Mini-Player). */
 export const openPlayer = () => window.dispatchEvent(new Event(OPEN))
 
 /** Mini-Player, Vollbild-Player, Bewertung nach dem Buchende und kleines Fenster für alle Seiten. */

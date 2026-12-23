@@ -1,11 +1,13 @@
 import gzip
+import hashlib
 import ipaddress
 import json
 import os
 import re
 import secrets
+import threading
 import time
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Literal
@@ -20,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -130,9 +132,9 @@ def hidden_for(user_id: int | None) -> tuple[set[int], set[int]]:
     return libraries.hidden_editions(ok), libraries.hidden_books(ok)
 
 
-def load(user_id: int | None = None) -> dict:
+def load(user_id: int | None = None, only: int | None = None) -> dict:
     """Alle Serien mit Fassungen, Büchern und berechnetem Status. Mit Benutzer: samt seinem Hörfortschritt, ohne
-    Bibliotheken, die er in Audiobookshelf nicht sieht."""
+    Bibliotheken, die er in Audiobookshelf nicht sieht. only: nur diese Serie, damit ihre Seite schnell da ist."""
     c = db.conn()
     hide_e, hide_b = hidden_for(user_id)
     prog = progress_of(user_id)
@@ -148,11 +150,13 @@ def load(user_id: int | None = None) -> dict:
         if r["user_id"] == user_id:
             stars_mine[r["book_id"]].append(r["stars"])
     books = defaultdict(list)
-    for b in c.execute(f"SELECT * FROM book WHERE edition_id IS NOT NULL ORDER BY {db.BOOK_ORDER}, title"):
+    one = () if only is None else (only,)
+    for b in c.execute(f"SELECT * FROM book WHERE edition_id {'IN (SELECT id FROM edition WHERE series_id=?)' if one else 'IS NOT NULL'}"
+                       f" ORDER BY {db.BOOK_ORDER}, title", one):
         if b["id"] not in hide_b:
             books[b["edition_id"]].append(b)
     editions = defaultdict(list)
-    for e in c.execute("SELECT * FROM edition ORDER BY lang DESC, variant IS NOT NULL, base_id IS NULL, variant, id"):  # en vor de, Hauptfassung, aufgeteilte, zugeordnete Fassungen
+    for e in c.execute(f"SELECT * FROM edition {'WHERE series_id=?' if one else ''} ORDER BY lang DESC, variant IS NOT NULL, base_id IS NULL, variant, id", one):  # en vor de, Hauptfassung, aufgeteilte, zugeordnete Fassungen
         if e["id"] in hide_e and not books.get(e["id"]):
             continue
         bl = books.get(e["id"], [])
@@ -194,7 +198,7 @@ def load(user_id: int | None = None) -> dict:
             "_books": bl, "_states": states, "_also": also, "_prog": prog,
         })
     out = {}
-    for s in c.execute("SELECT * FROM series"):
+    for s in c.execute(f"SELECT * FROM series {'WHERE id=?' if one else ''}", one):
         eds = editions.get(s["id"], [])
         if not eds:
             continue
@@ -276,9 +280,46 @@ def series_by_title(q: str = ""):
     return {"series": sorted({r["series_id"] for r in rows if needle in (r["title"] or "").casefold()})}
 
 
+def series_cards(user_id: int | None) -> list[dict]:
+    """Alle Serien für die Übersicht, mit den Titeln ihrer Bände, damit die Suche ohne Server auskommt."""
+    out = []
+    for s in load(user_id).values():
+        titled = {b["title"]: None for e in s["editions"] for b in [*e["_books"], *(o for also in e["_also"].values() for o in also)]}
+        out.append({**public(s), "sort": db.norm(s["name"]), "titles": [x for x in titled if x]})
+    return sorted(out, key=lambda s: s["sort"])
+
+
+_LISTS: OrderedDict[tuple, tuple[tuple, float, str, bytes]] = OrderedDict()  # je Benutzer und Sprache die fertige, gepackte Liste
+_LISTS_LOCK = threading.Lock()
+LISTS_MAX, LISTS_AGE = 12, 600
+
+
+def _series_packed(user_id: int | None) -> tuple[str, bytes]:
+    """Fertige Serienliste samt Kennung. Neu berechnet wird sie erst, wenn sich etwas geändert hat (db.list_rev), am
+    nächsten Tag oder spätestens nach zehn Minuten. Gleichzeitige Anfragen warten auf dieselbe Berechnung."""
+    who = (user_id, i18n.lang.get(), i18n.order.get())
+    with _LISTS_LOCK:
+        state = (db.list_rev(), date.today())  # vor dem Lesen: eine Änderung währenddessen zählt dann beim nächsten Mal
+        hit = _LISTS.get(who)
+        if not hit or hit[0] != state or time.monotonic() - hit[1] > LISTS_AGE:
+            raw = json.dumps(i18n.tr_tree(series_cards(user_id)), ensure_ascii=False, separators=(",", ":")).encode()
+            tag = hashlib.sha256(repr(who).encode() + raw).hexdigest()[:24]
+            hit = _LISTS[who] = (state, time.monotonic(), f'W/"{tag}"', gzip.compress(raw, 5, mtime=0))
+        _LISTS.move_to_end(who)
+        while len(_LISTS) > LISTS_MAX:
+            _LISTS.popitem(last=False)
+        return hit[2], hit[3]
+
+
 @app.get("/api/series")
 def series_list(request: Request):
-    return [{**public(s), "sort": db.norm(s["name"])} for s in sorted(load(request.state.user["id"]).values(), key=lambda s: db.norm(s["name"]))]
+    tag, packed = _series_packed(request.state.user["id"])
+    headers = {"ETag": tag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding, Cookie, X-ABW-Lang, X-ABW-Date"}
+    if tag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in (request.headers.get("accept-encoding") or ""):
+        return Response(packed, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
+    return Response(gzip.decompress(packed), media_type="application/json", headers=headers)
 
 
 def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[str, dict]:
@@ -375,7 +416,7 @@ def singles_detail(key: str, request: Request):
 
 @app.get("/api/series/{sid}")
 def series_detail(sid: int, request: Request):
-    s = load(request.state.user["id"]).get(sid)
+    s = load(request.state.user["id"], sid).get(sid)
     if not s:
         raise HTTPException(404, "Serie nicht gefunden")
     d = public(s, True, request.state.user["id"])
@@ -574,7 +615,7 @@ def remove_series(sid: int):
         c.execute("INSERT OR IGNORE INTO author_auto(lang, series_asin, author_norm, created)"
                   " SELECT lang, audible_asin, '', ? FROM edition WHERE series_id=? AND audible_asin IS NOT NULL",
                   (datetime.now(timezone.utc).isoformat(), sid))
-        for table in ("toread", "toread_rec"):
+        for table in ("toread", "playlist_item", "toread_rec"):
             c.execute(f"DELETE FROM {table} WHERE (kind='edition' AND ref_id IN ({editions}))"
                       f" OR (kind='book' AND ref_id IN ({books}))", (sid, sid))
         for table in ("toread_dismiss", "toread_skip", "edition_alias"):
@@ -657,9 +698,9 @@ def external(request: Request) -> bool:
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
 USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|me/goodreads/runs(/\d+)?|notes(/export)?|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/voice|/sample|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats|narrators)|toread(/keys|/asins|/heard|/users|/picks)?|goals|shelves)$")
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/voice|/sample|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats|narrators)|toread(/keys|/asins|/heard|/users|/picks)?|lists(/\d+/suggest)?|goals|shelves)$")
 USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/((book|edition)/\d+|narrator)|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
+                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/((book|edition)/\d+|narrator)|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|lists(/seen|/\d+(/play|/suggest)?)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -671,8 +712,9 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
-TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
-                       r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
+# Die Serienliste (/api/series) übersetzt sich selbst, weil sie fertig gepackt bereitliegt.
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names(/\d+)?|downloads.*|settings|listening|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
+                       r"|libsplit.*|activity|toread.*|lists/\d+/suggest|watchlist|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
                        r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|ebooks|journal.*|authors.*|folders/check.*|asin.*|system/env)$")
 
 
@@ -1689,7 +1731,7 @@ def review():
             history.append(d)
     order = {"filing": 0, "ready": 0, "upgrade": 1, "hint": 1, "exists": 1, "blocked": 2}
     decide.sort(key=lambda d: order[d["kind"]])
-    unsure = search.auto_overview()["unsure"]
+    unsure = search.unsure_books()  # nicht auto_overview(): deren Zählungen kosten ein Vielfaches
     for u in unsure:
         u["cover"] = covers.get(u["book_id"])
     bundles = libsplit.overview()
@@ -1862,6 +1904,7 @@ class Automation(BaseModel):
     auto_asin: bool | None = None
     auto_libsplit: bool | None = None
     auto_abs_match: bool | None = None
+    auto_abs_lists: bool | None = None
     auto_sab_history: bool | None = None
     auto_manual_import: bool | None = None
     auto_remove_originals: bool | None = None
@@ -1879,7 +1922,7 @@ def automation_set(body: Automation):
             tasks.request("auto")
     if body.auto_import is not None:
         db.set_setting("auto_import", "1" if body.auto_import else "0")
-    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_libsplit", "auto_abs_match", "auto_sab_history", "auto_manual_import", "auto_remove_originals", "update_check"):
+    for key in ("auto_cleanup", "auto_convert", "auto_chapters", "notify", "auto_ebook", "auto_ebook_upcoming", "auto_ebook_listening", "notify_ebook", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_libsplit", "auto_abs_match", "auto_abs_lists", "auto_sab_history", "auto_manual_import", "auto_remove_originals", "update_check"):
         if getattr(body, key) is not None:
             db.set_setting(key, "1" if getattr(body, key) else "0")
     if body.auto_author_series:
@@ -1902,6 +1945,8 @@ def automation_set(body: Automation):
         tasks.request("upgrade")
     if body.auto_asin:
         tasks.request("asin")
+    if body.auto_abs_lists:
+        tasks.request("abs_lists")
     if body.update_check:
         tasks.request("updates")
     return search.auto_overview()
@@ -3257,15 +3302,80 @@ def ratings_series(edition_id: int, body: Rate, request: Request):
 class ToRead(BaseModel):
     kind: str  # edition (ganze Serie) oder book
     id: int
+    list: int | None = None  # ohne Angabe die Standardliste
 
 
 class ToReadOrder(BaseModel):
     keys: list[str]
+    list_id: int | None = None
 
 
 @app.get("/api/toread")
-def toread_overview(request: Request):
-    return toread.overview(me(request)["id"])
+def toread_overview(request: Request, list: int | None = None):
+    """Eine Wiedergabeliste; ohne Angabe die aktuelle."""
+    try:
+        return toread.overview(me(request)["id"], list)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+class PlayList(BaseModel):
+    name: str | None = None
+    std: bool | None = None  # nur einschalten; ausschalten geht, indem eine andere Liste Standard wird
+    keep: bool | None = None
+    timed: bool | None = None
+    t_from: int | None = None
+    t_to: int | None = None
+    mirror: bool | None = None
+
+
+def _lists(request: Request, do) -> dict:
+    uid = me(request)["id"]
+    try:
+        do(uid)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    return lists.overview(uid)
+
+
+@app.get("/api/lists")
+def lists_overview(request: Request):
+    return lists.overview(me(request)["id"])
+
+
+@app.post("/api/lists")
+def lists_create(body: PlayList, request: Request):
+    new = []
+    out = _lists(request, lambda uid: new.append(lists.create(uid, body.model_dump())))
+    return {**out, "id": new[0]}
+
+
+@app.post("/api/lists/seen")
+def lists_seen(request: Request):
+    """Hinweis auf Änderungen in Audiobookshelf gelesen."""
+    return _lists(request, lambda uid: db.conn().execute("DELETE FROM playlist_note WHERE user_id=?", (uid,)))
+
+
+@app.post("/api/lists/{list_id}/play")
+def lists_play(list_id: int, request: Request):
+    """Aus dieser Liste gestartet: Sie ist jetzt die aktuelle."""
+    return _lists(request, lambda uid: lists.played(uid, list_id))
+
+
+@app.patch("/api/lists/{list_id}")
+def lists_update(list_id: int, body: PlayList, request: Request):
+    out = _lists(request, lambda uid: lists.update(uid, list_id, body.model_dump()))
+    listmirror.touch(me(request)["id"])
+    return out
+
+
+@app.delete("/api/lists/{list_id}")
+def lists_delete(list_id: int, request: Request):
+    out = _lists(request, lambda uid: lists.delete(uid, list_id))
+    listmirror.touch(me(request)["id"])
+    return out
 
 
 @app.get("/api/toread/keys")
@@ -3285,6 +3395,7 @@ class Recommend(BaseModel):
 
 class Decide(BaseModel):
     action: str  # top, bottom oder no
+    list: int | None = None
 
 
 @app.get("/api/toread/heard")
@@ -3327,16 +3438,18 @@ def toread_recommend(body: Recommend, request: Request):
 @app.post("/api/toread/rec/{key}")
 def toread_rec_decide(key: str, body: Decide, request: Request):
     try:
-        toread.decide_rec(me(request)["id"], key, body.action)
+        toread.decide_rec(me(request)["id"], key, body.action, body.list)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
     return {"ok": True}
 
 
 @app.post("/api/toread/suggest/{edition_id}")
 def toread_suggest_decide(edition_id: int, body: Decide, request: Request):
     try:
-        toread.decide_suggestion(me(request)["id"], edition_id, body.action)
+        toread.decide_suggestion(me(request)["id"], edition_id, body.action, body.list)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except LookupError as exc:
@@ -3347,7 +3460,7 @@ def toread_suggest_decide(edition_id: int, body: Decide, request: Request):
 @app.post("/api/toread")
 def toread_add(body: ToRead, request: Request):
     try:
-        return {"added": toread.add(me(request)["id"], body.kind, body.id)}
+        return {"added": toread.add(me(request)["id"], body.kind, body.id, list_id=body.list)}
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except LookupError as exc:
@@ -3355,14 +3468,18 @@ def toread_add(body: ToRead, request: Request):
 
 
 @app.delete("/api/toread/{kind}/{ref_id}")
-def toread_remove(kind: str, ref_id: int, request: Request):
-    toread.remove(me(request)["id"], kind, ref_id)
+def toread_remove(kind: str, ref_id: int, request: Request, list: int | None = None):
+    """Von einer Liste nehmen; ohne Angabe von allen."""
+    toread.remove(me(request)["id"], kind, ref_id, list_id=list)
     return {"ok": True}
 
 
 @app.put("/api/toread/order")
 def toread_order(body: ToReadOrder, request: Request):
-    toread.reorder(me(request)["id"], body.keys)
+    try:
+        toread.reorder(me(request)["id"], body.keys, body.list_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
     return {"ok": True}
 
 
@@ -3457,6 +3574,7 @@ def watch_del(asin: str, request: Request):
 class PickDecide(Watch):
     series_asin: str | None = None
     action: str
+    list: int | None = None
 
 
 @app.get("/api/toread/picks")
@@ -3472,18 +3590,47 @@ def toread_picks(request: Request):
 def toread_picks_decide(body: PickDecide, request: Request):
     try:
         d = body.model_dump()
-        return toread.decide_pick(me(request)["id"], d, d.pop("action"))
+        return toread.decide_pick(me(request)["id"], d, d.pop("action"), d.pop("list", None))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/api/lists/{list_id}/suggest")
+def lists_suggest(list_id: int, request: Request):
+    """Vorschläge, die zu dieser Liste passen: aus dem, was darauf steht oder von ihr gehört wurde."""
+    try:
+        return listfit.suggestions(me(request)["id"], list_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/api/lists/{list_id}/suggest")
+def lists_suggest_decide(list_id: int, body: PickDecide, request: Request):
+    """Vorschlag zuoberst oder zuunterst auf diese Liste setzen oder nur für sie ablehnen."""
+    uid, d = me(request)["id"], body.model_dump()
+    d.pop("list", None)
+    try:
+        if (action := d.pop("action")) == "no":
+            listfit.dismiss(uid, list_id, d)
+            return {"ok": True}
+        return toread.decide_pick(uid, d, action, list_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
 
 
 @app.post("/api/toread/discover")
-def toread_discover(body: Watch, request: Request):
-    """«Zu To Read» unter Entdecken: Serie oder Buch einreihen, wenn nötig vorher in die Bibliothek aufnehmen."""
+def toread_discover(body: Watch, request: Request, list: int | None = None):
+    """«Auf die Liste» unter Entdecken: Serie oder Buch einreihen, wenn nötig vorher in die Bibliothek aufnehmen."""
     try:
-        return toread.from_discover(me(request)["id"], body.model_dump())
+        return toread.from_discover(me(request)["id"], body.model_dump(), list)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
 
 
 @app.get("/api/calendar.ics")

@@ -282,7 +282,7 @@ def delete(user_id: int) -> None:
     c = db.conn()
     c.execute("DELETE FROM push_inbox WHERE endpoint IN (SELECT endpoint FROM push_sub WHERE user_id=?)", (user_id,))
     for table in ("session", "user_token", "push_sub", "notify_pref", "player_share", "follow", "follow_mute", "notification", "user_progress",
-                  "auto_follow", "rating", "narrator_rating", "narrator_ask", "toread", "toread_skip", "toread_pending", "toread_dismiss", "toread_pick_dismiss"):
+                  "auto_follow", "rating", "narrator_rating", "narrator_ask", "toread", "playlist_item", "playlist", "playlist_abs", "playlist_note", "playlist_heard", "playlist_dismiss", "toread_skip", "toread_pending", "toread_dismiss", "toread_pick_dismiss"):
         c.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
     c.execute("DELETE FROM wishlist_item WHERE source=?", (f"gr{user_id}",))
     c.execute("DELETE FROM toread_rec WHERE from_user=? OR to_user=?", (user_id, user_id))

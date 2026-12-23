@@ -536,7 +536,7 @@ def sync_progress(progress=lambda msg: None) -> str:
                 ratings.remind_finished(c, uid, finished_before[uid] or {-1})
             except Exception:
                 pass  # eine Meldung darf den Abgleich nicht stören
-            try:  # neu fertig gehört: Serie mit weiterem Band auf «To Read» (nicht beim ersten Abgleich eines Kontos)
+            try:  # neu fertig gehört: Serie mit weiterem Band auf die Standardliste (nicht beim ersten Abgleich eines Kontos)
                 now_done = {r[0] for r in c.execute("SELECT book_id FROM user_progress WHERE user_id=? AND finished=1", (uid,))}
                 toread.on_finished(c, uid, now_done - finished_before[uid])
             except Exception:

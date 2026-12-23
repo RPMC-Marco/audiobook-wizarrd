@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.22.2-d23a63)
+![Version](https://img.shields.io/badge/version-0.34.1-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -58,7 +58,7 @@ ABW can do a lot – but you do not have to start with all of it. The setup wiza
 
 - **Essential:** your series with every volume, the list of **missing books**, the **release calendar**, notifications and the
   admin area with search, downloads and the arrival check. No player, no extra users, no discover. A lean Sonarr for audiobooks.
-- **Complete:** everything – adds the built-in player and Android app, To Read, discover and recommendations, ratings, listening
+- **Complete:** everything – adds the built-in player and Android app, playlists, discover and recommendations, ratings, listening
   history, year in review, statistics and more users.
 - **Choose yourself:** turn features on one by one.
 
@@ -90,9 +90,14 @@ overview of what needs you with every automation switch, review, and one page pe
 
 **Overview**
 - **Continue listening** with one tap; the tile opens the player at your position without starting playback
-- **Next:** the remaining volumes of the series you are listening to, then the next series from your To Read list
-- **To Read** per user, one line per series: the next volume, progress across the whole series (volumes and hours) and an
-  **estimated finish date** based on your own listening pace. It fills itself – finish a volume and the series moves up with the next one
+- **Next:** the remaining volumes of the series you are listening to, then the next series from your playlist
+- **Playlists** per user, as many as you like (*Bedtime*, *With my partner* …), one line per series: the next volume, its running time and an
+  **estimated finish date** based on your own listening pace. The default list fills itself – finish a volume and the series moves up with
+  the next one. When you add something, ABW asks which list. Each list can keep finished books or apply only at certain times
+- **Suggestions per playlist:** each extra list gets its own, based only on what is on it or was heard from it – so the list you share with
+  someone doesn't change *Discover*, and the other way round
+- **Mirrored to Audiobookshelf:** every list can also appear there as a playlist with the single volumes in the same order (one per library).
+  ABW is in charge: changes made there are reset and pointed out to you. Playlists you created in Audiobookshelf yourself are never touched
 - Overview and lists come from the device cache first, so they are there instantly, then refresh quietly
 
 **Player**
@@ -119,7 +124,7 @@ overview of what needs you with every automation switch, review, and one page pe
 **Rate and recommend**
 - **Rate what you heard** with 1–5 stars (whole series at once or per volume) – ABW asks right after you finish a book; ratings
   given offline are sent later
-- **Recommend to others:** pick a series you've finished and send it to another user – it shows up in their To Read, where they
+- **Recommend to others:** pick a series you've finished and send it to another user – it shows up under *Listen*, where they
   decide *top*, *bottom* or *not on my list*. ABW won't let you recommend what the other person already heard or has listed
 - **Admins decide who may recommend to whom:** only to admins, everyone to everyone, a custom *from → to* table, or off
 - **Mark as listened** in ABW, synced back to Audiobookshelf for every linked account
@@ -127,7 +132,7 @@ overview of what needs you with every automation switch, review, and one page pe
 ### 📱 Android app
 
 **Why its own app?** There are excellent Audiobookshelf clients – [Absorb](https://github.com/pounat/absorb) among them, which the author
-used for years. The ABW app exists only for what an external client can't do: your **To Read list is the play queue**, ABW **asks for
+used for years. The ABW app exists only for what an external client can't do: your **playlist is the play queue**, ABW **asks for
 a rating** whenever you finish a book (so *For you* and recommendations keep getting better), and admins can make **every manual
 decision** of the Workshop (pick a result, import anyway, link editions …) right from the phone. Progress goes to your own
 Audiobookshelf account, so other clients keep working side by side.
@@ -190,7 +195,7 @@ Audiobookshelf account, so other clients keep working side by side.
   low ratings push similar titles down. Sub-genres like LitRPG, Cozy or Isekai come from Audible and (optionally) Goodreads
 - **From your authors:** series by authors you already listen to that are not in your library yet
 - **Top lists:** Audible bestsellers and new releases per language, and a **free search** of the Audible catalogue
-- One click on **Add** puts a title or series into the library as *missing* (searched with priority); **Add to To Read** also queues it for you
+- One click on **Add** puts a title or series into the library as *missing* (searched with priority); **Add to list** also queues it for you
 - **Goodreads:** link your shelf (or import the CSV export) – new books on it are added and searched automatically
 
 ### 🔔 Notifications – never miss a release
@@ -302,7 +307,7 @@ Audiobookshelf account, so other clients keep working side by side.
 - **MCP server** (`/api/mcp`) for AI assistants such as Claude: ask "what is missing in series X?" or "what comes out soon?". Tool descriptions are in English; add `?lang=de` or `?lang=fr` for German or French.
   Read-only unless an admin allows adding requests; a separate switch lets an assistant **pick search results** for admins
   (only from the stored result list, with a daily limit and a note on every download it started, plus the history of earlier picks to learn from)
-  Read-only listening tools for every user: own progress, sessions, listening hours, ratings, "To Read", taste, series gaps,
+  Read-only listening tools for every user: own progress, sessions, listening hours, ratings, current playlist, taste, series gaps,
   stalled books and what to start next. Admins can also ask about one named member or get an overview of everyone
 - **Metrics** for Prometheus (`/api/metrics`) and Home Assistant (`/api/metrics.json`): missing volumes, downloads, next release, listening time
 - **Invitation page** for new members: install the app, sign in, request books – with QR codes, valid for 30 days
@@ -699,7 +704,7 @@ No. Without Prowlarr ABW is a very good overview of your series: what is complet
 <summary><b>Can my family use it?</b></summary>
 
 Yes. Create users under *Admin → Users & invitations*, or import them from Audiobookshelf so they sign in with their existing password. For linked accounts the Audiobookshelf password is the only one: changing it in ABW changes it in Audiobookshelf too. `abw-admin password` stays local to ABW, for emergencies.
-Users can listen, browse, rate, keep a To Read list, request books, share moments and recommend series to each other; reviewing
+Users can listen, browse, rate, keep playlists, request books, share moments and recommend series to each other; reviewing
 and admin stay with admins. On the same page an admin decides who may recommend to whom, and *Invite* creates an
 invitation page with QR codes.
 </details>
@@ -790,13 +795,14 @@ einzeln. Ändern lässt sich das jederzeit unter *Verwaltung → System → Funk
 Navigation, die gespeicherten Daten bleiben. Bilder dazu oben unter [Essential or complete](#-essential-or-complete).
 
 **Das kann ABW**
-- **Hören:** Weiterhören mit einem Tipp, «Als Nächstes» mit den weiteren Bänden der Serie und danach der nächsten Serie, To-Read-Liste
-  je Benutzer mit voraussichtlichem Ende nach deinem Hörtempo. Player mit Kapitelleiste, Tempo je Buch, Zurückspulen nach einer
+- **Hören:** Weiterhören mit einem Tipp, «Als Nächstes» mit den weiteren Bänden der Serie und danach der nächsten Serie, beliebig
+  viele Wiedergabelisten je Benutzer mit eigenen Vorschlägen und voraussichtlichem Ende nach deinem Hörtempo, auf Wunsch auch als
+  Playlists in Audiobookshelf. Player mit Kapitelleiste, Tempo je Buch, Zurückspulen nach einer
   Pause, Sprung rückgängig, Lesezeichen, **Schlaf-Timer** (Minuten, Kapitelende, klug, Ausblenden, Hinweiston, Schütteln für
   5 Minuten mehr, nachts automatisch), **Verlauf je Buch** mit Sprung an Anfang oder Ende einer Sitzung, morgens die Frage
   **«Eingeschlafen?»**, nach dem Buchende der nächste Band und die Bitte um eine Bewertung, **Stelle teilen** als eigene Seite,
   Weiterempfehlen, kleines Fenster im Browser, Tastenkürzel. Der Fortschritt geht an dein eigenes Audiobookshelf-Konto
-- **Android-App:** gebaut nur für die engere Einbindung (Absorb ist ein sehr guter Client): To Read ist die Wiedergabeliste, nach jedem Buch kommt die Bitte um eine Bewertung (bessere Empfehlungen), und Administratoren treffen alle Entscheide der Werkstatt direkt in der App. Dazu Wiedergabe bei gesperrtem Bildschirm, **Offline-Hören**, das sich selbst verwaltet (aktuelles Buch und die nächsten
+- **Android-App:** gebaut nur für die engere Einbindung (Absorb ist ein sehr guter Client): deine Wiedergabeliste bestimmt, was als Nächstes läuft, nach jedem Buch kommt die Bitte um eine Bewertung (bessere Empfehlungen), und Administratoren treffen alle Entscheide der Werkstatt direkt in der App. Dazu Wiedergabe bei gesperrtem Bildschirm, **Offline-Hören**, das sich selbst verwaltet (aktuelles Buch und die nächsten
   3 Bände, Speicherrahmen 3–10 GB, nur WLAN oder auch mobil, Löschregeln, Anheften), Tab «Downloads», **Mitlesen** im E-Book
   Wort für Wort mit Spracherkennung im Gerät (whisper.cpp, nichts verlässt das Handy), Benachrichtigungen, Updates aus den
   GitHub-Releases

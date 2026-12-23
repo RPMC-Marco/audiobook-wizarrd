@@ -3,6 +3,7 @@ import re
 import sqlite3
 import threading
 import unicodedata
+from functools import lru_cache
 
 from . import config, langs
 
@@ -219,12 +220,37 @@ CREATE INDEX IF NOT EXISTS idx_release_link_saved ON release_link(saved);
 CREATE TABLE IF NOT EXISTS cache (
     key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at TEXT NOT NULL
 );
--- «To Read» je Benutzer (abw/toread.py): kind edition = ganze Fassung (zeigt den nächsten Band), book = Einzelbuch
+-- Bis 0.31: einzige Liste je Benutzer. Seither playlist und playlist_item; kind edition = ganze Fassung (zeigt den nächsten Band), book = Einzelbuch
 CREATE TABLE IF NOT EXISTS toread (
     user_id INTEGER NOT NULL, kind TEXT NOT NULL, ref_id INTEGER NOT NULL, pos REAL NOT NULL, source TEXT NOT NULL,
     added TEXT NOT NULL, PRIMARY KEY(user_id, kind, ref_id)
 );
--- Aus Entdecken auf To Read gesetzt, aber noch nicht in der Bibliothek (Audible war nicht erreichbar): nach der Aufnahme einreihen
+-- Wiedergabelisten (abw/lists.py); std = Standardliste, eine je Benutzer. Die Tabelle toread darüber ist der alte Stand vor den Listen
+CREATE TABLE IF NOT EXISTS playlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', pos REAL NOT NULL, std INTEGER NOT NULL DEFAULT 0,
+    keep INTEGER NOT NULL DEFAULT 0, timed INTEGER NOT NULL DEFAULT 0, t_from INTEGER NOT NULL DEFAULT 21, t_to INTEGER NOT NULL DEFAULT 5,
+    mirror INTEGER NOT NULL DEFAULT 1, played TEXT, created TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_playlist_std ON playlist(user_id) WHERE std=1;
+CREATE TABLE IF NOT EXISTS playlist_item (
+    list_id INTEGER NOT NULL, user_id INTEGER NOT NULL, kind TEXT NOT NULL, ref_id INTEGER NOT NULL, pos REAL NOT NULL, source TEXT NOT NULL,
+    added TEXT NOT NULL, PRIMARY KEY(list_id, kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS idx_playlist_item_user ON playlist_item(user_id, list_id);
+-- Von ABW in Audiobookshelf angelegte Playlists (abw/listmirror.py): items = zuletzt übertragene Bücher
+CREATE TABLE IF NOT EXISTS playlist_abs (
+    user_id INTEGER NOT NULL, list_id INTEGER NOT NULL, library TEXT NOT NULL, abs_id TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL,
+    PRIMARY KEY(user_id, list_id, library)
+);
+-- Von einer Liste fertig gehört (bleibt, wenn der Eintrag wegfällt) und dort abgelehnte Vorschläge: Grundlage für abw/listfit.py
+CREATE TABLE IF NOT EXISTS playlist_heard (
+    list_id INTEGER NOT NULL, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY(list_id, book_id)
+);
+CREATE TABLE IF NOT EXISTS playlist_dismiss (
+    list_id INTEGER NOT NULL, user_id INTEGER NOT NULL, asin TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(list_id, asin)
+);
+CREATE TABLE IF NOT EXISTS playlist_note (user_id INTEGER PRIMARY KEY, at TEXT NOT NULL);
+-- Aus Entdecken auf eine Liste gesetzt, aber noch nicht in der Bibliothek (Audible war nicht erreichbar): nach der Aufnahme einreihen
 CREATE TABLE IF NOT EXISTS toread_pending (user_id INTEGER NOT NULL, asin TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(user_id, asin));
 -- Weiterempfehlen: Serie (kind edition) oder Einzelbuch von einem Benutzer an einen anderen; state open, accepted, declined
 CREATE TABLE IF NOT EXISTS toread_rec (
@@ -378,6 +404,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("edition", "fb_at", "TEXT"),  # letzte Abfrage der weiteren Kataloge
     ("book", "ignored", "TEXT"),  # Zeitpunkt, zu dem der Band von Hand ignoriert wurde: zählt nicht als fehlend, wird nicht gesucht
     ("book", "series_all", "TEXT"),  # alle Audible-Serien des Buches als JSON [[ASIN, Name, Nummer], …], auch Teilreihen einer Sammelreihe
+    ("toread_pending", "list_id", "INTEGER"),  # gewünschte Liste; NULL = Standardliste
     ("notification", "cleared_at", "TEXT"),  # vom Benutzer gelöscht: bleibt bis zum Aufräumen, damit dieselbe Meldung nicht wiederkommt
 ]
 
@@ -410,15 +437,44 @@ def init() -> None:
     c = conn()
     c.executescript(SCHEMA)
     c.executescript(TWIN_VIEW)
+    for r in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'list_rev_%'").fetchall():
+        c.execute(f"DROP TRIGGER {r['name']}")  # vor den Migrationen weg, am Schluss neu mit den aktuellen Spalten
     for table, col, typ in MIGRATIONS:
         if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     migrate_users(c)
     migrate_series_keys(c)
     migrate_folder_safe(c)
-    from . import news, voices
+    from . import lists, news, voices
+    lists.migrate(c)
     news.migrate(c)
     voices.migrate(c)
+    watch_list(c)
+
+
+# Woraus die Serienliste entsteht: Tabelle -> beachtete Spalten (None = alle). Was sie liest, muss hier stehen (prüft ein Test).
+LIST_TABLES: dict[str, tuple[str, ...] | None] = {
+    "series": None, "edition": None, "book": None, "rating": None, "user_progress": None, "author_alias": None, "setting": None,
+    "download": ("book_id", "state"),  # nicht der Fortschritt, der sich beim Laden dauernd ändert
+    "user": ("role", "abs_user_id", "abs_libs"),
+}
+
+
+def watch_list(c) -> None:
+    """Zählt list_rev hoch, sobald sich etwas ändert, woraus die Serienliste entsteht. So bleibt die fertige Liste
+    gültig, bis wirklich etwas anders ist; Schreibvorgänge ohne neuen Wert zählen nicht."""
+    c.execute("CREATE TABLE IF NOT EXISTS list_rev(id INTEGER PRIMARY KEY CHECK(id=1), n INTEGER NOT NULL)")
+    c.execute("INSERT OR IGNORE INTO list_rev VALUES(1, 0)")
+    for table, cols in LIST_TABLES.items():
+        cols = cols or [r["name"] for r in c.execute(f"PRAGMA table_info({table})")]
+        changed = " OR ".join(f'OLD."{x}" IS NOT NEW."{x}"' for x in cols)
+        for event, when in (("INSERT", ""), ("DELETE", ""), ("UPDATE", f"WHEN {changed}")):
+            c.execute(f"CREATE TRIGGER list_rev_{table}_{event.lower()} AFTER {event} ON {table} {when}"
+                      " BEGIN UPDATE list_rev SET n=n+1; END")
+
+
+def list_rev() -> int:
+    return conn().execute("SELECT n FROM list_rev").fetchone()[0]
 
 
 def migrate_folder_safe(c) -> None:
@@ -451,7 +507,7 @@ def migrate_users(c) -> None:
 DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_sab_history": "0", "auto_manual_import": "0", "auto_remove_originals": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_libsplit": "1", "auto_abs_match": "1", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "update_check": "1", "preflight_mode": "log", "rss_mode": "log", "auto_chapter_names": "0", "update_latest": "", "update_checked": "", "update_skipped": "",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
-            "player_settings": "", "placement_rules": "", "features_hint": "1", "notify_lang": "de", "notify_date": "dmy",
+            "player_settings": "", "placement_rules": "", "features_hint": "1", "auto_abs_lists": "1", "notify_lang": "de", "notify_date": "dmy",
             **{f"feature_{k}": "1" for k in ("authors", "listen", "discover", "ratings", "history", "stats", "users")}}  # Player ohne Passwort (keine Benutzerzeile); sonst in user.player_settings
 
 
@@ -466,7 +522,7 @@ def features() -> dict[str, bool]:
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
             "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge", "auto_chapter_names",
-            "auto_libsplit", "auto_abs_match", "auto_sab_history", "auto_manual_import", "auto_remove_originals"}
+            "auto_libsplit", "auto_abs_match", "auto_abs_lists", "auto_sab_history", "auto_manual_import", "auto_remove_originals"}
 
 
 def stored(key: str) -> str:
@@ -492,6 +548,7 @@ def set_setting(key: str, value: str) -> None:
 _EDITION = langs.edition_rx()  # «(German Edition)», «(édition française)»
 
 
+@lru_cache(maxsize=32768)
 def norm(text: str | None) -> str:
     """Vergleichsschlüssel: Kleinbuchstaben, ohne Akzente, Artikel und Sonderzeichen."""
     t = unicodedata.normalize("NFKD", (text or "").lower().replace("ß", "ss"))

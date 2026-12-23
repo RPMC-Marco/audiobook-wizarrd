@@ -4,7 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import {
   ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, Mic, LogOut, Moon,
   PenLine, Search, Settings, Settings2, Shield, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
-import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
+import { api, clearCache, langHeaders, prefetchOverview, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
 import SeriesPage from './pages/SeriesPage'
 import SeriesDetailPage from './pages/SeriesDetailPage'
@@ -34,7 +34,8 @@ import { InvitePage } from './Invite'
 import { AppGuidePage } from './AppGuide'
 import NotificationsPage from './pages/NotificationsPage'
 import RatingsPage from './pages/RatingsPage'
-import ToReadPage from './pages/ToReadPage'
+import ToReadPage, { ShelvesPage, SuggestionsPage, WaitingPage } from './pages/ToReadPage'
+import { ListsProvider } from './Lists'
 import HoerenPage from './pages/HoerenPage'
 import SharePage from './pages/SharePage'
 import ResumePage from './pages/ResumePage'
@@ -65,8 +66,8 @@ busyWhen(() => getState().playing || getState().sleep.mode !== 'off')
 
 const AREAS: Area[] = [
   { key: 'hoeren', label: t('Hören'), icon: Headphones, feature: 'listen', items: [
-    // To Read steht in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
-    { to: '/hoeren', label: t('Übersicht'), icon: Headphones, count: 'ratings', also: ['/stelle/', '/to-read'], same: ['/bewertungen'] },
+    // Die Wiedergabelisten stehen in der Übersicht, Bewerten und Weiterempfehlen erreicht man über die Knöpfe darunter
+    { to: '/hoeren', label: t('Übersicht'), icon: Headphones, count: 'ratings', also: ['/stelle/', '/to-read', '/hoeren/'], same: ['/bewertungen'] },
   ] },
   { key: 'bibliothek', label: t('Bibliothek'), icon: LibraryBig, items: [
     { to: '/', label: t('Serien'), icon: LibraryBig, also: ['/serie/'] },
@@ -178,7 +179,7 @@ export default function App() {
   if (signedIn === null) return <div className="min-h-dvh" aria-busy="true" />
   if (!signedIn) return <LoginPage onDone={check} />
   if (setup?.needed) return <MeContext.Provider value={me}><SetupWizard state={setup} onDone={() => { setSetup(null); check() }} /></MeContext.Provider>
-  return <MeContext.Provider value={me}><Shell /></MeContext.Provider>
+  return <MeContext.Provider value={me}><ListsProvider><Shell /></ListsProvider></MeContext.Provider>
 }
 
 /** Prüfen zählt «Entscheiden» und «Treffer wählen» zusammen. */
@@ -203,7 +204,11 @@ function Shell() {
   useEffect(() => { if (openedBare && features.listen && window.location.pathname === '/') navigate('/hoeren', { replace: true }); openedBare = false }, [navigate, features.listen])
   // Seite einer abgeschalteten Funktion: zurück zur Serienübersicht
   const gate = (f: Feature, el: ReactElement) => features[f] ? el : <Navigate to="/" replace />
-  useEffect(() => { syncPushLang() }, [])
+  useEffect(() => {
+    syncPushLang()
+    const later = setTimeout(prefetchOverview, 1500)  // zuerst die gerade offene Seite
+    return () => clearTimeout(later)
+  }, [])
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
   useEffect(() => {
     // Einstellungen › Darstellung schaltet über dieses Ereignis um
@@ -256,6 +261,9 @@ function Shell() {
             <Route path="/entdecken/sprecher" element={gate('discover', gate('ratings', <DiscoverPage tab="voices" />))} />
             <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
             <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
+            <Route path="/hoeren/wartet" element={gate('listen', <WaitingPage />)} />
+            <Route path="/hoeren/vorschlaege" element={gate('listen', <SuggestionsPage />)} />
+            <Route path="/hoeren/regale" element={gate('listen', <ShelvesPage />)} />
             <Route path="/stelle/:token" element={gate('listen', <SharePage />)} />
             <Route path="/weiterhoeren/:id" element={gate('listen', <ResumePage />)} />
             <Route path="/to-read" element={<Navigate to="/hoeren" replace />} />

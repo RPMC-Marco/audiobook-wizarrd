@@ -28,10 +28,10 @@ const STATE: Record<string, [string, string]> = {
 
 /** Alle Schalter der Automatik nach Thema; Name und Wirkung stehen auf der Themenseite. Aufgabe: Schlüssel des Laufs (für Fehler). */
 export const SWITCHES: { place: PlaceKey; items: { sw: SwitchKey; label: string; task: string }[] }[] = [
-  { place: 'bibliothek', items: [{ sw: 'auto_import', label: t('Bestandene Bücher selbst ablegen'), task: 'verify' }, { sw: 'auto_abs_match', label: t('Nach der Ablage in Audiobookshelf matchen'), task: 'abs_match' }] },
+  { place: 'bibliothek', items: [{ sw: 'auto_import', label: t('Bestandene Bücher selbst ablegen'), task: 'verify' }, { sw: 'auto_abs_lists', label: t('Wiedergabelisten in Audiobookshelf abbilden'), task: 'abs_lists' }, { sw: 'auto_abs_match', label: t('Nach der Ablage in Audiobookshelf matchen'), task: 'abs_match' }] },
   { place: 'laden', items: [
     { sw: 'auto_search', label: t('Automatische Suche'), task: 'auto' }, { sw: 'auto_upgrade', label: t('Qualitäts-Upgrade'), task: 'upgrade' },
-    { sw: 'auto_ebook_listening', label: t('E-Books zu gehörten Serien und To Read'), task: 'ebook_auto' }, { sw: 'auto_ebook', label: t('E-Books zu allen übrigen Hörbüchern'), task: 'ebook_auto' },
+    { sw: 'auto_ebook_listening', label: t('E-Books zu gehörten Serien und Wiedergabelisten'), task: 'ebook_auto' }, { sw: 'auto_ebook', label: t('E-Books zu allen übrigen Hörbüchern'), task: 'ebook_auto' },
     { sw: 'auto_ebook_upcoming', label: t('E-Books vorab zu angekündigten Bänden'), task: 'ebook_auto' }, { sw: 'auto_cleanup', label: t('Download-Reste aufräumen'), task: 'cleanup' },
   ] },
   { place: 'bestand', items: [

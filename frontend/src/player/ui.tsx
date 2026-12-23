@@ -43,8 +43,8 @@ const ago = (at: number) => {
   return s < 60 ? t('vor {{n}} s', { n: s }) : t('vor {{n}} min', { n: Math.round(s / 60) })
 }
 
-/** Mittlere Farbe des Covers für den Hintergrund des Players. */
-function useCoverColor(src: string | null) {
+/** Farbe des Covers für den Hintergrund: im Player die mittlere, mit vivid die kräftigste (für grosse Farbflächen). */
+export function useCoverColor(src: string | null, vivid = false) {
   const [rgb, setRgb] = useState<string | null>(null)
   useEffect(() => {
     if (!src) { setRgb(null); return }
@@ -59,12 +59,30 @@ function useCoverColor(src: string | null) {
         let r = 0, gr = 0, b = 0
         for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2] }
         const n = d.length / 4
+        if (vivid) { setRgb(vividOf(d)); return }
         setRgb(`${Math.round(r / n)}, ${Math.round(gr / n)}, ${Math.round(b / n)}`)
       } catch { setRgb(null) }
     }
     img.src = src
-  }, [src])
+  }, [src, vivid])
   return rgb
+}
+
+/** Häufigster kräftiger Farbton: Pixel nach Farbton sammeln, gesättigte zählen mehr. Die Ecke rechts unten zählt nicht,
+ *  dort klebt bei vielen Covern das gelbe Band von Audible. */
+function vividOf(d: Uint8ClampedArray): string | null {
+  const bins = Array.from({ length: 12 }, () => [0, 0, 0, 0])
+  for (let i = 0; i < d.length; i += 4) {
+    const at = i / 4
+    if (at % 12 + Math.floor(at / 12) >= 15) continue
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]], hi = Math.max(r, g, b), c = hi - Math.min(r, g, b)
+    if (c < 12) continue
+    const hue = hi === r ? ((g - b) / c + 6) % 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4
+    const bin = bins[Math.floor(hue * 2) % 12]
+    bin[0] += c * r; bin[1] += c * g; bin[2] += c * b; bin[3] += c
+  }
+  const top = bins.reduce((a, b) => b[3] > a[3] ? b : a)
+  return top[3] ? top.slice(0, 3).map(v => Math.round(v / top[3])).join(', ') : null
 }
 
 function chapterOf(st: PlayerState) {
@@ -138,7 +156,9 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
     }
   }, [])
   const { h, swiping } = pull
-  return (
+  // Am Seitenende eingehängt: In der Seite selbst läge das Blatt unter Miniplayer und Leiste, und die Einblendung der
+  // Seite (transform) machte aus «am Bildschirm unten» «am Ende der Seite unten».
+  return createPortal(
     <div className={`fixed inset-0 z-[60] flex items-end justify-center bg-black/55 sm:items-center sm:p-4 ${leaving ? 'anim-fade-out' : 'anim-fade'}`} onClick={close}
       style={dy !== null ? { opacity: 1 - Math.min(1, dy / h) * 0.8, transition: swiping ? 'none' : 'opacity .22s ease' } : undefined}>
       <div ref={panel} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onAnimationEnd={e => { if (e.target === e.currentTarget) setShown(true) }}
@@ -151,7 +171,8 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
         </div>
         <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -523,7 +544,7 @@ function MoreSheet({ st, open, onClose, onRead, onPopOut }: { st: PlayerState; o
 // ---------- Als Nächstes ----------
 
 interface NextEntry { key: string; series: string | null; cover: string | null; next_series?: boolean; book: { id: number; title: string; sequence: string | null; runtime_min: number | null; state: string; abs_item_id: string | null } }
-/** Läuft ein Buch, kommen zuerst seine weiteren Bände, sonst die Liste von «To Read». */
+/** Läuft ein Buch, kommen zuerst seine weiteren Bände, sonst die aktuelle Wiedergabeliste. */
 export function useNext(bookId: number | null) {
   const d = useData<{ next: NextEntry[] }>(bookId ? `/player/book/${bookId}/queue` : '/toread', 60000, true)
   return { ...d, list: (d.data?.next ?? []).filter(x => x.book.state === 'owned' && x.book.abs_item_id) }
@@ -654,7 +675,7 @@ function QueueDrawer({ next, loading, onPlay }: { next: NextEntry[]; loading: bo
             <span className="shrink-0 text-[0.6875rem] uppercase tracking-wider text-faint">{t('Als Nächstes')}</span>
             {/* Zugezogen: der nächste Titel; offen steht er ohnehin in der Liste */}
             <span className="min-w-0 flex-1 truncate font-medium transition-opacity duration-200" style={{ opacity: 1 - p }}>
-              {first ? (first.next_series ? `${t('Nächste Serie')}: ${first.series ?? first.book.title}` : nextLabel(first)) : loading ? '' : t('Nichts weiter auf To Read.')}
+              {first ? (first.next_series ? `${t('Nächste Serie')}: ${first.series ?? first.book.title}` : nextLabel(first)) : loading ? '' : t('Nichts weiter auf der Liste.')}
             </span>
           </span>
         </button>

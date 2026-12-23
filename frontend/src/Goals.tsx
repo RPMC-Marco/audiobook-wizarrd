@@ -1,8 +1,9 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { CalendarCheck, Target, Trash2 } from 'lucide-react'
 import { api, fmtDate, useData } from './api'
-import { Cover, ErrorBox } from './ui'
+import { Cover, ErrorBox, roundBtn, rowBtn, type Look } from './ui'
 import { Sheet } from './player/ui'
 import { locale, t } from './i18n'
 
@@ -80,18 +81,20 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
 
 /** Knopf «Zieldatum» für ein Buch oder eine Serie; nur sichtbar, wenn das Tagespensum eingeschaltet ist.
  *  Braucht einen GoalsProvider darüber. */
-export function GoalButton({ kind, id, title, className = '' }: { kind: 'book' | 'series'; id: number; title: string; className?: string }) {
+export function GoalButton({ kind, id, title, className = '', look = 'button' }: { kind: 'book' | 'series'; id: number; title: string; className?: string; look?: Look }) {
   const { data, reload } = useContext(GoalsCtx)
   const [open, setOpen] = useState(false)
   if (!data?.show) return null
   const mine = data.goals.find(g => g.kind === kind && g.ref === id)
+  const text = mine ? t('Ziel: {{v0}}', { v0: fmtDate(mine.target) }) : t('Zieldatum')
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}
-        className={`inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm hover:border-accent ${className}`}>
-        <CalendarCheck size={15} aria-hidden />{mine ? t('Ziel: {{v0}}', { v0: fmtDate(mine.target) }) : t('Zieldatum')}
+      <button type="button" onClick={() => setOpen(true)} title={look === 'icon' ? text : undefined} aria-label={look === 'icon' ? text : undefined}
+        className={look === 'icon' ? `${roundBtn} ${mine ? 'text-accent!' : ''}` : look === 'row' ? rowBtn : `inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm hover:border-accent ${className}`}>
+        <CalendarCheck size={look === 'button' ? 15 : 20} aria-hidden className={look === 'row' && mine ? 'text-accent' : ''} />{look !== 'icon' && text}
       </button>
-      {open && <GoalSheet kind={kind} id={id} title={title} current={mine?.target} onClose={() => setOpen(false)} onSaved={reload} />}
+      {/* Ausserhalb eines Blatts, in dem der Knopf steht: sonst zöge ein Wisch beide mit */}
+      {open && createPortal(<GoalSheet kind={kind} id={id} title={title} current={mine?.target} onClose={() => setOpen(false)} onSaved={reload} />, document.body)}
     </>
   )
 }

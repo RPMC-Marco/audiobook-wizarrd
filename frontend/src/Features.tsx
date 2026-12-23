@@ -10,7 +10,7 @@ interface State { features: Features; hint: boolean }
 
 export const FEATURE_TEXT: Record<Feature, { label: string; hint: string }> = {
   authors: { label: t('Autoren'), hint: t('Autorenseiten mit allen Serien und Büchern eines Autors.') },
-  listen: { label: t('Hören'), hint: t('Eigener Player im Browser und in der Android-App, To Read und Weiterempfehlen.') },
+  listen: { label: t('Hören'), hint: t('Eigener Player im Browser und in der Android-App, Wiedergabelisten und Weiterempfehlen.') },
   discover: { label: t('Entdecken'), hint: t('Vorschläge «Für dich», weitere Serien deiner Autoren und Audible-Toplisten. Holt dafür Genres von Goodreads.') },
   ratings: { label: t('Bewertungen'), hint: t('Sterne für gehörte Bücher und die Topliste je Tag.') },
   history: { label: t('Hörverlauf'), hint: t('Wer wann was gehört hat und der Jahresrückblick. Liest dafür die Hörsitzungen aus Audiobookshelf.') },

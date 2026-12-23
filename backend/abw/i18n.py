@@ -191,7 +191,7 @@ def needed(to: str | None = None, date_order: str | None = None) -> bool:
 # Titel, Autoren und Serien stehen in anderen Feldern und bleiben unberührt.
 FIELDS = {"name", "description", "message", "text", "error", "why", "hint", "progress", "reason", "detail", "note",
           "weekday", "labels", "label", "plan_text", "status_text", "sync_error",
-          "genres", "tags", "tag", "best_why", "asin_why", "problems", "errors"}
+          "genres", "tags", "tag", "best_why", "asin_why", "problems", "errors", "blocked"}
 
 
 def tr_tree(obj, to: str | None = None, date_order: str | None = None):
