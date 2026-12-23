@@ -88,7 +88,7 @@ export function FolderForm({ cfg, onSaved, saveLabel = t('Speichern'), bar, bare
       <div className="mt-3">
         <label htmlFor="cfg-FOLDER_REPLACE" className="mb-1 block text-sm font-semibold">{t('Zeichen ersetzen')}</label>
         <textarea id="cfg-FOLDER_REPLACE" rows={2} className="w-full rounded-lg border border-line bg-bg px-3 py-2 font-mono text-sm" value={replace}
-          onChange={e => setReplace(e.target.value)} placeholder="???=Fragezeichen" spellCheck={false} autoComplete="off" />
+          onChange={e => setReplace(e.target.value)} placeholder={`???=${t('Fragezeichen')}`} spellCheck={false} autoComplete="off" />
         <span className="block text-xs text-muted">{t('Eine Ersetzung je Zeile, vor dem Entfernen unzulässiger Zeichen: «???=Fragezeichen» macht aus «Die drei ???» «Die drei Fragezeichen» statt «Die drei». Leer: wie bisher.')}</span>
       </div>
       <div className="mt-4 rounded-lg bg-surface-2 p-3 text-sm" aria-live="polite">

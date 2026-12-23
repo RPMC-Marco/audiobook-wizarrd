@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.34.1-d23a63)
+![Version](https://img.shields.io/badge/version-0.35.0-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -23,7 +23,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 <img src="docs/screenshots/series.png?v=0.17.0" alt="Series overview" width="900">
 
-<img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200">
+<img src="docs/screenshots/m-listen.png?v=0.35.0" alt="Listen" width="200"> <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200">
 
 </div>
 
@@ -95,7 +95,7 @@ overview of what needs you with every automation switch, review, and one page pe
   **estimated finish date** based on your own listening pace. The default list fills itself – finish a volume and the series moves up with
   the next one. When you add something, ABW asks which list. Each list can keep finished books or apply only at certain times
 - **Suggestions per playlist:** each extra list gets its own, based only on what is on it or was heard from it – so the list you share with
-  someone doesn't change *Discover*, and the other way round
+  someone or fall asleep to doesn't change *Discover*, and the other way round
 - **Mirrored to Audiobookshelf:** every list can also appear there as a playlist with the single volumes in the same order (one per library).
   ABW is in charge: changes made there are reset and pointed out to you. Playlists you created in Audiobookshelf yourself are never touched
 - Overview and lists come from the device cache first, so they are there instantly, then refresh quietly
@@ -329,19 +329,19 @@ All screenshots use demo data with made-up users (library and admin pages are fr
 
 | Listen | Player | Next | Sleep timer |
 |---|---|---|---|
-| <img src="docs/screenshots/m-listen.png?v=0.10.22" alt="Listen overview" width="200"> | <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> | <img src="docs/screenshots/m-next.png?v=0.10.22" alt="Next volumes" width="200"> | <img src="docs/screenshots/m-sleep.png?v=0.10.22" alt="Sleep timer" width="200"> |
+| <img src="docs/screenshots/m-listen.png?v=0.35.0" alt="Listen overview" width="200"> | <img src="docs/screenshots/m-player.png?v=0.10.22" alt="Player" width="200"> | <img src="docs/screenshots/m-next.png?v=0.10.22" alt="Next volumes" width="200"> | <img src="docs/screenshots/m-sleep.png?v=0.10.22" alt="Sleep timer" width="200"> |
 | **History of a book** | **"Fell asleep?"** | **Read along** | **More** |
 | <img src="docs/screenshots/m-history.png?v=0.10.22" alt="Listening sessions of a book" width="200"> | <img src="docs/screenshots/m-slept.png?v=0.10.22" alt="Fell asleep?" width="200"> | <img src="docs/screenshots/m-readalong.png?v=0.10.22" alt="Read along" width="200"> | <img src="docs/screenshots/m-more.png?v=0.10.22" alt="More actions" width="200"> |
-| **Offline downloads** | **A shared moment** | | |
-| <img src="docs/screenshots/m-downloads.png?v=0.10.22" alt="Downloads" width="200"> | <img src="docs/screenshots/m-share.png?v=0.10.22" alt="Shared moment" width="200"> | | |
+| **Offline downloads** | **A shared moment** | **A second playlist** | **Suggestions for that playlist** |
+| <img src="docs/screenshots/m-downloads.png?v=0.10.22" alt="Downloads" width="200"> | <img src="docs/screenshots/m-share.png?v=0.10.22" alt="Shared moment" width="200"> | <img src="docs/screenshots/m-lists.png?v=0.35.0" alt="Bedtime playlist" width="200"> | <img src="docs/screenshots/m-suggest.png?v=0.35.0" alt="Suggestions for the Bedtime playlist" width="200"> |
 
 ### On the desktop
 
 | Player with chapters, bookmarks and *Next* | Listen |
 |---|---|
-| <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.17.0" alt="Listen overview" width="440"> |
+| <img src="docs/screenshots/player.png?v=0.10.22" alt="Player on the desktop" width="440"> | <img src="docs/screenshots/listen.png?v=0.35.0" alt="Listen overview" width="440"> |
 | **Series detail** | **Recommend to other users** |
-| <img src="docs/screenshots/detail.png?v=0.17.0" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.17.0" alt="Recommend" width="440"> |
+| <img src="docs/screenshots/detail.png?v=0.35.0" alt="Series detail" width="440"> | <img src="docs/screenshots/recommend.png?v=0.35.0" alt="Recommend" width="440"> |
 | **Who may recommend to whom (admin)** | **Discover: for you** |
 | <img src="docs/screenshots/rec-rules.png?v=0.17.0" alt="Recommendation rules" width="440"> | <img src="docs/screenshots/foryou.png?v=0.17.0" alt="For you" width="440"> |
 | **Discover: top lists** | **Rate what you heard** |
@@ -367,7 +367,7 @@ All screenshots use demo data with made-up users (library and admin pages are fr
 
 | Library | Series detail | For you | Rate |
 |---|---|---|---|
-| <img src="docs/screenshots/m-series.png?v=0.17.0" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.17.0" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.17.0" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
+| <img src="docs/screenshots/m-series.png?v=0.17.0" alt="Library on the phone" width="200"> | <img src="docs/screenshots/m-detail.png?v=0.35.0" alt="Series detail on the phone" width="200"> | <img src="docs/screenshots/m-foryou.png?v=0.17.0" alt="For you on the phone" width="200"> | <img src="docs/screenshots/m-rate.png?v=0.10.22" alt="Rate on the phone" width="200"> |
 | **Notifications** | **Listening history** | **Statistics** | **Year in review** |
 | <img src="docs/screenshots/m-notifications.png?v=0.17.0" alt="Notifications on the phone" width="200"> | <img src="docs/screenshots/m-listening.png?v=0.10.22" alt="Listening history on the phone" width="200"> | <img src="docs/screenshots/m-stats.png?v=0.17.0" alt="Statistics on the phone" width="200"> | <img src="docs/screenshots/m-wrapped.png?v=0.17.0" alt="Year in review on the phone" width="200"> |
 | **Invitation for new members** | **App guide with one-tap sign-in** | **Settings** | **Admin overview** |
@@ -375,7 +375,7 @@ All screenshots use demo data with made-up users (library and admin pages are fr
 
 ### Dark design
 
-<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.17.0" alt="Series detail in the dark design" width="880"></p>
+<p align="center"><img src="docs/screenshots/dark-detail.png?v=0.35.0" alt="Series detail in the dark design" width="880"></p>
 
 ---
 

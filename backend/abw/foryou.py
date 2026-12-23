@@ -101,8 +101,9 @@ def _names(text: str | None) -> set[str]:
     return {db.norm(n) for n in re.split(r",|;|&| and | und | et ", text or "") if db.norm(n)}
 
 
-def _groups(user_id: int) -> list[dict]:
+def _groups(user_id: int, everything: bool = False) -> list[dict]:
     """Alles, was ein Benutzer angefangen oder gehört hat, je Serie (Fassung) oder Einzelbuch, mit Gewicht.
+    Ohne das, was nur über andere Listen als die Standardliste lief (`lists.elsewhere`); mit `everything` alles.
 
     - Je gehörtem Band steigt das Gewicht (fertig = 1, ab einem Viertel angehört = ½), abgeflacht: 1 + log2(Anzahl).
     - Nur ein angefangener, nicht fertiger Band einer Serie zählt nicht; ein Einzelbuch zählt nur fertig gehört.
@@ -114,8 +115,9 @@ def _groups(user_id: int) -> list[dict]:
     - Sterne: Durchschnitt der bewerteten Bände. Ab 2,5 Sterne Faktor 0,75–1,5; darunter wird die
       Serie ein Gegensignal (2 Sterne −0,5, 1 Stern −1).
     """
-    from . import ratings
+    from . import lists, ratings
     c = db.conn()
+    skip = set() if everything else lists.elsewhere(user_id)
     stars = ratings.stars_of(user_id)
     rows = c.execute(
         "SELECT b.id, b.asin, b.lang, b.title, b.author, b.narrator, b.edition_id, e.series_id, e.name series,"
@@ -123,6 +125,8 @@ def _groups(user_id: int) -> list[dict]:
         " WHERE p.user_id=? AND (p.finished=1 OR p.progress > 0) ORDER BY p.updated DESC", (user_id,)).fetchall()
     groups: dict = {}
     for r in rows:
+        if r["id"] in skip:
+            continue
         key = ("e", r["edition_id"]) if r["edition_id"] else ("b", r["id"])
         g = groups.setdefault(key, {"name": r["series"] or r["title"], "series": bool(r["edition_id"]), "edition_id": r["edition_id"],
                                     "series_id": r["series_id"], "finished": 0, "partial": 0, "last": r["updated"],

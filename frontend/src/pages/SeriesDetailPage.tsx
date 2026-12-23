@@ -13,7 +13,7 @@ import { pickLibrary } from '../Watch'
 import { GoalButton } from '../Goals'
 import { BookRow, SEARCHABLE } from '../BookRow'
 import { shortTitles } from '../shortTitles'
-import { t, uiLang } from '../i18n'
+import { t, uiLang, volWord } from '../i18n'
 import { play, usePlayer } from '../player/store'
 import { openPlayer } from '../player/host'
 import { Sheet, useCoverColor } from '../player/ui'
@@ -42,7 +42,7 @@ function Candidates({ lang, items, sid, onChange }: { lang: Lang; items: Candida
                 <Cover src={c.cover_url} alt={c.series_title} />
                 <div className="space-y-2 p-2.5">
                   <p className="line-clamp-2 min-h-10 text-sm font-semibold leading-snug">{c.series_title}</p>
-                  <p className="text-xs text-muted">{c.book_count} {c.book_count === 1 ? t('Band') : t('Bände')}</p>
+                  <p className="text-xs text-muted">{c.book_count} {volWord(c.book_count)}</p>
                   {c.likely && <p className="text-xs font-semibold" style={{ color: 'var(--ok)' }} title={t('Die einzige Serie dieses Autors, die in beiden Sprachen noch keine zweite Fassung hat')}>{t('Passt wahrscheinlich')}</p>}
                   <button type="button" onClick={() => link(c)} disabled={busy !== null}
                     className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line text-xs font-semibold hover:border-accent hover:text-accent disabled:opacity-50">
@@ -167,7 +167,7 @@ function EditionPicker({ eds, cur, onPick, children }: { eds: Edition[]; cur: Ed
             <span className={`block min-w-0 ${two ? '' : 'mt-2'}`}>
               <span className={`line-clamp-2 text-sm font-semibold leading-tight ${two ? '' : 'min-h-[2.2em]'}`}>{readerOf(e) ?? e.name}</span>
               {few && <span className="block truncate text-[0.8125rem] text-muted">{langName(e.lang)}</span>}
-              <span className="tabular block truncate text-[0.8125rem] text-muted">{e.audible_asin && e.owned < e.total ? t('{{v0}} von {{v1}}', { v0: e.owned, v1: e.total }) : `${e.owned} ${e.owned === 1 ? t('Band') : t('Bände')}`}</span>
+              <span className="tabular block truncate text-[0.8125rem] text-muted">{e.audible_asin && e.owned < e.total ? t('{{v0}} von {{v1}}', { v0: e.owned, v1: e.total }) : `${e.owned} ${volWord(e.owned)}`}</span>
             </span>
           </button>
         ))}
@@ -205,7 +205,7 @@ function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload
   const post = (path: string, body?: object) => api(path, { method: 'POST', body: body && JSON.stringify(body) })
   const ebooks = () => run('ebooks', async () => {
     const r = await api<{ total: number }>(`/series/${s.id}/ebooks`, { method: 'POST' })
-    setMsg(r.total ? t('EPUB-Suche läuft im Hintergrund für {{v0}} {{v1}}. Sichere Treffer werden geladen, geprüft und in den Buchordner gelegt.', { v0: r.total, v1: r.total === 1 ? t('Band') : t('Bände') }) : t('Alle vorhandenen Bände haben schon ein EPUB oder es lädt gerade.'))
+    setMsg(r.total ? t('EPUB-Suche läuft im Hintergrund für {{v0}} {{v1}}. Sichere Treffer werden geladen, geprüft und in den Buchordner gelegt.', { v0: r.total, v1: volWord(r.total) }) : t('Alle vorhandenen Bände haben schon ein EPUB oder es lädt gerade.'))
   })
   const unlink = async () => {
     const text = e.extra

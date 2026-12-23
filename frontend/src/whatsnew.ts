@@ -9,6 +9,10 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.35.0', items: [
+      { text: t('«Entdecken» richtet sich nur noch nach dem, was du selbst hörst: Was nur über eine andere Liste lief, etwa «Zum Einschlafen», zählt dort nicht mehr. Die Vorschläge dieser Liste berücksichtigen es weiterhin.') },
+      { text: t('Rund 50 englische und französische Kurztexte sagen jetzt das Richtige, zum Beispiel in der Statistik, im Hörverlauf und bei den Benutzern.') },
+    ] },
     { version: '0.34.1', items: [
       { text: t('Übersetzungen ergänzt: Einige Hinweise erschienen auch auf Englisch oder Französisch noch auf Deutsch, zum Beispiel beim Vormerken neuer Titel und in der E-Book-Suche.') },
     ] },

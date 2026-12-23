@@ -93,3 +93,42 @@ def test_wer_gerade_geaendert_hat_wird_zuerst_abgeglichen(base, monkeypatch):
     listmirror._dirty.add(2)
     listmirror.run()
     assert order == [2, 3, 1] and not listmirror._dirty
+
+
+def _namen():
+    return {s["name"] for s in foryou.sources(1)}
+
+
+def test_entdecken_laesst_weg_was_nur_ueber_andere_listen_lief(base):
+    c, eid, ids, single, lid = base
+    toread.add(1, "edition", eid, list_id=lid)
+    c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2099-12-01T00:00:00+00:00')", (ids[0],))
+    c.execute("INSERT INTO user_progress VALUES(1,?,1,1,'2099-12-01T00:00:00+00:00')", (single,))
+    assert _namen() == {"Drachenhort", "Einzelstück"}
+    toread.on_finished(c, 1, {ids[0], single})
+    assert lists.elsewhere(1) == {ids[0]} and _namen() == {"Einzelstück"}
+    # auch der angefangene zweite Band zählt nicht, weder dafür noch als abgebrochen
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.3,0,'2099-12-02T00:00:00+00:00')", (ids[1],))
+    assert lists.elsewhere(1) == {ids[0], ids[1]}
+    # die Liste selbst rechnet weiter damit
+    assert listfit.suggestions(1, lid)["based_on"] == ["Drachenhort"]
+    # gelöscht: bleibt trotzdem draussen, auch wenn ein anderer Benutzer dasselbe Buch so gehört hat
+    c.execute("INSERT INTO playlist_heard VALUES(-2,2,?,'2026-12-01')", (ids[0],))
+    lists.delete(1, lid)
+    assert lists.elsewhere(1) == {ids[0]} and lists.elsewhere(2) == {ids[0]}
+
+
+def test_entdecken_zaehlt_was_auch_auf_der_standardliste_steht_oder_vorher_begonnen_wurde(base):
+    c, eid, ids, single, lid = base
+    c.execute("INSERT INTO user_progress VALUES(1,?,0.5,0,'2020-01-01T00:00:00+00:00')", (ids[0],))
+    toread.add(1, "edition", eid, list_id=lid)
+    assert lists.elsewhere(1) == set()  # begonnen, bevor die Serie auf die Liste kam
+    c.execute("UPDATE user_progress SET updated='2099-12-01T00:00:00+00:00'")
+    assert lists.elsewhere(1) == {ids[0]}
+    toread.add(1, "edition", eid, list_id=lists.std(1))
+    assert lists.elsewhere(1) == set()
+    # wird die andere Liste zur Standardliste, zählt ihr Gehörtes
+    c.execute("INSERT INTO playlist_heard VALUES(?,1,?,'2026-12-01')", (lid, single))
+    assert lists.elsewhere(1) == {single}
+    lists.update(1, lid, {"std": True})
+    assert lists.elsewhere(1) == set()

@@ -36,7 +36,7 @@ export function NoteRow({ n, onOpen }: { n: Note; onOpen?: () => void }) {
         </span>
         {n.body && <span className="mt-0.5 block break-words text-sm text-muted">{n.body}</span>}
       </span>
-      {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent-strong" aria-label="ungelesen" />}
+      {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent-strong" aria-label={t('ungelesen')} />}
     </>
   )
   const cls = 'flex w-full items-start gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-surface-2'

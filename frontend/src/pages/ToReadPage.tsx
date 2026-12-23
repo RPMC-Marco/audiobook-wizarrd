@@ -6,7 +6,7 @@ import { api, fmtDate, fmtDateTime, fmtSeriesSize, useData, type BookState } fro
 import { Badge, Cover, Empty, ErrorBox, LangTag, Page, roundBtn, SkeletonGrid } from '../ui'
 import { listName, useLists, type PlayList } from '../Lists'
 import { ShelvesSection } from '../Shelves'
-import { locale, t } from '../i18n'
+import { locale, t, volWord } from '../i18n'
 import { play as startPlayer } from '../player/store'
 import { openPlayer } from '../player/host'
 import { audibleUrl } from '../session'
@@ -314,7 +314,7 @@ export function RecommendDialog({ book, onClose, onSent }: { book: Heard; onClos
     <div className="anim-fade fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rec-title" onClick={e => e.stopPropagation()}
         className="anim-rise w-full max-w-sm rounded-2xl border border-line bg-surface p-4 shadow-2xl">
-        <h2 id="rec-title" className="text-base font-semibold">«{what}{t('» weiterempfehlen')}</h2>
+        <h2 id="rec-title" className="text-base font-semibold">{t('«{{v0}}» weiterempfehlen', { v0: what })}</h2>
         <p className="mt-1 text-sm text-muted">{book.series ? t('Die Serie erscheint') : t('Das Buch erscheint')} {t('bei den gewählten Benutzern unter «Hören».')}</p>
         {users.error && <ErrorBox message={users.error} plain />}
         {users.data && users.data.length === 0 && <p className="mt-3 text-sm text-muted">{t('Es gibt keine anderen Benutzer in ABW.')}</p>}
@@ -384,7 +384,7 @@ function RecommendTab() {
               <p className="truncate text-sm font-semibold">
                 {b.series_id ? <Link to={`/serie/${b.series_id}`} className="hover:text-accent">{b.series ?? b.title}</Link> : b.series ?? b.title}
               </p>
-              <p className="truncate text-xs text-muted">{[b.author, b.series && t('{{v0}} {{v1}} gehört', { v0: b.count, v1: b.count === 1 ? t('Band') : t('Bände') }), b.series && b.series_books && t('Serie: {{v0}}', { v0: fmtSeriesSize(b.series_books, b.series_hours ? b.series_hours * 60 : null) })].filter(Boolean).join(' · ')}</p>
+              <p className="truncate text-xs text-muted">{[b.author, b.series && t('{{v0}} {{v1}} gehört', { v0: b.count, v1: volWord(b.count) }), b.series && b.series_books && t('Serie: {{v0}}', { v0: fmtSeriesSize(b.series_books, b.series_hours ? b.series_hours * 60 : null) })].filter(Boolean).join(' · ')}</p>
               <p className="truncate text-xs text-faint">
                 {t('Zuletzt')}{' '}{b.series && b.sequence ? t('Band {{v0}} ', { v0: b.sequence }) : ''}{t('gehört')}{' '}{fmtDateTime(b.finished_at)}{b.sent_to.length > 0 ? t(' · empfohlen an {{v0}}', { v0: b.sent_to.join(', ') }) : ''}
                 {choose && b.blocked.length > 0 && t(' · nicht möglich bei {{v0}}', { v0: b.blocked.map(x => x.name).join(', ') })}

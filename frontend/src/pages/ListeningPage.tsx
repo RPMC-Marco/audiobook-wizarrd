@@ -221,7 +221,7 @@ export default function ListeningPage() {
             <ul className="rounded-xl border border-line bg-surface">
               {d.books.slice(0, 10).map(b => (
                 <BookLine key={b.item_id} b={b}
-                  sub={d.user ? (b.finished ? 'beendet' : b.progress ? t('{{v0}} gehört', { v0: pct(b.progress) }) : undefined) : b.listeners.join(', ')}
+                  sub={d.user ? (b.finished ? t('beendet') : b.progress ? t('{{v0}} gehört', { v0: pct(b.progress) }) : undefined) : b.listeners.join(', ')}
                   right={<>{fmtDur(b.seconds)}<span className="block text-xs text-faint">{b.sessions} {b.sessions === 1 ? t('Sitzung') : t('Sitzungen')}</span></>} />
               ))}
             </ul>

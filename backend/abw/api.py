@@ -3521,10 +3521,11 @@ def discover_authors(request: Request):
     weight = Counter()
     names = {}
     prog = progress_of(me(request)["id"])
+    elsewhere = lists.elsewhere(me(request)["id"])  # nur über andere Listen gehört: zählt nicht als eigener Geschmack
     for b in c.execute("SELECT id, author FROM book WHERE owned=1 AND author IS NOT NULL"):
         n = abs_mod.primary_author(b["author"])
         names[db.norm(n)] = n
-        weight[db.norm(n)] += 1 + 2 * prog.get(b["id"], (None, False))[1]
+        weight[db.norm(n)] += 1 + 2 * (prog.get(b["id"], (None, False))[1] and b["id"] not in elsewhere)
     watch = {r["asin"] for r in c.execute("SELECT asin FROM watchlist")}
     rows = c.execute(
         "SELECT * FROM author_catalog WHERE book_count >= 2 AND series_asin NOT IN (SELECT audible_asin FROM edition WHERE audible_asin IS NOT NULL)").fetchall()

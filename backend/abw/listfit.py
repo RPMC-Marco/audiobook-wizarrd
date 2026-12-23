@@ -1,6 +1,6 @@
 """Vorschläge für eine einzelne Wiedergabeliste, etwa eine zum Einschlafen oder für gemeinsames Hören.
 
-«Für dich» (foryou.py) nimmt alles, was jemand je gehört hat. Hier zählt nur, was auf der Liste steht oder von ihr gehört
+«Für dich» (foryou.py) nimmt alles, was jemand gehört hat, ausser über solche Listen. Hier zählt nur, was auf der Liste steht oder von ihr gehört
 wurde (Tabelle playlist_heard). Weil das oft nur ein, zwei Serien sind, kommen die Vorschläge aus drei Quellen:
 - «Hörer mochten auch» zu diesen Serien, ohne andere Ausgaben derselben Geschichte,
 - dasselbe zu den besten Treffern daraus, solange die erste Runde zu wenig bringt,
@@ -40,7 +40,7 @@ def sources(user_id: int, list_id: int) -> list[dict]:
     """Die Serien der Liste mit Gewicht: gehörte wie bei «Für dich», noch nicht gehörte zählen einfach."""
     eds, books = scope(user_id, list_id)
     c, out, seen = db.conn(), [], set()
-    for g in foryou._groups(user_id):
+    for g in foryou._groups(user_id, everything=True):
         ref = ("e", g["edition_id"]) if g["edition_id"] else ("b", next((r["id"] for r in c.execute(
             "SELECT id FROM book WHERE asin=? AND edition_id IS NULL", (g["books"][0]["asin"],)) if r["id"] in books), None)) if g["books"] else None
         if not ref or ref[1] not in (eds if ref[0] == "e" else books):

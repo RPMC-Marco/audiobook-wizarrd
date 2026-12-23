@@ -37,6 +37,9 @@ document.documentElement.lang = i18next.language
 /** Text übersetzen. Platzhalter: t('{{n}} Bände', { n }) */
 export const t = (text: string, vars?: Record<string, unknown>): string => (vars ? i18next.t(text, vars as never) : i18next.t(text)) as string
 
+/** «Band» oder «Bände» nach einer Zahl: auf Englisch und Französisch klein («8 volumes»), anders als in Überschriften */
+export const volWord = (n: number): string => { const w = n === 1 ? t('Band') : t('Bände'); return uiLang() === 'de' ? w : w.toLowerCase() }
+
 /** Zahlen- und Datumsformat zur Sprache der Oberfläche */
 export const locale = (): string => ({ de: 'de-CH', en: 'en-GB', fr: 'fr-FR' })[uiLang()]
 

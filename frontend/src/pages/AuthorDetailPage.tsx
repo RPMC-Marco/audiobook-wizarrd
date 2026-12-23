@@ -7,7 +7,7 @@ import { WatchButton } from '../Watch'
 import { FollowButton } from '../Follow'
 import { useAdmin, useLangs } from '../session'
 import { AuthorAliases } from '../AuthorMerge'
-import { t } from '../i18n'
+import { t, volWord } from '../i18n'
 
 interface Cat { lang: string; series_asin: string; series_title: string; book_count: number; cover_url: string | null; series_id: number | null; watched: boolean }
 interface Detail {
@@ -41,7 +41,7 @@ export default function AuthorDetailPage() {
                     <Cover src={c.cover_url} alt={c.series_title} />
                     <div className="flex flex-1 flex-col gap-2 p-3">
                       <p className="line-clamp-2 text-sm font-semibold leading-snug">{c.series_title}</p>
-                      <p className="flex items-center gap-2 text-xs text-muted"><LangTag lang={c.lang} />{c.book_count} {c.book_count === 1 ? t('Band') : t('Bände')}</p>
+                      <p className="flex items-center gap-2 text-xs text-muted"><LangTag lang={c.lang} />{c.book_count} {volWord(c.book_count)}</p>
                       <div className="mt-auto"><WatchButton watched={c.watched} item={{ asin: c.series_asin, lang: c.lang, title: c.series_title, author: a.name, cover_url: c.cover_url, kind: 'series' }} /></div>
                     </div>
                   </li>

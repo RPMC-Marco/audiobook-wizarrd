@@ -155,6 +155,8 @@ def delete(user_id: int, list_id: int) -> None:
     if get(user_id, list_id)["std"]:
         raise ValueError("Die Standardliste lässt sich nicht löschen. Mach zuerst eine andere Liste zur Standardliste.")
     c = db.conn()
+    # Unter der Nummer -Benutzer aufheben, was von ihr gehört wurde: Es soll nach dem Löschen nicht doch unter «Entdecken» zählen (elsewhere)
+    c.execute("INSERT OR IGNORE INTO playlist_heard(list_id, user_id, book_id, at) SELECT -user_id, user_id, book_id, at FROM playlist_heard WHERE list_id=?", (list_id,))
     for t in ("playlist_item", "playlist_heard", "playlist_dismiss"):
         c.execute(f"DELETE FROM {t} WHERE list_id=?", (list_id,))
     c.execute("DELETE FROM playlist WHERE id=?", (list_id,))
@@ -175,6 +177,22 @@ def heard(user_id: int, book_ids) -> None:
         if on:
             lid = last["id"] if last["played"] and last["id"] in on else all_[0]["id"] if all_[0]["id"] in on else min(on)
             c.execute("INSERT OR IGNORE INTO playlist_heard(list_id, user_id, book_id, at) VALUES(?,?,?,?)", (lid, user_id, bid, _now()))
+
+
+def elsewhere(user_id: int) -> set[int]:
+    """Bücher, die nur über andere Listen als die Standardliste liefen: von dort fertig gehört, oder angefangen, seit ihr
+    Eintrag nur dort steht. «Entdecken» und das Geschmacksprofil lassen sie weg (etwa Hörbücher zum Einschlafen)."""
+    c, main = db.conn(), std(user_id)
+    at: dict[int, set] = {}
+    for r in c.execute("SELECT book_id, list_id FROM playlist_heard WHERE user_id=?", (user_id,)):
+        at.setdefault(r["book_id"], set()).add(r["list_id"])
+    out = {b for b, on in at.items() if main not in on}
+    begun: dict[int, list] = {}
+    for r in c.execute("SELECT p.book_id, p.updated, i.list_id, i.added FROM user_progress p JOIN book b ON b.id=p.book_id JOIN playlist_item i"
+                       " ON i.user_id=p.user_id AND ((i.kind='book' AND i.ref_id=b.id) OR (i.kind='edition' AND i.ref_id=b.edition_id))"
+                       " WHERE p.user_id=? AND p.finished=0 AND p.progress>0", (user_id,)):
+        begun.setdefault(r["book_id"], []).append(r)
+    return out | {b for b, rs in begun.items() if all(r["list_id"] != main for r in rs) and any(_utc(r["updated"]) >= _utc(r["added"]) for r in rs)}
 
 
 def forget_user(user_id: int) -> None:
