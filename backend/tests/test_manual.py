@@ -116,3 +116,49 @@ def test_kopie_im_unterordner_ueber_den_elternordner():
     text = "Harry.Potter.by.J.K.Rowling.(Immersive.SFX.Audio).read.by.Jim.Dale 1. The Sorcerer's Stone"
     assert manual.twin(1_200_100_000, 17, [], books, text)["book_id"] == 5
     assert manual.twin(1_200_100_000, 17, [], books, "1. Ganz anderes Buch") is None
+
+
+def test_anderes_buch_gleicher_groesse_ist_keine_kopie():
+    books = [{**_book(7, "The Girl Who Was Taken", None, 1, 1, 300_000_000, "Nina Alvamar", ""), "_a": {"charlie", "donlea"}}]
+    name = "David Lagercrantz - The Girl Who Takes an Eye for an Eye (Simon Vance)"
+    assert manual.twin(301_000_000, 1, manual.suggest(name, books, n=12), books, name) is None
+    # zwei von drei Titelwörtern reichen ohne den Autor auch nicht, mit ihm schon
+    books = [{**_book(8, "The Girl Who Lived", None, 1, 1, 300_000_000, None, ""), "_a": {"christopher", "greyson"}}]
+    assert manual.twin(301_000_000, 1, manual.suggest(name, books, n=12), books, name) is None
+    assert manual.twin(301_000_000, 1, [], books, "Christopher Greyson - Girl Lived")["book_id"] == 8
+
+
+def test_uebernommene_ordner_und_ebooks_gelten_als_vorhanden(tmp_path, monkeypatch):
+    db.init()
+    c = db.conn()
+    entry, lib = tmp_path / "eingang", tmp_path / "lib"
+    _audio(entry / "Uebernommen Test Eins")
+    (entry / "Uebernommen Test Zwei").mkdir()
+    (entry / "Uebernommen Test Zwei" / "x.epub").write_bytes(b"e" * 321)
+    (lib / "Zwei").mkdir(parents=True)
+    (lib / "Zwei" / "Zwei.epub").write_bytes(b"e" * 321)
+    monkeypatch.setattr(manual, "roots", lambda: [("Eingang", entry)])
+    from abw import libraries
+    monkeypatch.setattr(libraries, "root", lambda b: lib)
+    one = c.execute("INSERT INTO book(lang, title, author, owned, rel_path, num_files, size) VALUES('en','Uebernommen Test Eins','A',1,'Eins',1,5)").lastrowid
+    two = c.execute("INSERT INTO book(lang, title, author, owned, rel_path, epub) VALUES('en','Uebernommen Test Zwei','A',1,'Zwei',1)").lastrowid
+    src = entry / "Uebernommen Test Eins"
+    c.execute("INSERT INTO download(book_id, source, indexer, release_title, marker, state, created, updated, origin, origin_sig)"
+              " VALUES(?,'manual','Handimport','R','abw-taken-test','done','2026','2026',?,?)", (one, str(src), manual.signature(src)))
+    try:
+        got = {x["name"]: x["twin"] for x in manual.folders(refresh=True)}
+        assert got["Uebernommen Test Eins"]["book_id"] == one and got["Uebernommen Test Eins"]["taken"]
+        assert got["Uebernommen Test Zwei"]["book_id"] == two
+        # Neue Datei im Ordner, anderes EPUB: beide stehen wieder zur Wahl
+        (src / "02.mp3").write_bytes(b"neu")
+        (entry / "Uebernommen Test Zwei" / "x.epub").write_bytes(b"e" * 400)
+        assert [x["twin"] for x in manual.folders(refresh=True)] == [None, None]
+    finally:
+        c.execute("DELETE FROM download WHERE marker='abw-taken-test'")
+        c.execute("DELETE FROM book WHERE id IN (?,?)", (one, two))
+        manual._cache.update(at=0.0, items=[])
+
+
+def test_aenderungsverlauf_wird_uebersetzt():
+    from abw import api
+    assert api.TRANSLATE.match("/api/journal") and api.TRANSLATE.match("/api/journal/3")

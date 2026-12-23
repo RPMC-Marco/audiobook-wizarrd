@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { EyeOff, Loader2, Search, WandSparkles } from 'lucide-react'
 import { api, fmtDate, langName, langWord, useData, type Book } from '../api'
 import { Chip, Cover, Empty, ErrorBox, LangTag, Page } from '../ui'
 import { SearchDialog } from '../SearchDialog'
+import { EbookMissing } from '../EbookMissing'
 import { useAdmin, useLangs } from '../session'
 import { t } from '../i18n'
 
@@ -34,8 +35,26 @@ function AutoSearch({ e }: { e: Entry }) {
   )
 }
 
-/** Alle fehlenden, schon erschienenen Bände als Liste, neueste zuerst. */
+/** «Fehlend»: Hörbücher (für alle), für Administratoren auch Hörbücher ohne E-Book. */
 export default function MissingPage() {
+  const admin = useAdmin()
+  const [params, setParams] = useSearchParams()
+  const ebooks = admin && params.get('art') === 'ebooks'
+  const tabs = admin && (
+    <div className="mb-4 flex max-w-sm gap-1 rounded-lg border border-line bg-surface p-1" role="group" aria-label={t('Was fehlt')}>
+      {[false, true].map(e => (
+        <button key={String(e)} type="button" aria-pressed={ebooks === e} onClick={() => setParams(e ? { art: 'ebooks' } : {}, { replace: true })}
+          className={`min-h-9 flex-1 rounded-md px-3 text-sm font-medium transition-colors ${ebooks === e ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}>
+          {e ? t('E-Books') : t('Hörbücher')}
+        </button>
+      ))}
+    </div>
+  )
+  return ebooks ? <Page title={t('Fehlend')} subtitle={t('Hörbücher ohne E-Book')}>{tabs}<EbookMissing /></Page> : <MissingAudio tabs={tabs} />
+}
+
+/** Alle fehlenden, schon erschienenen Bände als Liste, neueste zuerst. */
+function MissingAudio({ tabs }: { tabs: ReactNode }) {
   const admin = useAdmin()
   const langs = useLangs()
   const { data, error, loading, reload } = useData<Entry[]>('/missing')
@@ -51,6 +70,7 @@ export default function MissingPage() {
   const list = base.filter(e => group === 'all' || e.group === group)
   return (
     <Page title={t('Fehlend')} subtitle={data ? t('{{v0}} fehlende Bände', { v0: list.length }) : t('Wird geladen')}>
+      {tabs}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <Chip active={group === 'monitored'} onClick={() => setGroup('monitored')} count={count('monitored')}>{t('Überwacht')}</Chip>
         <Chip active={group === 'other_lang'} onClick={() => setGroup('other_lang')} count={count('other_lang')}>{t('Andere Sprache')}</Chip>

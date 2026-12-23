@@ -8,6 +8,7 @@ import time
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -19,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -246,7 +247,7 @@ def public(s: dict, with_books: bool = False, user_id: int | None = None) -> dic
                 "runtime_min": b["runtime_min"], "cover": cover_of(b), "state": st, "abs_item_id": b["abs_item_id"],
                 "size": b["size"], "num_files": b["num_files"], "progress": e["_prog"].get(b["id"], (None, False))[0],
                 "finished": e["_prog"].get(b["id"], (None, False))[1],
-                "added_at": b["added_at"], "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]),
+                "added_at": b["added_at"], "download": dl.get(b["id"]), "epub": bool(b["epub"]), "no_ebook": bool(b["no_ebook"]), "ebook": eb.get(b["id"]),
                 "rating": rated.get(b["id"]), "audible": audible_of(b),
                 "source": {"key": b["src"], "name": fallback.NAMES.get(b["src"], b["src"]), "url": b["src_url"], "date": b["src_date"],
                            "out": bool(b["src_date"]) and b["src_date"] <= date.today().isoformat()} if b["src"] else None,
@@ -345,7 +346,7 @@ def single_groups(user_id: int | None = None, with_books: bool = False) -> dict[
                 "size": b["size"], "num_files": b["num_files"], "progress": prog.get(b["id"], (None, False))[0],
                 "finished": prog.get(b["id"], (None, False))[1], "added_at": b["added_at"] if b["owned"] else b["wanted"],
                 "added_by": None if b["owned"] else users.get(b["wanted_by"]),
-                "download": dl.get(b["id"]), "epub": bool(b["epub"]), "ebook": eb.get(b["id"]), "rating": rated.get(b["id"]),
+                "download": dl.get(b["id"]), "epub": bool(b["epub"]), "no_ebook": bool(b["no_ebook"]), "ebook": eb.get(b["id"]), "rating": rated.get(b["id"]),
                 "audible": audible_of(b), "status_from": "abw" if b["id"] in dl or (auto and not b["owned"]) else None,
             } for b, st in items]
         out[key] = g
@@ -504,6 +505,53 @@ def unlink(sid: int, edition_id: int):
     return {"ok": True}
 
 
+class VersionRule(BaseModel):
+    narrator: str | None = None  # leer = Mehrheit im Bestand
+
+
+class VersionPick(BaseModel):
+    asin: str
+
+
+def _versions(run):
+    """Fehler der Lesungen je Band in Antworten übersetzen."""
+    try:
+        return run()
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"Audible oder Audiobookshelf ist gerade nicht erreichbar: {exc}"[:300]) from exc
+
+
+@app.get("/api/series/{sid}/versions/{edition_id}")
+def series_versions(sid: int, edition_id: int):
+    """Lesungen je Band (Sprecher laut Audible) und der bevorzugte Sprecher der Fassung."""
+    return _versions(lambda: editions.overview(sid, edition_id))
+
+
+@app.post("/api/series/{sid}/versions/{edition_id}")
+def series_versions_rule(sid: int, edition_id: int, body: VersionRule):
+    return _versions(lambda: {"text": editions.set_rule(sid, edition_id, body.narrator)})
+
+
+@app.get("/api/books/{book_id}/versions")
+def book_versions(book_id: int):
+    return _versions(lambda: editions.for_book(book_id))
+
+
+@app.post("/api/books/{book_id}/versions")
+def book_versions_pick(book_id: int, body: VersionPick):
+    """Fehlender Band: diese Ausgabe suchen. Vorhandenes Buch: Angaben auf diese Ausgabe berichtigen."""
+    return _versions(lambda: {"text": editions.choose(book_id, body.asin)})
+
+
+@app.delete("/api/books/{book_id}/versions")
+def book_versions_reset(book_id: int):
+    return _versions(lambda: {"text": editions.unpick(book_id)})
+
+
 class Pair(BaseModel):
     de: int  # übersetzte Fassung (Deutsch oder Französisch); der Name bleibt für bestehende Clients
     en: int  # englisches Original
@@ -609,9 +657,9 @@ def external(request: Request) -> bool:
 # anstossen und ihr Goodreads-Regal verknüpfen. Alles andere (Verwaltung, Schalter, Auswahl von Hand) ist dem Administrator vorbehalten.
 METRICS_PATHS = ("/api/metrics", "/api/metrics.json")
 USER_READ = re.compile(r"^/api/(news|wrapped(/image/[A-Za-z0-9_-]+)?|series(/\d+(/autosearch|/library)?|/sync)?|singles(/[^/]+)?|library/tags|missing|authors(/[^/]+)?|discover/.+|watchlist|calendar(/feed)?|stats|listening|cover/.+|notifications(/prefs)?|follows(/overview)?|me|me/apikeys|me/progress/export|me/goodreads/runs(/\d+)?|notes(/export)?|push|listened"
-                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats)|toread(/keys|/asins|/heard|/users|/picks)?|goals|shelves)$")
+                       r"|player/session/[A-Za-z0-9_-]+/track/\d+|player/book/\d+(/queue|/voice|/sample|/sessions|/download|/ebook-text|/file/\d+)?|player/translate|books/\d+/report|player/offline/plan|player/share/[A-Za-z0-9_-]+(/audio)?|books/\d+/autosearch|ratings/(count|open|mine|tags|stats|narrators)|toread(/keys|/asins|/heard|/users|/picks)?|goals|shelves)$")
 USER_WRITE = re.compile(r"^/api/(news/seen|wrapped/image|series/\d+/autosearch|books/\d+/autosearch|watchlist(/[^/]+)?|follow(/mute)?|notifications/(read|clear|prefs)|push/(subscribe|unsubscribe|test|app)"
-                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/(book|edition)/\d+|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
+                        r"|player/(start|share|translate|session/[A-Za-z0-9_-]+/(sync|close)|book/\d+/(bookmarks(/\d+)?|notes|finished|rate|offline))|notes/\d+|mcp|me/goodreads(/csv|/sync)?|me/prefs|me/progress/restore|me/apikeys(/\d+)?|calendar/feed|books/\d+/(listened|report)|ratings/((book|edition)/\d+|narrator)|toread(/order|/discover|/picks/decide|/recommend|/rec/[eb]\d+|/suggest/\d+|/(book|edition)/\d+)?|goals(/(book|series)/\d+)?|shelves(/\d+|/preview|/order)?)$")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -625,7 +673,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
 TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names|downloads.*|settings|listening|series|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
-                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|authors.*|folders/check.*|asin.*|system/env)$")
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|ebooks|journal.*|authors.*|folders/check.*|asin.*|system/env)$")
 
 
 # Bücher und Serien aus Bibliotheken, die ein Benutzer in Audiobookshelf nicht sieht, gibt es für ihn auch in ABW nicht.
@@ -1877,7 +1925,7 @@ def updates_skip(body: UpdateSkip):
 @app.get("/api/manual")
 def manual_list(refresh: bool = False):
     """Ordner für den Handimport mit Vorschlägen, welches Buch es sein könnte."""
-    return {"roots": [{"name": n, "path": str(p)} for n, p in manual.roots()], "items": manual.folders(refresh)}
+    return {"roots": [{"name": n, "path": str(p)} for n, p in manual.roots()], "items": manual.folders(refresh), "hidden": manual.hidden()}
 
 
 @app.get("/api/manual/books")
@@ -1889,14 +1937,30 @@ def manual_books(q: str):
 class ManualStart(BaseModel):
     path: str
     book_id: int
+    asin: str | None = None  # andere Lesung des fehlenden Bandes
+    replace: bool = False  # vorhandenes E-Book ersetzen
 
 
 @app.post("/api/manual")
 def manual_start(body: ManualStart):
     try:
-        return manual.start(body.path, body.book_id)
+        return manual.start(body.path, body.book_id, body.asin, body.replace)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class ManualEvidence(BaseModel):
+    path: str
+    book_ids: list[int]
+
+
+@app.post("/api/manual/evidence")
+def manual_evidence(body: ManualEvidence):
+    """Spielzeit und Sprecher des Ordners mit den vorgeschlagenen Büchern vergleichen. Ändert nichts."""
+    try:
+        return manual.evidence(body.path, body.book_ids[:12])
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -1909,6 +1973,13 @@ class ManualCreate(BaseModel):
     author: str | None = None
     series: str | None = None
     cover_url: str | None = None
+    assign: Literal["band", "pref"] | None = None  # Antwort auf die Rückfrage «andere Fassung dieses Bandes»
+
+
+@app.get("/api/manual/search")
+def manual_search(request: Request, q: str = ""):
+    """Wie die Suche unter Entdecken, dazu alle Lesungen der vordersten Treffer (auch aus anderen Regionen)."""
+    return editions.with_siblings(discover_search(request, q, "all"))
 
 
 @app.post("/api/manual/create")
@@ -1916,7 +1987,7 @@ def manual_create(body: ManualCreate, request: Request):
     """Buch aus Audible anlegen und den Ordner gleich dafür übernehmen."""
     item = body.model_dump()
     try:
-        return manual.create(item.pop("path"), item, me(request)["id"])
+        return manual.create(item.pop("path"), item, me(request)["id"], item.pop("assign"))
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -1927,12 +1998,26 @@ def manual_create(body: ManualCreate, request: Request):
 
 class ManualHide(BaseModel):
     path: str
+    hidden: bool = True
 
 
 @app.post("/api/manual/hide")
 def manual_hide(body: ManualHide):
-    manual.hide(body.path)
+    manual.hide(body.path, body.hidden)
     return {"ok": True}
+
+
+class ManualTrash(BaseModel):
+    path: str
+
+
+@app.post("/api/manual/trash")
+def manual_trash(body: ManualTrash):
+    """Ordner aus dem Eingang in dessen Papierkorb verschieben."""
+    try:
+        return {"text": manual.discard(body.path)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.get("/api/asin")
@@ -2342,6 +2427,45 @@ def ebook_request_series(sid: int):
     return {"total": ebook.request_series(sid)}
 
 
+@app.get("/api/ebooks")
+def ebook_missing(request: Request):
+    """Hörbücher im Bestand ohne E-Book, zuletzt hinzugefügte zuerst. no_ebook: es gibt keines, sucht ABW nicht."""
+    uid = me(request)["id"]
+    eb, out, have = ebook.states(), [], 0
+
+    def add(b, series_id, series, link):
+        nonlocal have
+        if not b["owned"]:
+            return
+        if b["epub"]:
+            have += 1
+            return
+        out.append({"id": b["id"], "series_id": series_id, "series": series, "link": link, "lang": b["lang"], "sequence": b["sequence"] if series_id else None,
+                    "title": titles.display(b["title"], series) if series_id else b["title"], "author": abs_mod.primary_author(b["author"]),
+                    "cover": cover_of(b), "added_at": b["added_at"], "state": "owned", "epub": False, "no_ebook": bool(b["no_ebook"]), "ebook": eb.get(b["id"])})
+    for s in load(uid).values():
+        for e in s["editions"]:
+            for b in e["_books"]:
+                add(b, s["id"], e["name"], f"/serie/{s['id']}")
+    off = hidden_for(uid)[1]
+    for b in db.conn().execute("SELECT * FROM book WHERE edition_id IS NULL AND owned=1").fetchall():
+        if b["id"] not in off:
+            author = abs_mod.primary_author(b["author"] or "") or "Unbekannt"
+            add(b, None, None, f"/einzelbuecher/{db.norm(author) or 'unbekannt'}")
+    return {"have": have, "items": sorted(out, key=lambda x: x["added_at"] or "", reverse=True)}
+
+
+class EbookNone(BaseModel):
+    ids: list[int]
+    none: bool = True
+
+
+@app.post("/api/ebooks/none")
+def ebook_none(body: EbookNone):
+    """«Kein E-Book vorhanden» setzen oder aufheben."""
+    return {"changed": ebook.set_none(body.ids[:5000], body.none)}
+
+
 # ---------- Umwandlung, Kapitel, Meldungen ----------
 
 @app.get("/api/convert")
@@ -2578,11 +2702,84 @@ def discover(kind: str, lang: str, request: Request):
 
 class Rate(BaseModel):
     stars: int | None = None  # None = «nicht bewerten»
-    narrator: int | None = None  # Sterne für den Sprecher; fehlt das Feld, bleibt die bisherige Sprecherwertung
+    narrator: int | None = Field(default=None, ge=1, le=5)  # ältere Oberflächen: Sterne für den Sprecher zusammen mit dem Buch
 
 
-def _narrator(body: Rate):
-    return body.narrator if "narrator" in body.model_fields_set else ratings.KEEP
+def _old_narrator(user_id: int, book_id: int, body: Rate) -> None:
+    """Sprechersterne aus einer Oberfläche vor 0.27 (etwa aus der Warteschlange der App) dem Sprecher zuordnen."""
+    b = db.conn().execute("SELECT narrator FROM book WHERE id=?", (book_id,)).fetchone()
+    if body.narrator and b and (names := voices.names(b["narrator"])):
+        voices.answer(user_id, names[0], stars=body.narrator, book_id=book_id)
+
+
+class VoiceAnswer(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    stars: int | None = Field(default=None, ge=1, le=5)
+    clear: bool = False  # Wertung zurücknehmen
+    book_id: int | None = None  # Antwort auf die Frage nach diesem Buch, auch ohne Wertung («Jetzt nicht»)
+    muted: bool | None = None
+    follow: bool | None = None
+
+
+@app.get("/api/ratings/narrators")
+def ratings_narrators(request: Request):
+    uid = me(request)["id"]
+    hide = hidden_for(uid)[1]
+    return {**voices.overview(uid, hide), "questions": voices.questions(uid, hide)}
+
+
+@app.post("/api/ratings/narrator")
+def ratings_narrator(body: VoiceAnswer, request: Request):
+    uid = me(request)["id"]
+    if body.book_id is not None and body.book_id in hidden_for(uid)[1]:
+        raise HTTPException(404, "Nicht gefunden")
+    try:
+        voices.answer(uid, body.name, stars=body.stars, clear=body.clear, book_id=body.book_id, muted=body.muted)
+        if body.follow is not None:
+            _follow_voice(uid, body.name, body.follow)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    return {"ok": True}
+
+
+def _follow_voice(uid: int, name: str, on: bool) -> None:
+    """Folgen oder nicht mehr folgen, auch wenn der Name früher anders geschrieben markiert wurde."""
+    old = [n for n in notifications.follows(uid)["narrators"] if db.norm(n) == db.norm(name)]
+    if on and not old:
+        notifications.follow(uid, "narrator", name, True)
+        tasks.request("narrators")
+    elif not on:
+        for n in old:
+            notifications.follow(uid, "narrator", n, False)
+
+
+@app.get("/api/player/book/{book_id}/voice")
+def player_voice(book_id: int, request: Request):
+    """Nach welchen Sprechern nach diesem Buch zu fragen ist."""
+    uid = me(request)["id"]
+    follows = {db.norm(n) for n in notifications.follows(uid)["narrators"]}
+    return [{**q, "followed": db.norm(q["name"]) in follows} for q in voices.due(uid, book_id)]
+
+
+@app.get("/api/discover/narrators")
+def discover_narrators(request: Request):
+    """Noch nicht gehörte Titel mit den Lieblingsstimmen des Benutzers."""
+    uid = me(request)["id"]
+    out = voices.popular(uid, hidden_for(uid)[1])
+    return {"voices": [{**v, "items": _annotate(v["items"], uid)} for v in out["voices"]], "ensembles": _annotate(out["ensembles"], uid)}
+
+
+@app.get("/api/discover/sample")
+def discover_sample(asin: str, lang: str):
+    try:
+        url = voices.sample(lang, asin)
+    except Exception as exc:
+        raise HTTPException(502, f"Audible ist gerade nicht erreichbar: {exc}")
+    if not url:
+        raise HTTPException(404, "Zu diesem Titel gibt es keine Hörprobe")
+    return {"url": url}
 
 
 @app.get("/api/ratings/count")
@@ -2616,7 +2813,8 @@ def ratings_stats(request: Request, scope: str = "me"):
 @app.post("/api/ratings/book/{book_id}")
 def ratings_set(book_id: int, body: Rate, request: Request):
     try:
-        ratings.set_rating(me(request)["id"], book_id, body.stars, _narrator(body))
+        ratings.set_rating(me(request)["id"], book_id, body.stars)
+        _old_narrator(me(request)["id"], book_id, body)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except LookupError as exc:
@@ -2916,7 +3114,8 @@ def player_finished(book_id: int, request: Request):
 
 @app.post("/api/player/book/{book_id}/rate")
 def player_rate(book_id: int, body: Rate, request: Request):
-    _abs_call(player.rate, me(request)["id"], book_id, body.stars, _narrator(body))
+    _abs_call(player.rate, me(request)["id"], book_id, body.stars)
+    _old_narrator(me(request)["id"], book_id, body)
     return {"ok": True}
 
 
@@ -3008,6 +3207,16 @@ def player_share_info(token: str):
 def player_share_audio(token: str):
     try:
         path = player.share_audio(token)
+    except (ConnectionError, httpx.HTTPError) as exc:
+        raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/player/book/{book_id}/sample")
+def player_sample(book_id: int):
+    """30 Sekunden ab dem zweiten Kapitel, ohne Hörsitzung und ohne Spur im Hörverlauf."""
+    try:
+        path = player.sample(book_id)
     except (ConnectionError, httpx.HTTPError) as exc:
         raise HTTPException(503, "Audiobookshelf nicht erreichbar") from exc
     return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})

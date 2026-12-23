@@ -123,6 +123,23 @@ CREATE TABLE IF NOT EXISTS mark_undo (
 CREATE TABLE IF NOT EXISTS rating (
     user_id INTEGER NOT NULL, book_id INTEGER NOT NULL, stars INTEGER, updated TEXT NOT NULL, PRIMARY KEY(user_id, book_id)
 );
+-- Sprecher bewerten, unabhängig vom Buch (voices): Wertung und Stummschalten je Benutzer, dazu jede gestellte Frage.
+-- end_seq: Bandnummer, wenn die Frage beim letzten Band der Serie kam
+CREATE TABLE IF NOT EXISTS narrator_rating (
+    user_id INTEGER NOT NULL, norm TEXT NOT NULL, name TEXT NOT NULL, stars INTEGER, muted INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL,
+    PRIMARY KEY(user_id, norm)
+);
+CREATE TABLE IF NOT EXISTS narrator_ask (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, norm TEXT NOT NULL, book_id INTEGER, edition_id INTEGER, end_seq REAL, at TEXT NOT NULL,
+    UNIQUE(user_id, norm, book_id)
+);
+CREATE TRIGGER IF NOT EXISTS narrator_ask_book_gone AFTER DELETE ON book BEGIN UPDATE narrator_ask SET book_id=NULL WHERE book_id=OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS narrator_ask_edition_gone AFTER DELETE ON edition BEGIN UPDATE narrator_ask SET edition_id=NULL WHERE edition_id=OLD.id; END;
+CREATE TABLE IF NOT EXISTS volume_pick (  -- von Hand gewählte Ausgabe (Lesung) eines fehlenden Bandes (editions.py)
+    edition_id INTEGER NOT NULL, seq REAL NOT NULL, part INTEGER NOT NULL DEFAULT 0, asin TEXT NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL,
+    PRIMARY KEY(edition_id, seq, part)
+);
+CREATE TRIGGER IF NOT EXISTS volume_pick_edition_gone AFTER DELETE ON edition BEGIN DELETE FROM volume_pick WHERE edition_id=OLD.id; END;
 -- Buch gelöscht: Bewertung mit, sonst hinge sie an einem neuen Buch, das dieselbe ID bekommt
 CREATE TRIGGER IF NOT EXISTS rating_book_gone AFTER DELETE ON book BEGIN DELETE FROM rating WHERE book_id=OLD.id; END;
 -- Buch gelöscht: offene Downloads dazu scheitern sichtbar, statt später die Ankunftsprüfung aufzuhalten oder an einem
@@ -287,7 +304,7 @@ def conn() -> sqlite3.Connection:
 
 
 MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Version dazukamen
-    ("rating", "narrator_stars", "INTEGER"),  # Sterne für den Sprecher, getrennt von der Geschichte (freiwillig)
+    ("rating", "narrator_stars", "INTEGER"),  # bis 0.26: Sterne für den Sprecher je Buch; seither narrator_rating
     ("book", "pub_year", "TEXT"),  # Erscheinungsjahr laut Audiobookshelf (publishedYear), Platzhalter {pubyear}
     ("user_token", "scope", "TEXT"),  # API-Schlüssel: leer = alle Rechte des Benutzers, «metrics» = nur die Kennzahlen
     ("user", "app_version", "TEXT"),  # zuletzt benutzte Version der ABW-App
@@ -309,6 +326,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("book", "audible_min", "INTEGER"),  # Laufzeit laut Audible; runtime_min ist bei Büchern im Bestand die Dauer aus Audiobookshelf
     ("user", "follow_on_add", "INTEGER NOT NULL DEFAULT 1"),  # beim Hinzufügen im Entdecken der Serie folgen
     ("user", "goals_show", "INTEGER NOT NULL DEFAULT 0"),  # Tagespensum auf «Hören» zeigen (standardmässig aus)
+    ("edition", "pref_narr", "TEXT"),  # bevorzugter Sprecher für fehlende Bände, leer = Mehrheit im Bestand (editions.py)
     ("edition", "drama", "INTEGER"),  # Serie ist bei Audible überwiegend Hörspiel (Die drei ???, TKKG)
     ("download", "checks", "TEXT"),
     ("download", "verified_at", "TEXT"),
@@ -322,6 +340,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("download", "replaces", "INTEGER"),  # 1 = Band liegt schon im Bestand; nur nach Vergleich und von Hand ersetzen  # Teil eines aufgeteilten Sammelbands
     ("series", "auto", "INTEGER"),
     ("book", "epub", "INTEGER"),
+    ("book", "no_ebook", "TEXT"),  # Zeitpunkt, zu dem «kein E-Book vorhanden» gesetzt wurde (z. B. Naturgeräusche): zählt nicht als fehlend, wird nicht gesucht
     ("ebook_job", "source", "TEXT"),  # usenet oder torrent (EBookBay, Internet Archive)
     ("ebook_job", "manual", "INTEGER"),  # 1 = Treffer von Hand gewählt
     ("session", "user_id", "INTEGER"),
@@ -396,8 +415,9 @@ def init() -> None:
     migrate_users(c)
     migrate_series_keys(c)
     migrate_folder_safe(c)
-    from . import news
+    from . import news, voices
     news.migrate(c)
+    voices.migrate(c)
 
 
 def migrate_folder_safe(c) -> None:

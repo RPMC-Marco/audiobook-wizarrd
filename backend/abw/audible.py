@@ -194,6 +194,8 @@ def sync_edition(edition_id: int) -> str:
         _, children = series_children(lang, asin)
         if not children:  # Serie in diesem Store unbekannt (etwa nach Wechsel des Stores): fehlende Bände nicht verwerfen
             raise LookupError(NO_SERIES["store"])
+        from . import editions
+        editions.remember(lang, asin, children)
         _merge(c, ed, asin, children)
         fill_runtimes(c, edition_id, lang)
         c.execute("UPDATE edition SET audible_asin=?, synced_at=?, sync_error=NULL, kind=NULL WHERE id=?", (asin, _now(), edition_id))
@@ -283,11 +285,19 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
     # Gibt es den Band auch ganz, zählen seine Teile nicht extra
     groups = {k: v for k, v in groups.items() if k[1] is None or (k[0], None) not in groups}
     today = date.today().isoformat()
+    busy = {r["book_id"] for r in c.execute("SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported')")}
+    loading = {b["asin"] for b in books if not b["owned"] and b["id"] in busy}
+    from . import editions
+    want_narr, picked = editions.wanted_key(c, ed), editions.picks(c, ed["id"])
+    for k, ch in picked.items():  # gewählte Ausgabe, die nicht (mehr) in der Serienliste steht
+        groups.setdefault(k, [ch])
     keep = set()
     for (seq, p), cands in groups.items():
         if (p is None and seq in owned_seqs) or (p is not None and (seq in owned_whole or (seq, p) in owned_parts)):
             continue  # andere Ausgabe desselben Bandes (oder Teils) ist vorhanden
-        ch = next((x for x in cands if x["asin"] in owned_any), None) or pick(cands)
+        # Reihenfolge: läuft gerade, von Hand gewählt, liegt unter anderer Serie im Bestand, Sprecher der Serie, sonst pick
+        ch = next((x for x in cands if x["asin"] in loading), None) or picked.get((seq, p)) \
+            or next((x for x in cands if x["asin"] in owned_any), None) or pick(editions.preferred(cands, want_narr))
         keep.add(ch["asin"])
         vals = (ch["title"], ch["subtitle"], ch["author"], ch["narrator"], ch["sequence"], seq,
                 ch["release_date"], ch["runtime_min"], ch["cover_url"])
@@ -315,7 +325,6 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                                           "cover_url": ch["cover_url"]}, extra=when)
                 if upcoming and owned_seqs:  # neu angekündigt in einer Serie, die du hast
                     notify.send("Neuer Band angekündigt", f"{ed['name']}, Band {ch['sequence']}: {ch['title']} ({when})", f"/serie/{ed['series_id']}", "calendar")
-    busy = {r["book_id"] for r in c.execute("SELECT book_id FROM download WHERE state IN ('queued','downloading','arrived','verified','review','imported')")}
     for b in c.execute("SELECT id, asin, wanted FROM book WHERE edition_id=? AND owned=0 AND src IS NULL", (ed["id"],)).fetchall():
         # Band mit laufendem Download bleibt, bis der Download fertig ist; von Hand gewünschte Bände bleiben immer.
         # Bände aus weiteren Katalogen (fallback.py) pflegt deren Abgleich

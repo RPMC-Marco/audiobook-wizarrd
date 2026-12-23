@@ -189,23 +189,35 @@ def _natural(text: str) -> list:
     return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", text)]
 
 
+def _path_key(rel: str) -> list:
+    """Ordner für Ordner sortieren: «Buch» steht vor «Buch (1)» und «Buch_1»."""
+    return [_natural(p) for p in Path(rel).parts]
+
+
 def flat_names(files) -> dict[str, str]:
     """Dateiname im Buchordner je Datei des Downloads (abgelegt wird flach). Gleiche Namen in Unterordnern
     («CD 1/01 Track 1.mp3», «CD 2/01 Track 1.mp3») oder Namen, die flach anders sortieren als in ihren Ordnern
     («1/01-19 ….mp3», «3/01-16 ….mp3»): dann bekommen alle Dateien in Unterordnern die Nummer des Ordners
-    vorangestellt, so bleibt die Reihenfolge."""
+    vorangestellt, so bleibt die Reihenfolge. Taugt die Nummer dafür nicht («Serie 2 - Buch», «Serie 2 - Buch_1»: die 2
+    ist die Bandnummer), zählt der Platz des Ordners in der Reihenfolge."""
     rels = [str(f) for f in files]
     names = [Path(r).name for r in rels]
     audio = [r for r in rels if Path(r).suffix.lower() in verify.AUDIO]
-    dup = len(set(names)) < len(names) or sorted(audio, key=_natural) != sorted(audio, key=lambda r: _natural(Path(r).name))
+    dup = len(set(names)) < len(names) or sorted(audio, key=_path_key) != sorted(audio, key=lambda r: _natural(Path(r).name))
+    if not dup:
+        return dict(zip(rels, names))
     out = {}
     for r in rels:
         n, parent = Path(r).name, Path(r).parent.name
-        if dup and parent:
+        if parent:
             nums = re.findall(r"\d+", parent)
             n = f"{int(nums[-1]):02d} - {n}" if nums else f"{parent} - {n}"
         out[r] = n
-    return out
+    if len(set(out.values())) == len(rels) and sorted(audio, key=_path_key) == sorted(audio, key=lambda r: _natural(out[r])):
+        return out
+    dirs = sorted({str(Path(r).parent) for r in rels if Path(r).parent.name}, key=_path_key)
+    place = {d: i for i, d in enumerate(dirs, 1)}
+    return {r: f"{place[d]:02d} - {Path(r).name}" if (d := str(Path(r).parent)) in place else Path(r).name for r in rels}
 
 
 MARKER_FILE = re.compile(r"^abw-\d+-[0-9a-f]{8}(?![0-9a-z])", re.I)  # Auftragsname, den ABW dem Download-Programm gibt

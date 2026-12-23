@@ -415,13 +415,13 @@ def _plan(user_id: int, current: int | None) -> dict:
             "series": sorted({b["series_key"] for b in books + other})}
 
 
-def rate(user_id: int, book_id: int, stars: int | None, narrator=None) -> None:
-    """Bewertung aus dem Player, auch nachträglich aus der Warteschlange der App. narrator: Sprechersterne (freiwillig)."""
+def rate(user_id: int, book_id: int, stars: int | None) -> None:
+    """Bewertung aus dem Player, auch nachträglich aus der Warteschlange der App."""
     from . import ratings
     if not refresh_finished(user_id, book_id):
         raise HTTPException(409, "Audiobookshelf meldet das Buch noch nicht als fertig gehört")
     try:
-        ratings.set_rating(user_id, book_id, stars, ratings.KEEP if narrator is None else narrator)
+        ratings.set_rating(user_id, book_id, stars)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -505,9 +505,44 @@ def share_audio(token: str) -> Path:
         return out
     b = _owned(s["book_id"])
     src, local = _file_at(b, s["start"])
+    return _cut(src, local, s["seconds"], out)
+
+
+SAMPLE_SECONDS = 30
+
+
+def _sample_start(media: dict) -> float:
+    """Ab dem zweiten Kapitel, damit Verlagsansage und Titel durch sind. Kurze Kapitel (Widmung, Ansage) zählen nicht;
+    ohne Kapitel ein Stück nach dem Anfang."""
+    total = _num(media.get("duration")) or 0
+    for ch in (media.get("chapters") or [])[1:]:
+        start, end = _num(ch.get("start")), _num(ch.get("end"))
+        if start is not None and end is not None and end - start >= 2 * SAMPLE_SECONDS and start >= SAMPLE_SECONDS:
+            return start
+    return min(600.0, total * 0.1)
+
+
+def sample(book_id: int) -> Path:
+    """Hörprobe aus dem eigenen Bestand, einmal geschnitten und zwischengespeichert. Wie eine geteilte Stelle ohne
+    Hörsitzung und Fortschritt: im Hörverlauf erscheint nichts."""
+    b = _owned(book_id)
+    if not b["rel_path"]:
+        raise HTTPException(404, "Die Dateien des Buchs sind ABW nicht bekannt")
+    out = _share_dir() / f"probe-{book_id}-{b['size'] or 0}.mp3"
+    if out.is_file():
+        return out
+    with abs_mod._client() as http:
+        it = http.get(f"/api/items/{safe_id(b['abs_item_id'])}", params={"expanded": 1}).raise_for_status().json()
+    src, local = _file_at(b, _sample_start(it.get("media") or {}))
+    for old in _share_dir().glob(f"probe-{book_id}-*.mp3"):  # Buch wurde ersetzt
+        old.unlink(missing_ok=True)
+    return _cut(src, local, SAMPLE_SECONDS, out)
+
+
+def _cut(src: Path, local: float, seconds: int, out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".part")
-    res = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{local:.2f}", "-t", str(s["seconds"]), "-i", str(src),
+    tmp = out.with_name(f"{out.stem}-{secrets.token_hex(4)}.part")
+    res = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{local:.2f}", "-t", str(seconds), "-i", str(src),
                           "-vn", "-ac", "1", "-b:a", "96k", "-f", "mp3", str(tmp)], capture_output=True, text=True, timeout=120)
     if res.returncode != 0 or not tmp.is_file():
         tmp.unlink(missing_ok=True)

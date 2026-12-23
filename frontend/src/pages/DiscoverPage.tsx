@@ -7,6 +7,7 @@ import { FilterButton, FilterGroup } from '../FilterButton'
 import { WatchButton } from '../Watch'
 import { audibleUrl, useFeature, useLangs } from '../session'
 import { DiscoverToReadButton, ToReadAsins } from '../ToRead'
+import { levelWord, SampleButton, VoiceFace } from '../Voice'
 import { locale, t } from '../i18n'
 
 interface Item {
@@ -16,11 +17,12 @@ interface Item {
   fit_genres?: string[]; fits?: boolean; because?: string[]; because_complete?: string[]; matches?: number
   peer?: boolean; author_known?: boolean; narrator_known?: string[]
   tags?: string[]; fit_tags?: string[]; series_books?: number | null; series_min?: number | null; explore?: boolean
+  voices?: string[]
 }
 interface AuthorSeries { series_asin: string; series_title: string; lang: string; book_count: number; series_min?: number | null; cover_url: string | null; author: string; watched: boolean }
 
-/** Register kommen aus der Adresse: /entdecken, /entdecken/autoren, /entdecken/toplisten. */
-type Tab = 'foryou' | 'authors' | 'top'
+/** Register kommen aus der Adresse: /entdecken, /entdecken/autoren, /entdecken/sprecher, /entdecken/toplisten. */
+type Tab = 'foryou' | 'authors' | 'voices' | 'top'
 
 /** Schon vorhanden: im Bestand oder (bei «Für dich») als Serie oder andere Ausgabe schon in ABW. */
 const known = (i: Item) => i.in_library || !!i.present
@@ -88,7 +90,7 @@ function FollowOnAdd() {
 const ALL_KNOWN = <Empty title={t('Alles ausgeblendet')} text={t('Unter «Filter» stellst du ein, was ausgeblendet wird.')} />
 
 /** Karte eines Vorschlags. `asSeries`: eine Serie erscheint als Serie mit Bandzahl. */
-function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
+function ItemCard({ i, asSeries = false, sample = false }: { i: Item; asSeries?: boolean; sample?: boolean }) {
   const series = asSeries && !!i.series
   const productUrl = audibleUrl(i.lang, i.asin)
   return (
@@ -127,6 +129,7 @@ function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
             ? <Link to={`/serie/${i.series_id}`} className="truncate text-xs text-accent hover:underline">{i.series}{i.sequence ? t(', Band {{v0}}', { v0: i.sequence }) : ''}</Link>
             : <p className="truncate text-xs text-muted">{i.series}{i.sequence ? t(', Band {{v0}}', { v0: i.sequence }) : ''}</p>
         )}
+        {i.voices && <p className="line-clamp-2 text-xs text-voice">{t('Mit {{v0}}', { v0: i.voices.join(', ') })}</p>}
         {i.because && i.because.length > 0 && (
           <p className="line-clamp-1 text-xs text-muted" title={i.because.join(', ')}>{t('Ähnlich wie')}{' '}{i.because.map(b => i.because_complete?.includes(b) ? t('{{v0}} (ganz gehört)', { v0: b }) : b).join(', ')}</p>
         )}
@@ -157,6 +160,7 @@ function ItemCard({ i, asSeries = false }: { i: Item; asSeries?: boolean }) {
           {series ? <span>{t('Serie')}</span> : <><span>{fmtRuntime(i.runtime_min)}</span><span>{fmtDate(i.release_date)}</span></>}
         </p>
         <div className="mt-auto flex flex-col gap-1.5 pt-1">
+          {sample && <SampleButton asin={i.asin} lang={i.lang} title={i.title} />}
           {/* «Schon in ABW» braucht kein «Hinzufügen»; selbst Hinzugefügtes behält den Knopf zum Zurücknehmen. */}
           {!i.in_library && (!i.present || i.watched) && <WatchButton watched={i.watched} item={{ asin: i.asin, lang: i.lang, title: i.title, author: i.author, series: i.series, cover_url: i.cover_url }} />}
           <DiscoverToReadButton item={{ asin: i.asin, lang: i.lang, title: i.title, author: i.author, series: i.series, cover_url: i.cover_url }} />
@@ -247,6 +251,44 @@ function ForYou({ lang, hide }: { lang: Lang; hide: Hide }) {
   )
 }
 
+interface PopularVoice { name: string; stars: number; books: number; items: Item[] }
+
+/** Noch nicht begonnene Titel mit den Stimmen, die man selbst gut bewertet hat. */
+function FromVoices({ lang, hide }: { lang: Lang; hide: Hide }) {
+  const { data, error, loading, reload } = useData<{ voices: PopularVoice[]; ensembles: Item[] }>('/discover/narrators', 0, true)
+  const listed = useContext(ToReadAsins).hide
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />
+  if (loading && !data) return (
+    <>
+      <p className="mb-3 flex items-center gap-2 text-sm text-muted"><Loader2 size={14} aria-hidden className="animate-spin" />{t('Sucht Titel mit deinen Lieblingsstimmen …')}</p>
+      <SkeletonGrid />
+    </>
+  )
+  if (!data?.voices.length && !data?.ensembles.length) return <Empty title={t('Noch keine Lieblingsstimmen')} text={t('Bewerte Sprecher unter «Ich», «Sprecher». Ab «Höre ich gern» erscheinen hier ihre Titel.')}
+    action={<Link to="/bewertungen/sprecher" className="font-medium text-accent hover:underline">{t('Sprecher bewerten')}</Link>} />
+  const pick = (items: Item[]) => ranked(hide, items.filter(i => lang === 'all' || i.lang === lang).filter(visible(hide, listed)))
+  const voices = data.voices.map(v => ({ ...v, items: pick(v.items) })).filter(v => v.items.length)
+  const ensembles = pick(data.ensembles)
+  if (!voices.length && !ensembles.length) return ALL_KNOWN
+  const grid = (items: Item[]) => <ul className={GRID}>{items.map(i => <ItemCard key={i.asin + i.lang} i={i} asSeries sample />)}</ul>
+  return (
+    <div className="flex flex-col gap-8">
+      {voices.map(v => (
+        <section key={v.name}>
+          <h2 className="mb-3 flex items-center gap-3 text-lg font-semibold"><VoiceFace name={v.name} /><span>{v.name}<span className="block text-xs font-normal text-voice">{levelWord(v.stars)}</span></span></h2>
+          {grid(v.items)}
+        </section>
+      ))}
+      {ensembles.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">{t('Hörspiele und Ensembles mit deinen Stimmen')}</h2>
+          {grid(ensembles)}
+        </section>
+      )}
+    </div>
+  )
+}
+
 function FromAuthors({ lang }: { lang: Lang }) {
   const { data, error, loading, reload } = useData<AuthorSeries[]>('/discover/authors', 0, true)
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
@@ -296,6 +338,7 @@ function AudibleSearch({ q, lang, hide }: { q: string; lang: Lang; hide: Hide })
 const SUB: Record<Tab, string> = {
   foryou: t('Passend zu dem, was du gehört hast'),
   authors: t('Fehlende Serien deiner meistgehörten Autoren'),
+  voices: t('Noch nicht gehört, gelesen von Stimmen, die du magst'),
   top: t('Bestseller und Neuerscheinungen bei Audible'),
 }
 
@@ -344,7 +387,7 @@ export default function DiscoverPage({ tab }: { tab: Tab }) {
         </>
       ) : (
         <>
-          {tab === 'foryou' ? <ForYou lang={lang} hide={hide} /> : tab === 'authors' ? <FromAuthors lang={lang} />
+          {tab === 'foryou' ? <ForYou lang={lang} hide={hide} /> : tab === 'authors' ? <FromAuthors lang={lang} /> : tab === 'voices' ? <FromVoices lang={lang} hide={hide} />
             : <Toplists lang={lang} hide={hide} mine={mine} />}
         </>
       )}

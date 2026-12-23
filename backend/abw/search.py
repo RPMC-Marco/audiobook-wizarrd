@@ -92,7 +92,9 @@ def book_ctx(book_id: int) -> tuple[dict, list[str]]:
                            " AND e.lang<>?", (b["edition_id"], b["lang"])).fetchall()
         book["same_title_other_lang"] = head(b["title"]) in {head(o["title"]) for o in others}
         from . import variants
+        from . import editions
         book.update(variants.book_context(c, b))  # Sprecher-Fassung: gewünschter und andere Sprecher
+        book.update(editions.search_context(c, b))  # gewählte Lesung des Bandes
         book.update(series_context(c, b))
         # Untertitel der anderen Bände: manche tragen ihren Namen nur dort («Star Wars: Thrawn Ascendancy» = «Chaos Rising»)
         book["sib_subtitles"] = {r["title"]: f"{r['title']} {r['subtitle']}" for r in c.execute(

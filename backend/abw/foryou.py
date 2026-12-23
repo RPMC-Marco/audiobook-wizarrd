@@ -113,7 +113,6 @@ def _groups(user_id: int) -> list[dict]:
     from . import ratings
     c = db.conn()
     stars = ratings.stars_of(user_id)
-    nstars = ratings.narrator_stars_of(user_id)
     rows = c.execute(
         "SELECT b.id, b.asin, b.lang, b.title, b.author, b.narrator, b.edition_id, e.series_id, e.name series,"
         " p.finished, p.progress, p.updated FROM user_progress p JOIN book b ON b.id=p.book_id LEFT JOIN edition e ON e.id=b.edition_id"
@@ -124,7 +123,7 @@ def _groups(user_id: int) -> list[dict]:
         g = groups.setdefault(key, {"name": r["series"] or r["title"], "series": bool(r["edition_id"]), "edition_id": r["edition_id"],
                                     "series_id": r["series_id"], "finished": 0, "partial": 0, "last": r["updated"],
                                     "dropped": not r["finished"] and (r["progress"] or 0) < DROP_BELOW and _age_days(r["updated"]) > DROP_DAYS,
-                                    "books": [], "authors": set(), "narrators": set(), "stars": [], "narrator_stars": {}})
+                                    "books": [], "authors": set(), "narrators": set(), "stars": []})
         if r["id"] in stars:
             g["stars"].append(stars[r["id"]])
         if r["finished"]:
@@ -136,9 +135,6 @@ def _groups(user_id: int) -> list[dict]:
         if r["author"]:
             g["authors"].add(db.norm(abs_mod.primary_author(r["author"])))
         g["narrators"] |= _names(r["narrator"])
-        if r["id"] in nstars:
-            for name in _names(r["narrator"]):
-                g["narrator_stars"].setdefault(name, []).append(nstars[r["id"]])
     out = []
     for g in groups.values():
         n = g["finished"] + 0.5 * g["partial"]
@@ -231,21 +227,17 @@ def _peer_item(edition_id: int) -> dict | None:
             "language": config.AUDIBLE_LANG.get(r["lang"]), "rating": None, "ratings": None, "genres": []}
 
 
-def known_people(srcs: list[dict]) -> tuple[Counter, Counter]:
+def known_people(srcs: list[dict], rated: dict[str, int] | None = None) -> tuple[Counter, Counter]:
     """Autoren und Sprecher der gehörten Serien: je Name, in wie vielen Serien er vorkommt.
-    Eigens bewertete Sprecher: ab 4 Sternen im Schnitt zählt einer doppelt, mit höchstens 2 Sternen gar nicht."""
+    `rated`: eigene Wertung je Sprecher (voices). Ab 4 zählt einer doppelt, mit höchstens 2 gar nicht."""
     authors, narrators = Counter(), Counter()
-    rated: dict[str, list[int]] = {}
     for s in srcs:
         authors.update(s["authors"])
         narrators.update(s["narrators"])
-        for name, lst in (s.get("narrator_stars") or {}).items():
-            rated.setdefault(name, []).extend(lst)
-    for name, lst in rated.items():
-        avg = sum(lst) / len(lst)
-        if avg >= 4:
+    for name, stars in (rated or {}).items():
+        if stars >= 4:
             narrators[name] *= 2
-        elif avg <= 2:
+        elif stars <= 2:
             del narrators[name]
     return authors, narrators
 
@@ -267,6 +259,7 @@ def suggestions(user_id: int | None) -> dict:
     und das Genreprofil. Was schon in ABW ist (Bestand, bekannte Serie, andere Ausgabe desselben Buchs), trägt «present»
     und kann in der Oberfläche ausgeblendet werden. Die 60 Plätze gelten nur für neue Vorschläge.
     """
+    from . import voices
     srcs = sources(user_id)
     if not srcs:
         return {"based_on": 0, "complete": 0, "items": []}
@@ -308,7 +301,7 @@ def suggestions(user_id: int | None) -> dict:
         if it:
             group(it)["peer"] += w
     prof = profile(user_id)
-    authors, narrators = known_people(srcs)
+    authors, narrators = known_people(srcs, voices.ratings_of(user_id))
     out = []
     for g in groups.values():
         if not g["by"] and not g["peer"]:

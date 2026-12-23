@@ -9,6 +9,27 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.29.0', items: [
+      { text: t('Neu unter «Fehlend»: «E-Books» listet Hörbücher ohne E-Book. Dort suchst du sie einzeln oder markierst mit «Gibt es nicht», dass kein E-Book vorhanden ist; ABW sucht dann nicht mehr danach.'), admin: true },
+      { text: t('Handimport: ABW vergleicht Spielzeit und Sprecher des Ordners mit den Vorschlägen und erkennt, wenn der Band mit einer anderen Lesung geführt wird.'), admin: true },
+      { text: t('Handimport: vorhandene E-Books ersetzen, Ordner im Eingang löschen (Papierkorb), «Schon im Bestand» trotzdem zuordnen und Ausgeblendetes wieder zeigen.'), admin: true },
+    ] },
+    { version: '0.28.1', items: [
+      { text: t('Handimport: ABW hält ein anderes Buch mit ähnlichem Titel und gleicher Grösse nicht mehr für eine Kopie. Schon übernommene Ordner und E-Books stehen jetzt unter «Schon im Bestand».'), admin: true },
+      { text: t('Hörbücher, deren Teile in Ordnern mit gleichen Dateinamen liegen, lassen sich jetzt ablegen; die Reihenfolge der Teile bleibt.'), admin: true },
+      { text: t('«Änderungen rückgängig» zeigt die Überschriften jetzt in der gewählten Sprache.'), admin: true },
+    ] },
+    { version: '0.28.0', items: [
+      { text: t('«Sprecher» unter «Ich» zeigt jetzt, welche Serien du mit einer Stimme gehört hast. Mit «Hörprobe» hörst du 30 Sekunden ab Kapitel 2, ohne dass es im Hörverlauf erscheint.') },
+      { text: t('Serienseite: «Lesungen» zeigt je Band, welche Sprecher Audible führt. Du wählst einen Sprecher für die ganze Serie oder für einen Band; ohne Wahl gilt der Sprecher, der die meisten vorhandenen Bände liest.'), admin: true },
+      { text: t('Neu: «Sprecher korrigieren» (Stift am Band), wenn ABW ein Buch mit dem falschen Sprecher führt. Die Spielzeit der Dateien zeigt, welche Ausgabe passt.'), admin: true },
+      { text: t('Handimport: Führt ABW den Band schon mit einem anderen Sprecher, fragt es jetzt nach, statt mit einer Fehlermeldung abzubrechen. Die Suche zeigt auch Lesungen aus anderen Regionen.'), admin: true },
+    ] },
+    { version: '0.27.0', items: [
+      { text: t('Sprecher bewertest du jetzt unabhängig vom Buch, mit einem Pegel statt Sternen. ABW fragt nur noch selten: in der ersten Serie mit einer Stimme beim ersten und letzten Band, in weiteren Serien beim ersten Buch, höchstens viermal je Stimme.') },
+      { text: t('Neu unter «Ich»: «Sprecher» zeigt deine liebsten Stimmen. Dort kannst du ihnen folgen oder die Fragen abstellen.') },
+      { text: t('Neu unter «Entdecken»: «Beliebte Sprecher» mit Titeln deiner Lieblingsstimmen, auch Hörspielen, in denen sie mitmachen. Mit Hörprobe.') },
+    ] },
     { version: '0.26.0', items: [
       { text: t('Handimport: Einzelne M4B-, M4A- und EPUB-Dateien direkt im Eingangs- oder Download-Ordner erscheinen jetzt als eigenes Buch, eine MP3 nur, wenn sie dort allein liegt.'), admin: true },
       { text: t('Neuer Schalter «Originale im Eingang nach dem Import entfernen» (aus): Ist das Buch in Audiobookshelf, wandert der Quellordner in den Papierkorb des Eingangs. Braucht einen beschreibbar eingebundenen Eingang.'), admin: true },

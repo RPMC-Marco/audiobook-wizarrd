@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Loader2, Undo2 } from 'lucide-react'
+import { Bell, BellRing, Loader2, MessageCircle, MessageCircleOff, Undo2 } from 'lucide-react'
 import { Stars } from '../Stars'
+import { levelWord, SampleButton, VoiceAsk, VoiceFace, VoiceLevels, type VoiceQuestion, type VoiceReply } from '../Voice'
 import { api, fmtDate, useData } from '../api'
 import { Chip, Cover, Empty, ErrorBox, Page, SkeletonGrid } from '../ui'
 import { locale, t } from '../i18n'
@@ -9,33 +10,15 @@ import { locale, t } from '../i18n'
 interface RBook {
   id: number; asin: string | null; lang: string; title: string; author: string | null; sequence: string | null; cover: string | null
   series: string | null; series_id: number | null; edition_id: number | null; finished_at?: string; stars?: number | null; rated_at?: string
-  narrator?: string | null; narrator_stars?: number | null
 }
 
-const firstNarrator = (b: RBook) => b.narrator?.split(',')[0].trim() || null
-
-/** Sterne für den Sprecher, klein unter dem Buch. Freiwillig, getrennt von der Geschichte. */
-function NarratorStars({ b, value, onPick }: { b: RBook; value: number | null | undefined; onPick: (n: number) => void }) {
-  const name = firstNarrator(b)
-  if (!name) return null
-  return (
-    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-      <span className="w-16 shrink-0">{t('Sprecher')}</span>
-      <Stars small value={value} onPick={onPick} label={t('Sprecher von {{v0}} bewerten', { v0: b.title })} />
-      <span className="min-w-0 truncate text-faint">{name}</span>
-    </div>
-  )
-}
-
-/** Sterne der Geschichte; mit kleiner Beschriftung, wenn darüber auch der Sprecher bewertet werden kann. */
-function StoryLabel({ b }: { b: RBook }) {
-  return firstNarrator(b) ? <span className="w-16 text-xs text-muted sm:w-auto">{t('Geschichte')}</span> : null
-}
 interface Group { key: string; edition_id: number | null; series_id: number | null; series: string | null; last: string; books: RBook[] }
 interface TagEntry extends Omit<RBook, 'id'> { id: number | string; kind: 'book' | 'series'; stars: number; rated?: number; volumes?: number }
 interface TagTop { tag: string; generic: boolean; count: number; series: number; books: number; average: number; entries: TagEntry[] }
 
-type Tab = 'open' | 'mine' | 'tags'
+type Tab = 'open' | 'mine' | 'voices' | 'tags'
+interface VoiceRow { name: string; books: number; series: number; heard: { name: string; series_id: number | null }[]; sample: number | null; stars: number | null; muted: boolean; followed: boolean }
+interface Voices { rated: VoiceRow[]; open: VoiceRow[]; questions: VoiceQuestion[] }
 
 function Line({ b, children, sub, focus }: { b: RBook; children: React.ReactNode; sub?: React.ReactNode; focus?: boolean }) {
   return (
@@ -51,12 +34,98 @@ function Line({ b, children, sub, focus }: { b: RBook; children: React.ReactNode
   )
 }
 
+/** Fällige Fragen nach einer Stimme, zu Büchern der letzten 30 Tage. */
+function VoiceQuestions() {
+  const { data, reload } = useData<Voices>('/ratings/narrators')
+  const [err, setErr] = useState<string | null>(null)
+  const q = data?.questions[0]
+  if (!q) return null
+  const answer = async (r: VoiceReply) => {
+    setErr(null)
+    try { await api('/ratings/narrator', { method: 'POST', body: JSON.stringify({ name: q.name, book_id: q.book_id, ...r }) }); reload() } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <section className="mb-6 flex flex-col items-center gap-3 rounded-xl bg-voice-bg px-4 py-6">
+      {err && <ErrorBox message={err} plain />}
+      <VoiceAsk key={q.name} q={{ ...q, followed: [...data.rated, ...data.open].some(x => x.name === q.name && x.followed) }} onAnswer={answer} />
+      <p className="text-xs">{t('Zuletzt gehört in {{v0}}', { v0: q.title ?? '' })}</p>
+    </section>
+  )
+}
+
+/** Was man von dieser Stimme gehört hat: Serien, dann Einzelbücher. Lange Listen klappen auf. */
+function VoiceHeard({ items }: { items: VoiceRow['heard'] }) {
+  const [all, setAll] = useState(false)
+  if (!items.length) return null
+  const shown = all ? items : items.slice(0, 3)
+  return (
+    <p className="basis-full text-xs leading-relaxed text-muted sm:pl-14">
+      {shown.map((h, i) => (
+        <span key={h.series_id ?? h.name}>
+          {i > 0 && ' · '}
+          {h.series_id ? <Link to={`/serie/${h.series_id}`} className="text-text underline-offset-4 hover:underline">{h.name}</Link> : h.name}
+        </span>
+      ))}
+      {items.length > shown.length && <>{' · '}<button type="button" onClick={() => setAll(true)} className="min-h-8 text-accent hover:underline">{t('{{v0}} weitere', { v0: items.length - shown.length })}</button></>}
+    </p>
+  )
+}
+
+function VoicesTab() {
+  const { data, error, loading, reload } = useData<Voices>('/ratings/narrators')
+  const [err, setErr] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />
+  if (loading && !data) return <SkeletonGrid n={6} />
+  if (!data?.rated.length && !data?.open.length) return <Empty title={t('Noch keine Stimmen')} text={t('Sobald du ein Hörbuch fertig gehört hast, erscheint hier, wer es gelesen hat.')} />
+  const send = async (name: string, body: object) => {
+    setErr(null)
+    try { await api('/ratings/narrator', { method: 'POST', body: JSON.stringify({ name, ...body }) }); reload() } catch (e) { setErr((e as Error).message) }
+  }
+  const row = (v: VoiceRow, rank?: number) => (
+    <li key={v.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 first:border-t-0 sm:px-4">
+      {rank && <span className="tabular w-5 text-right text-sm text-faint">{rank}</span>}
+      <VoiceFace name={v.name} />
+      <div className="min-w-0 flex-1 basis-28">
+        <p className="font-medium leading-snug">{v.name}</p>
+        <p className="text-xs text-muted">{[v.stars && levelWord(v.stars), v.books === 1 ? t('1 Buch') : t('{{v0}} Bücher', { v0: v.books }), v.series > 0 && (v.series === 1 ? t('1 Serie') : t('{{v0}} Serien', { v0: v.series }))].filter(Boolean).join(' · ')}</p>
+      </div>
+      {v.sample && <SampleButton src={`/api/player/book/${v.sample}/sample`} title={v.name} />}
+      <VoiceHeard items={v.heard} />
+      <div className="ml-auto flex items-center gap-1">
+        <VoiceLevels small value={v.stars} onPick={n => send(v.name, { stars: n })} label={t('Stimme von {{v0}} bewerten', { v0: v.name })} />
+        <button type="button" aria-pressed={v.followed} onClick={() => send(v.name, { follow: !v.followed })}
+          title={v.followed ? t('Neue Hörbücher mit {{v0}} nicht mehr melden', { v0: v.name }) : t('Neue Hörbücher mit {{v0}} melden', { v0: v.name })}
+          aria-label={t('Neue Hörbücher mit {{v0}} melden', { v0: v.name })}
+          className={`grid h-11 w-11 place-items-center rounded-md ${v.followed ? 'text-voice' : 'text-muted hover:text-text'}`}>{v.followed ? <BellRing size={18} aria-hidden /> : <Bell size={18} aria-hidden />}</button>
+        <button type="button" aria-pressed={v.muted} onClick={() => send(v.name, { muted: !v.muted })}
+          title={v.muted ? t('Wieder nach {{v0}} fragen', { v0: v.name }) : t('Nicht mehr nach {{v0}} fragen', { v0: v.name })}
+          aria-label={t('Nicht mehr nach {{v0}} fragen', { v0: v.name })}
+          className={`grid h-11 w-11 place-items-center rounded-md ${v.muted ? 'text-voice' : 'text-muted hover:text-text'}`}>{v.muted ? <MessageCircleOff size={18} aria-hidden /> : <MessageCircle size={18} aria-hidden />}</button>
+        {v.stars && <button type="button" title={t('Wertung löschen')} aria-label={t('Wertung für {{v0}} löschen', { v0: v.name })} onClick={() => send(v.name, { clear: true })}
+          className="grid h-11 w-11 place-items-center rounded-md text-muted hover:text-text"><Undo2 size={18} aria-hidden /></button>}
+      </div>
+    </li>
+  )
+  return (
+    <>
+      {err && <ErrorBox message={err} plain />}
+      <h2 className="mb-2 text-lg font-semibold">{t('Deine liebsten Stimmen')}</h2>
+      {data.rated.length ? <ol className="mb-6 overflow-hidden rounded-xl border border-line bg-surface">{data.rated.map((v, i) => row(v, i + 1))}</ol>
+        : <p className="mb-6 text-sm text-muted">{t('Noch keine Stimme bewertet. Tippe unten auf einen Pegel.')}</p>}
+      {data.open.length > 0 && <>
+        <h2 className="mb-2 text-lg font-semibold">{t('Noch nicht bewertet')}</h2>
+        <ul className="overflow-hidden rounded-xl border border-line bg-surface">{(all ? data.open : data.open.slice(0, 10)).map(v => row(v))}</ul>
+        {!all && data.open.length > 10 && <button type="button" onClick={() => setAll(true)} className="mt-2 min-h-11 px-2 text-sm text-accent">{t('Alle {{v0}} anzeigen', { v0: data.open.length })}</button>}
+      </>}
+    </>
+  )
+}
+
 function OpenTab({ onChange }: { onChange: () => void }) {
   const { data, error, loading, reload } = useData<Group[]>('/ratings/open')
   const [gone, setGone] = useState<Set<number>>(new Set())
   const [err, setErr] = useState<string | null>(null)
-  // Sprechersterne vor den Sternen der Geschichte gewählt: gehen mit dieser zusammen an den Server
-  const [voice, setVoice] = useState<Record<number, number>>({})
   // Aus der Meldung «Wie war es?»: dieses Buch zuoberst und hervorgehoben
   const focus = Number(useSearchParams()[0].get('buch')) || null
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
@@ -72,8 +141,7 @@ function OpenTab({ onChange }: { onChange: () => void }) {
       setGone(s => { const n = new Set(s); ids.forEach(i => n.delete(i)); return n })
     }
   }
-  const one = (b: RBook, stars: number | null) => rate([b.id], () => api(`/ratings/book/${b.id}`, { method: 'POST',
-    body: JSON.stringify(voice[b.id] ? { stars, narrator: voice[b.id] } : { stars }) }))
+  const one = (b: RBook, stars: number | null) => rate([b.id], () => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars }) }))
   const all = (g: Group, stars: number | null) => rate(g.books.map(b => b.id), () => api(`/ratings/edition/${g.edition_id}`, { method: 'POST', body: JSON.stringify({ stars }) }))
   return (
     <>
@@ -95,11 +163,7 @@ function OpenTab({ onChange }: { onChange: () => void }) {
             )}
             <ul>
               {g.books.map(b => (
-                <Line key={b.id} b={b} focus={b.id === focus} sub={<>
-                  {b.finished_at && <p className="text-xs text-faint">{t('Fertig gehört')}{' '}{fmtDate(b.finished_at.slice(0, 10))}</p>}
-                  <NarratorStars b={b} value={voice[b.id]} onPick={n => setVoice(v => ({ ...v, [b.id]: n }))} />
-                </>}>
-                  <StoryLabel b={b} />
+                <Line key={b.id} b={b} focus={b.id === focus} sub={b.finished_at && <p className="text-xs text-faint">{t('Fertig gehört')}{' '}{fmtDate(b.finished_at.slice(0, 10))}</p>}>
                   <Stars value={null} onPick={n => one(b, n)} label={t('{{v0}} bewerten', { v0: b.title })} />
                   <button type="button" onClick={() => one(b, null)} className="min-h-11 px-2 text-xs text-muted hover:text-text">{t('Nicht bewerten')}</button>
                 </Line>
@@ -136,11 +200,7 @@ function MineTab({ onChange }: { onChange: () => void }) {
       {err && <ErrorBox message={err} plain />}
       <ul className="overflow-hidden rounded-xl border border-line bg-surface">
         {shown.map(b => (
-          <Line key={b.id} b={b} sub={<>
-            {b.series && <p className="truncate text-xs text-faint">{b.series}</p>}
-            <NarratorStars b={b} value={b.narrator_stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: b.stars ?? null, narrator: n }) }))} />
-          </>}>
-            <StoryLabel b={b} />
+          <Line key={b.id} b={b} sub={b.series && <p className="truncate text-xs text-faint">{b.series}</p>}>
             <Stars value={b.stars} onPick={n => change(() => api(`/ratings/book/${b.id}`, { method: 'POST', body: JSON.stringify({ stars: n }) }))} label={t('{{v0}} bewerten', { v0: b.title })} />
             <button type="button" title={t('Zurück unter «Bewerten»')} aria-label={t('Bewertung von {{v0}} zurücknehmen', { v0: b.title })}
               onClick={() => change(() => api(`/ratings/book/${b.id}`, { method: 'DELETE' }))}
@@ -213,16 +273,17 @@ function TagsTab() {
 const TITLE: Record<Tab, [string, string]> = {
   open: [t('Bewerten'), t('Bewerte, was du gehört hast. Die Sterne machen die Vorschläge unter «Für dich» genauer.')],
   mine: [t('Meine Bewertungen'), t('Deine Sterne für gehörte Bücher. Ändern geht hier, zurücknehmen schiebt das Buch wieder unter «Bewerten».')],
+  voices: [t('Sprecher'), t('Wie gern du einer Stimme zuhörst, unabhängig vom Buch. ABW fragt höchstens viermal je Stimme.')],
   tags: [t('Topliste je Tag'), t('Deine bewerteten Serien und Bücher je Unterart, beste zuerst.')],
 }
 
-/** Register kommen aus der Adresse: /bewertungen (offen, unter «Hören»), /bewertungen/meine und /bewertungen/tags (unter «Rückblick»). */
+/** Register kommen aus der Adresse: /bewertungen (offen, unter «Hören»), /bewertungen/meine, /bewertungen/sprecher und /bewertungen/tags (unter «Rückblick»). */
 export default function RatingsPage({ tab }: { tab: Tab }) {
   const { reload } = useData<{ open: number }>('/ratings/count')
   const [title, subtitle] = TITLE[tab]
   return (
     <Page title={title} subtitle={subtitle}>
-      {tab === 'open' ? <OpenTab onChange={reload} /> : tab === 'mine' ? <MineTab onChange={reload} /> : <TagsTab />}
+      {tab === 'open' ? <><VoiceQuestions /><OpenTab onChange={reload} /></> : tab === 'voices' ? <VoicesTab /> : tab === 'mine' ? <MineTab onChange={reload} /> : <TagsTab />}
     </Page>
   )
 }

@@ -603,6 +603,39 @@ def place(book: dict, src: Path) -> str:
     return str(target)
 
 
+def replace(book: dict, src: Path) -> str:
+    """Das E-Book eines vorhandenen Hörbuchs austauschen. Das bisherige kommt in den Papierkorb der Bibliothek; klappt das
+    Ablegen nicht, liegt es danach wieder an seinem Platz."""
+    if not config.IMPORT_ENABLED:
+        raise PermissionError("Die Ablage ist noch nicht freigeschaltet (ABW_IMPORT_ENABLED)")
+    folder = folder_of(book)
+    old = sorted(f for f in folder.iterdir() if f.is_file() and f.suffix.lower() == ".epub") if folder.is_dir() else []
+    if not old:
+        return place(book, src)
+    if len(old) > 1:
+        raise ValueError(f"Im Buchordner liegen {len(old)} EPUBs. Welches ersetzt werden soll, ist nicht eindeutig")
+    if db.conn().execute(f"SELECT 1 FROM ebook_job WHERE book_id=? AND state IN ({','.join('?' * len(ACTIVE))})", (book["id"], *ACTIVE)).fetchone():
+        raise ValueError("Für dieses Buch lädt schon ein EPUB")
+    now = datetime.now()
+    kept = libraries.trash_root(book) / now.strftime("%Y-%m-%d") / "ebooks" / f"{book['id']}-{now:%H%M%S-%f}" / old[0].name
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    os.rename(old[0], kept)
+    try:
+        return place(book, src)
+    except Exception:
+        if not old[0].exists():
+            os.rename(kept, old[0])
+        raise
+
+
+def set_none(ids: list[int], none: bool) -> int:
+    """«Kein E-Book vorhanden» für Hörbücher im Bestand setzen oder aufheben. Liefert die Zahl der geänderten Bücher."""
+    c, n = db.conn(), 0
+    for i in ids:
+        n += c.execute("UPDATE book SET no_ebook=? WHERE id=? AND owned=1 AND (no_ebook IS NULL)=?", (_now() if none else None, i, int(none))).rowcount
+    return n
+
+
 def fits_elsewhere(meta: dict, exclude: int) -> dict | None:
     """Passt dieses EPUB zu einem anderen Hörbuch im Bestand, dem noch eines fehlt? Nur bei eindeutiger Zuordnung:
     Titel, Autor und Sprache müssen stimmen; tragen mehrere Bände den Titel, muss das EPUB die Bandnummer nennen."""
@@ -614,7 +647,7 @@ def fits_elsewhere(meta: dict, exclude: int) -> dict | None:
         return None  # ohne Autor oder Sprache im EPUB bleibt die Zuordnung unsicher
     fit = []
     for r in db.conn().execute("SELECT b.id, b.title, b.author, e.name series FROM book b LEFT JOIN edition e ON e.id=b.edition_id"
-                               " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.rel_path IS NOT NULL AND b.lang=? AND b.id<>?", (lang, exclude)).fetchall():
+                               " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.no_ebook IS NULL AND b.rel_path IS NOT NULL AND b.lang=? AND b.id<>?", (lang, exclude)).fetchall():
         head = _head(r["title"], r["series"])
         if not head or not head <= have or not _all_surnames(r["author"]) & names:
             continue
@@ -769,7 +802,7 @@ AUTO_BATCH = 3  # je Stufe und Lauf
 # Rest: alle vorhandenen Hörbücher ohne EPUB; nie gesuchte zuerst, darin die von ABW abgelegten, dann die am längsten nicht gesuchten
 AUTO_CANDIDATES = (
     "SELECT b.id FROM book b LEFT JOIN ebook_search q ON q.book_id=b.id"
-    " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.rel_path IS NOT NULL"
+    " WHERE b.owned=1 AND COALESCE(b.epub,0)=0 AND b.no_ebook IS NULL AND b.rel_path IS NOT NULL"
     " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
     " AND (q.next_search IS NULL OR q.next_search<=?)"
     " ORDER BY q.last_search IS NOT NULL, NOT EXISTS (SELECT 1 FROM download d WHERE d.book_id=b.id AND d.state='done'), q.last_search, b.id")
@@ -785,7 +818,7 @@ UPCOMING_CANDIDATES = (
 
 # Bände ohne EPUB, die gesucht werden dürfen: vorhandene und, mit eingeschalteter Ablage, angekündigte; Wartezeit gilt
 _SEARCHABLE = (
-    " COALESCE(b.epub,0)=0"
+    " COALESCE(b.epub,0)=0 AND b.no_ebook IS NULL"
     " AND ((b.owned=1 AND b.rel_path IS NOT NULL) OR (b.owned=0 AND b.ignored IS NULL AND b.release_date>:today AND :pre=1))"
     " AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
     " AND (q.next_search IS NULL OR q.next_search<=:now)")
@@ -889,7 +922,7 @@ def auto(progress=lambda msg: None) -> str:
 def request_series(series_id: int) -> int:
     """Sucht im Hintergrund EPUBs für alle vorhandenen Bände einer Serie ohne EPUB. Liefert die Anzahl."""
     ids = [r["id"] for r in db.conn().execute(
-        "SELECT b.id FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id=? AND b.owned=1 AND COALESCE(b.epub,0)=0"
+        "SELECT b.id FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id=? AND b.owned=1 AND COALESCE(b.epub,0)=0 AND b.no_ebook IS NULL"
         " AND b.rel_path IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ebook_job j WHERE j.book_id=b.id AND j.state IN ('queued','downloading','arrived'))"
         " ORDER BY e.lang DESC, b.seq LIMIT 60", (series_id,))]
 

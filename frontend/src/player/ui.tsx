@@ -7,6 +7,7 @@ import {
 import { api, useData } from '../api'
 import { Cover, ErrorBox } from '../ui'
 import { Stars } from '../Stars'
+import { VoiceAsk } from '../Voice'
 import { useFeature } from '../session'
 import { locale, t } from '../i18n'
 import { fmtTime, weekday } from '../dates'
@@ -16,7 +17,7 @@ import { ReadAlongView } from './readalong'
 import { SessionsSheet } from './sessions'
 import { ReportSheet } from './report'
 import {
-  addBookmark, answerRating, canReadAlong, chapterIndex, chapterJump, deleteBookmark, extendSleep, getSettings, getState, isDeviceOnly, nightActive, play, seek, setSettings,
+  addBookmark, answerRating, answerVoice, canReadAlong, chapterIndex, chapterJump, deleteBookmark, extendSleep, getSettings, getState, isDeviceOnly, nightActive, play, seek, setSettings,
   resolveConflict, setDeviceOnly, setSleep, setSpeed, skip, sleepLeft, sleepTarget, SPEEDS, stop, toggle, undoJump, usePlayer, type PlayerState, type Settings, type SleepMode,
 } from './store'
 
@@ -835,32 +836,26 @@ export function RatingPrompt() {
   const { state: st } = usePlayer()
   const ratings = useFeature('ratings')
   const a = st.ask[0]
-  // Zweiter Schritt, falls ein Sprecher bekannt ist: Sterne der Geschichte gewählt, Sprecher freiwillig
-  const [story, setStory] = useState<{ bookId: number; stars: number } | null>(null)
   if (!a || !ratings) return null
-  const step = story?.bookId === a.bookId ? story : null
-  const pick = (n: number) => { if (a.narrator) setStory({ bookId: a.bookId, stars: n }); else answerRating(a.bookId, n) }
-  const narrator = a.narrator?.split(',')[0].trim()
+  const q = a.rated ? a.voices?.[0] : undefined
+  if (q) return (
+    <div className="anim-fade fixed inset-0 z-[70] flex flex-col items-center overflow-y-auto bg-voice-bg p-6" role="dialog" aria-modal="true" aria-labelledby="voice-title">
+      <div className="my-auto flex w-full justify-center"><VoiceAsk key={q.name} q={q} titleId="voice-title" onAnswer={r => answerVoice(a.bookId, q.name, r)} /></div>
+    </div>
+  )
   return (
     <div className="anim-fade fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-bg/95 p-6 text-center backdrop-blur" role="dialog" aria-modal="true" aria-labelledby="rate-title">
       <Cover src={a.cover} alt={a.title} className="w-48 max-w-[60vw] rounded-2xl shadow-2xl" />
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-accent">{t('Fertig gehört')}</p>
         <h2 id="rate-title" className="mt-1 font-[family-name:var(--font-display)] text-2xl font-bold">{a.title}</h2>
-        <p className="mt-1 text-sm text-muted">{step ? t('Und wie war {{v0}} als Sprecher?', { v0: narrator }) : t('Wie hat es dir gefallen?')}</p>
+        <p className="mt-1 text-sm text-muted">{t('Wie hat dir das Buch gefallen?')}</p>
       </div>
-      {step
-        ? <>
-          <div className="scale-125"><Stars value={null} onPick={n => answerRating(a.bookId, step.stars, n)} label={t('Sprecher von {{v0}} bewerten', { v0: a.title })} /></div>
-          <button type="button" onClick={() => answerRating(a.bookId, step.stars)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Sprecher nicht bewerten')}</button>
-        </>
-        : <>
-      <div className="scale-125"><Stars value={null} onPick={pick} label={t('Bewertung für {{v0}}', { v0: a.title })} /></div>
+      <div className="scale-125"><Stars value={null} onPick={n => answerRating(a.bookId, n)} label={t('Bewertung für {{v0}}', { v0: a.title })} /></div>
       <div className="flex gap-2">
         <button type="button" onClick={() => answerRating(a.bookId, undefined)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Später')}</button>
         <button type="button" onClick={() => answerRating(a.bookId, null)} className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-text">{t('Nicht bewerten')}</button>
       </div>
-        </>}
       <p className="max-w-xs text-xs text-faint">{t('Ohne Netz wird die Bewertung gespeichert und später übertragen.')}</p>
     </div>
   )

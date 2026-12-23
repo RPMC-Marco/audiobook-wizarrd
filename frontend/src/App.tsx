@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, LogOut, Moon,
+  ArrowDownToLine, BarChart3, Bell, Bookmark, BookPlus, CircleUser, CalendarDays, Check, ClipboardCheck, Compass, BookDashed, ExternalLink, FolderTree, Hammer, Headphones, History, LayoutDashboard, LibraryBig, Mic, LogOut, Moon,
   PenLine, Search, Settings, Settings2, Shield, Sparkles, Star, Sun, Tags, Trophy, UserRound, Users, Wrench, type LucideIcon, Languages } from 'lucide-react'
 import { api, clearCache, langHeaders, setContentLangs, useData } from './api'
 import ReviewPage from './pages/ReviewPage'
@@ -76,6 +76,7 @@ const AREAS: Area[] = [
   { key: 'entdecken', label: t('Entdecken'), icon: Compass, feature: 'discover', items: [
     { to: '/entdecken', label: t('Für dich'), icon: Sparkles },
     { to: '/entdecken/autoren', label: t('Von deinen Autoren'), icon: PenLine },
+    { to: '/entdecken/sprecher', label: t('Beliebte Sprecher'), icon: Mic, feature: 'ratings' },
     { to: '/entdecken/toplisten', label: t('Toplisten'), icon: Trophy },
   ] },
   { key: 'neu', label: t('Neu'), icon: Bell, items: [
@@ -88,6 +89,7 @@ const AREAS: Area[] = [
     { to: '/statistik', label: t('Statistik'), icon: BarChart3, feature: 'stats' },
     { to: '/notizen', label: t('Lesezeichen & Notizen'), icon: Bookmark, feature: 'listen' },
     { to: '/bewertungen/meine', label: t('Bewertungen'), icon: Star, feature: 'ratings' },
+    { to: '/bewertungen/sprecher', label: t('Sprecher'), icon: Mic, feature: 'ratings' },
     { to: '/bewertungen/tags', label: t('Topliste je Tag'), icon: Tags, feature: 'ratings' },
   ] },
   // Nur in der Android-App: Bücher auf dem Gerät
@@ -251,6 +253,7 @@ function Shell() {
             <Route path="/autor/:key" element={gate('authors', <AuthorDetailPage />)} />
             <Route path="/entdecken" element={gate('discover', <DiscoverPage tab="foryou" />)} />
             <Route path="/entdecken/autoren" element={gate('discover', <DiscoverPage tab="authors" />)} />
+            <Route path="/entdecken/sprecher" element={gate('discover', gate('ratings', <DiscoverPage tab="voices" />))} />
             <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
             <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
             <Route path="/stelle/:token" element={gate('listen', <SharePage />)} />
@@ -259,6 +262,7 @@ function Shell() {
             <Route path="/to-read/empfehlen" element={gate('listen', <ToReadPage />)} />
             <Route path="/bewertungen" element={gate('ratings', <RatingsPage tab="open" />)} />
             <Route path="/bewertungen/meine" element={gate('ratings', <RatingsPage tab="mine" />)} />
+            <Route path="/bewertungen/sprecher" element={gate('ratings', <RatingsPage tab="voices" />)} />
             <Route path="/bewertungen/tags" element={gate('ratings', <RatingsPage tab="tags" />)} />
             <Route path="/fehlend" element={<MissingPage />} />
             <Route path="/kalender" element={<CalendarPage />} />
@@ -337,8 +341,14 @@ function SideBar({ areas, counts }: { areas: Area[]; counts: Counts }) {
 /** Handy/Tablet: Register des aktuellen Bereichs unter dem Kopf. */
 function AreaTabs({ area, counts }: { area: Area; counts: Counts }) {
   const { pathname } = useLocation()
+  const strip = useRef<HTMLElement>(null)
+  // Den aktiven Reiter in Sicht rücken, wenn die Leiste breiter ist als das Handy
+  useEffect(() => {
+    const nav = strip.current, on = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2
+  }, [pathname])
   return (
-    <nav aria-label={area.label} className="tab-strip flex shrink-0 gap-5 bg-bg px-4 sm:px-6 lg:hidden">
+    <nav ref={strip} aria-label={area.label} className="tab-strip flex shrink-0 gap-5 bg-bg px-4 sm:px-6 lg:hidden">
       {area.items.map(it => {
         const on = isOn(it, pathname)
         return (

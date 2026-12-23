@@ -12,6 +12,7 @@
   --accent-grad: linear-gradient(135deg, #f26a3a, #c2306b);
   --ok: #5ee0a1; --warn: #ffc15c; --info: #8fb8ff; --search: #2dd4bf; --load: #b89cff; --bad: #ff6b6b; --review: #ffa05c;
   --user: #c4a1ff; --user-strong: #8b5cf6;
+  --voice: #5fe3d3; --voice-bg: #073b37; --on-voice: #06302d;  /* Sprecher: eigene Farbe, nie für Bücher */
   --shadow: 0 10px 30px -12px rgba(5,0,15,.75);
 }
 :root[data-theme="light"] {
@@ -22,9 +23,11 @@
   --accent-grad: linear-gradient(135deg, #b02a68, #4f1a78);
   --ok: #1b7749; --warn: #985b00; --info: #2f62c7; --search: #0f766e; --load: #6d47e6; --bad: #c92a2a; --review: #d9601f;
   --user: #6d28d9; --user-strong: #6d28d9;
+  --voice: #0b6760; --voice-bg: #d3f1ec; --on-voice: #ffffff;
   --shadow: 0 10px 30px -14px rgba(60,30,40,.22);
 }
 @theme inline {
+  --color-voice: var(--voice); --color-voice-bg: var(--voice-bg); --color-on-voice: var(--on-voice);
   --color-bg: var(--bg); --color-surface: var(--surface); --color-surface-2: var(--surface-2); --color-line: var(--line);
   --color-text: var(--text); --color-muted: var(--muted); --color-faint: var(--faint);
   --color-accent: var(--accent); --color-accent-strong: var(--accent-strong); --color-on-accent: var(--on-accent);

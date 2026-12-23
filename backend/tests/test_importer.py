@@ -58,3 +58,16 @@ def test_gleiche_dateinamen_in_cd_ordnern():
     # Eindeutige Namen, die flach durcheinander kämen (CD 3 vor CD 1): Ordnernummer voran
     cds = importer.flat_names(["1/01-19-Buch.mp3", "1/02-19-Buch.mp3", "3/01-16-Buch.mp3", "cover.jpg"])
     assert cds == {"1/01-19-Buch.mp3": "01 - 01-19-Buch.mp3", "1/02-19-Buch.mp3": "01 - 02-19-Buch.mp3", "3/01-16-Buch.mp3": "03 - 01-16-Buch.mp3", "cover.jpg": "cover.jpg"}
+
+
+def test_teile_in_ordnern_mit_bandnummer_im_namen():
+    # Die 2 ist die Bandnummer, der Ordner ohne Zusatz ist Teil 1; zehn Teile mit gleichem Dateinamen
+    base = "Serie 2 -  Buch"
+    dirs = [base] + [f"{base}_{i}" for i in range(1, 11)]
+    names = importer.flat_names([f"{d}/{base}.m4b" for d in reversed(dirs)])
+    assert [names[f"{d}/{base}.m4b"] for d in dirs] == [f"{i:02d} - {base}.m4b" for i in range(1, 12)]
+    # ohne Bandnummer und mit Klammern: auch hier zuerst der Ordner ohne Zusatz
+    assert importer.flat_names(["Buch (1)/a.mp3", "Buch/a.mp3", "cover.jpg"]) == {"Buch/a.mp3": "01 - a.mp3", "Buch (1)/a.mp3": "02 - a.mp3", "cover.jpg": "cover.jpg"}
+    # gleiche CD-Ordner unter zwei Teilen
+    two = importer.flat_names(["Teil A/CD 1/01.mp3", "Teil A/CD 2/01.mp3", "Teil B/CD 1/01.mp3"])
+    assert [two[k] for k in sorted(two)] == ["01 - 01.mp3", "02 - 01.mp3", "03 - 01.mp3"]

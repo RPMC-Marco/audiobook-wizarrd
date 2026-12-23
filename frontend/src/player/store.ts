@@ -2,6 +2,7 @@
  *  in der App der native Media3-Dienst (Brücke window.ABWAndroid), damit Wiedergabe, Timer und nächstes Buch auch
  *  bei gesperrtem Bildschirm weiterlaufen. Einstellungen gelten je Gerät. */
 import { useSyncExternalStore } from 'react'
+import type { VoiceQuestion, VoiceReply } from '../Voice'
 import { api, langHeaders } from '../api'
 import { t, uiLang } from '../i18n'
 import { dateOrder } from '../dates'
@@ -16,7 +17,8 @@ export interface BookInfo {
 }
 export type SleepMode = 'off' | 'minutes' | 'chapter' | 'smart'
 export interface Sleep { mode: SleepMode; remainingMs: number | null; targetMs: number | null }
-export interface Ask { bookId: number; title: string; cover: string | null; narrator?: string | null }
+/** rated: Buch bewertet, es fehlt noch die Antwort zur Stimme. */
+export interface Ask { bookId: number; title: string; cover: string | null; voices?: VoiceQuestion[]; rated?: boolean }
 /** Offline-Bücher in der App (Brücke 4). */
 export type OfflineBookState = 'wanted' | 'waiting' | 'loading' | 'done' | 'error'
 export interface OfflineBook {
@@ -207,43 +209,64 @@ export const rewindFor = (pauseMs: number) => pauseMs >= 3_600_000 ? 30 : pauseM
 
 // ---------- Bewertung nach dem Buchende ----------
 
-interface Outbox { bookId: number; stars: number | null; narrator?: number | null; at: number }
+interface Outbox { bookId: number; stars: number | null; narrator?: number | null /* wartende Wertungen von vor 0.27 */; at: number }
+interface VoiceOutbox extends VoiceReply { bookId: number; name: string; at: number }
 let outbox: Outbox[] = loadList<Outbox>('abw-rate-outbox')
+let voiceOutbox: VoiceOutbox[] = loadList<VoiceOutbox>('abw-voice-outbox')
 let flushing = false
+
+const setAsk = (ask: Ask[]) => { save('abw-rate-ask', ask); patch({ ask }) }
 
 function askRating(bookId: number) {
   if (state.ask.some(a => a.bookId === bookId)) return
   const info = state.info?.book_id === bookId ? state.info : null
-  const ask = [...state.ask, { bookId, title: info?.title ?? state.title, cover: info?.cover ?? state.cover, narrator: info?.narrator ?? null }]
-  save('abw-rate-ask', ask)
-  patch({ ask })
+  setAsk([...state.ask, { bookId, title: info?.title ?? state.title, cover: info?.cover ?? state.cover }])
+  // Während das Buch bewertet wird: nachsehen, ob auch nach der Stimme zu fragen ist. Ohne Netz steht die Frage später unter «Bewerten».
+  api<VoiceQuestion[]>(`/player/book/${bookId}/voice`).then(voices => {
+    if (voices.length) setAsk(state.ask.map(a => a.bookId === bookId ? { ...a, voices } : a))
+  }).catch(() => {})
 }
-/** narrator: Sterne für den Sprecher (freiwillig, null = keine). */
-export function answerRating(bookId: number, stars: number | null | undefined, narrator: number | null = null) {
-  const ask = state.ask.filter(a => a.bookId !== bookId)
-  save('abw-rate-ask', ask)
-  patch({ ask })
-  if (stars === undefined) return  // «Später»: bleibt unter «Bewerten»
-  outbox = [...outbox.filter(o => o.bookId !== bookId), { bookId, stars, narrator, at: Date.now() }]
+/** Sterne für das Buch. Danach folgt, wenn fällig, die Frage nach der Stimme. */
+export function answerRating(bookId: number, stars: number | null | undefined) {
+  // «Später» (undefined): Buch und Stimme bleiben unter «Bewerten»
+  setAsk(state.ask.flatMap(a => a.bookId !== bookId ? [a] : stars !== undefined && a.voices?.length ? [{ ...a, rated: true }] : []))
+  if (stars === undefined) return
+  outbox = [...outbox.filter(o => o.bookId !== bookId), { bookId, stars, at: Date.now() }]
   save('abw-rate-outbox', outbox)
   flushRatings()
+}
+/** Antwort auf die Frage nach einer Stimme, auch «Jetzt nicht» (leere Antwort zählt als gestellte Frage). */
+export function answerVoice(bookId: number, name: string, reply: VoiceReply) {
+  setAsk(state.ask.flatMap(a => {
+    if (a.bookId !== bookId) return [a]
+    const voices = a.voices?.filter(v => v.name !== name)
+    return voices?.length ? [{ ...a, voices }] : []
+  }))
+  voiceOutbox = [...voiceOutbox, { ...reply, bookId, name, at: Date.now() }]
+  save('abw-voice-outbox', voiceOutbox)
+  flushRatings()
+}
+async function post(path: string, body: unknown, at: number) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...langHeaders() }, body: JSON.stringify(body) })
+    return r.ok || (r.status !== 409 && r.status >= 400 && r.status < 500) || Date.now() - at > 30 * 86_400_000
+  } catch { return false /* kein Netz: später */ }
 }
 /** Wartende Bewertungen übertragen. Meldet Audiobookshelf das Buch noch nicht als fertig, wird es später nochmals
  *  versucht (bis 30 Tage), ohne Netz beim nächsten Online-Sein. */
 export async function flushRatings() {
-  if (flushing || !outbox.length || !navigator.onLine) return
+  if (flushing || !(outbox.length + voiceOutbox.length) || !navigator.onLine) return
   flushing = true
   try {
     for (const o of [...outbox]) {
-      let done = false
-      try {
-        const r = await fetch(`/api/player/book/${o.bookId}/rate`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...langHeaders() }, body: JSON.stringify(o.narrator ? { stars: o.stars, narrator: o.narrator } : { stars: o.stars }) })
-        done = r.ok || (r.status !== 409 && r.status >= 400 && r.status < 500) || Date.now() - o.at > 30 * 86_400_000
-      } catch { /* kein Netz: später */ }
-      if (done) {
-        outbox = outbox.filter(x => x !== o)
-        save('abw-rate-outbox', outbox)
-      }
+      if (!await post(`/api/player/book/${o.bookId}/rate`, { stars: o.stars, narrator: o.narrator ?? undefined }, o.at)) continue
+      outbox = outbox.filter(x => x !== o)
+      save('abw-rate-outbox', outbox)
+    }
+    for (const o of [...voiceOutbox]) {
+      if (!await post('/api/ratings/narrator', { name: o.name, book_id: o.bookId, stars: o.stars, muted: o.muted, follow: o.follow }, o.at)) continue
+      voiceOutbox = voiceOutbox.filter(x => x !== o)
+      save('abw-voice-outbox', voiceOutbox)
     }
   } finally { flushing = false }
 }

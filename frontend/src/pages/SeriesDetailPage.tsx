@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, Play, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, FileAudio, Check, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Eye, EyeOff, Headphones, Link2, ListFilter, Loader2, Mic, Pencil, Play, RefreshCw, Search, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
 import { api, fmtDate, fmtRuntime, langName, langWord, useData, type Book, type CanMark, type Candidate, type Edition, type Lang, type SeriesDetail } from '../api'
 import { Badge, Button, Cover, ErrorBox, LangTag, Page, Section, ask, shownFlags, tell } from '../ui'
 import { SearchDialog } from '../SearchDialog'
+import { EbookControl } from '../EbookControl'
+import { VersionDialog, VersionPanel } from '../Versions'
 import { Switch } from '../Automation'
 import { FollowButton } from '../Follow'
 import { audibleUrl, useAdmin, useFeature } from '../session'
@@ -33,39 +35,6 @@ async function convertBook(b: Book) {
   if (!await ask(t('«{{v0}}» umwandeln?\n\n{{v1}} Dateien ({{v2}} MB) werden zu «{{v3}}» zusammengefasst. Die M4B wird gegen die Originale geprüft; erst danach gehen die Originale in den Papierkorb.', { v0: b.title, v1: p.files, v2: Math.round(p.bytes / 1e6), v3: p.target }), t('Umwandeln'))) return
   await api(`/books/${b.id}/convert`, { method: 'POST' })
   await tell(t('Die Umwandlung läuft im Hintergrund. Den Fortschritt siehst du unter Verwaltung › Bestand pflegen, «MP3 zu M4B umwandeln».'))
-}
-
-/** EPUB zum vorhandenen Hörbuch: Kennzeichen, laufender Download oder Knopf für die Suche auf Usenet. */
-function EbookControl({ b, onChange }: { b: Book; onChange: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [pick, setPick] = useState(false)
-  const [res, setRes] = useState<{ started: boolean; message: string } | null>(null)
-  const chip = 'inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted'
-  const admin = useAdmin()
-  if (b.epub) return <span className={chip} title={b.state === 'owned' ? t('Im Buchordner liegt ein E-Book (EPUB)') : t('Das E-Book (EPUB) liegt schon im künftigen Buchordner; das Hörbuch folgt, sobald es erschienen ist')}><BookOpen size={12} aria-hidden />{b.state === 'owned' ? 'EPUB' : t('EPUB vorab')}</span>
-  if (b.state !== 'owned' || !admin) return null
-  if (b.ebook?.state === 'loading' || res?.started) return <span className={chip} title={res?.message ?? t('Das EPUB wird über Usenet geladen, geprüft und in den Buchordner gelegt')}><Loader2 size={12} aria-hidden className="animate-spin" />{t('EPUB lädt')}</span>
-  const last = res?.message ?? b.ebook?.message
-  const find = async () => {
-    setBusy(true)
-    try { setRes(await api<{ started: boolean; message: string }>(`/books/${b.id}/ebook`, { method: 'POST' })) }
-    catch (e) { setRes({ started: false, message: (e as Error).message }) }
-    finally { setBusy(false) }
-  }
-  return (
-    <>
-      <button type="button" onClick={find} disabled={busy} title={last ? t('Letzte Suche: {{v0}}', { v0: last }) : t('Sucht das EPUB zu diesem Hörbuch (Usenet, sonst EBookBay und Internet Archive) und legt es in den Buchordner')}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent disabled:opacity-60">
-        {busy ? <Loader2 size={13} aria-hidden className="animate-spin" /> : <BookOpen size={13} aria-hidden />}{busy ? t('Sucht EPUB…') : t('EPUB suchen')}
-      </button>
-      <button type="button" onClick={() => setPick(true)} title={t('Zeigt alle EPUB-Treffer aller Quellen, auch die unsicheren, zum Auswählen von Hand')}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
-        <ListFilter size={13} aria-hidden />{t('EPUB wählen')}
-      </button>
-      {res && !res.started && <span role="status" className="basis-full text-xs text-muted">{res.message}</span>}
-      {pick && <SearchDialog kind="ebook" books={[b]} initial={b.id} onClose={() => setPick(false)} onStarted={onChange} />}
-    </>
-  )
 }
 
 /** Als gehört markieren oder zurücknehmen. Wird nach Audiobookshelf übertragen; wer dort keine
@@ -138,6 +107,7 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, o
   const label = b.state === 'upcoming' ? (b.release_date ? t('Erscheint {{v0}}', { v0: fmtDate(b.release_date) }) : t('Angekündigt, Termin offen')) : undefined
   const admin = useAdmin()
   const [autoRun, setAutoRun] = useState(false)
+  const [fix, setFix] = useState(false)
   const autoSt = useData<{ running: boolean; result: string | null; text: string }>(autoRun ? `/books/${b.id}/autosearch` : null, 2000).data
   const autoBusy = autoRun && (!autoSt || autoSt.running)
   const startAuto = async () => { await api(`/books/${b.id}/autosearch`, { method: 'POST' }); setAutoRun(true) }
@@ -170,9 +140,14 @@ export function BookCard({ b, absUrl, lang, canMark, onSearch, onChange, note, o
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-faint hover:text-text"><ExternalLink size={15} aria-hidden /></a>
           )}
         </div>
-        <p className="truncate text-xs text-muted">
-          {fmtRuntime(b.runtime_min)}{b.narrator ? t(' · gelesen von {{v0}}', { v0: b.narrator }) : ''}
-        </p>
+        <div className="flex items-center gap-1 text-xs text-muted">
+          <p className="truncate">{fmtRuntime(b.runtime_min)}{b.narrator ? t(' · gelesen von {{v0}}', { v0: b.narrator }) : ''}</p>
+          {admin && b.state === 'owned' && b.abs_item_id && (
+            <button type="button" onClick={() => setFix(true)} title={t('Sprecher korrigieren')} aria-label={t('Sprecher von {{v0}} korrigieren', { v0: b.title })}
+              className="-my-2 grid h-9 w-9 shrink-0 place-items-center rounded text-faint hover:text-accent"><Pencil size={13} aria-hidden /></button>
+          )}
+        </div>
+        {fix && <VersionDialog bookId={b.id} onClose={() => setFix(false)} onDone={async m => { onChange(); await tell(m) }} />}
         {b.audible && <p className="text-xs text-muted"><AudibleStars a={b.audible} /></p>}
         {b.also?.length > 0 && (
           <p className="text-xs text-faint" title={b.also.map(o => o.title).join('\n')}>
@@ -252,6 +227,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
   const [busy, setBusy] = useState(false)
   const admin = useAdmin()
   const [filter, setFilter] = useState<'all' | 'open'>('all')
+  const [versions, setVersions] = useState(false)
   const books = (e.books ?? []).filter(b => filter === 'all' || b.state !== 'owned')
   const ignored = (e.books ?? []).filter(b => b.state === 'ignored').length
   // To Read für die ganze Fassung nur mit einzeln nummerierten Bänden; nur Sammelbände («1-3») bekommen je einen eigenen Knopf
@@ -283,6 +259,11 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
           <Button onClick={() => setFilter(filter === 'all' ? 'open' : 'all')}>
             <ListFilter size={15} aria-hidden />{filter === 'all' ? t('Nur offene Bände') : t('Alle Bände')}
           </Button>
+          {admin && e.audible_asin && !e.extra && !e.drama && (
+            <Button onClick={() => setVersions(v => !v)} title={t('Welche Lesung ABW je Band sucht, und welcher Sprecher bevorzugt wird')}>
+              <Mic size={15} aria-hidden />{versions ? t('Lesungen schliessen') : t('Lesungen')}
+            </Button>
+          )}
           {admin && (
             <Button onClick={toggle} disabled={busy}>
               {e.monitored ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}{e.monitored ? t('Überwachung beenden') : t('Überwachen')}
@@ -298,6 +279,7 @@ function EditionPanel({ e, sid, absUrl, canUnlink, canMark, onChange, onSearch }
             : <>{t('Für diese Fassung liegt kein Audible-Abgleich vor, fehlende und angekündigte Bände sind darum unbekannt. Grund:')}{' '}{e.sync_error}</>}
         </p>
       )}
+      {versions && <VersionPanel seriesId={sid} editionId={e.id} onChange={onChange} />}
       {books.length === 0
         ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{filter === 'open' ? t('Alle Bände dieser Fassung sind vorhanden.') : t('Zu dieser Fassung sind noch keine Bände bekannt.')}</p>
         : <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{books.map(b => <BookCard key={b.id} b={b} absUrl={absUrl} lang={e.lang} canMark={canMark} onSearch={onSearch} onChange={onChange} ownToRead={!numbered} />)}</ul>}

@@ -216,6 +216,9 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Statistics:** series, books, runtime, storage, missing and announced volumes, languages compared, longest series, authors and
   narrators by runtime, best authors / narrators / series by stars, star distribution, who requested what, and ABW's own activity
   in the last 24 hours and 7 days
+- **Rate narrators separately from the book** – with their own look and scale. ABW asks rarely: the first and last volume of the
+  first series with a voice, the first book of further series, four times at most, never for full-cast productions. *Favourite
+  narrators* under *Discover* lists what else they read, with audio samples
 - **My ratings** and a **top list per tag** (your best LitRPG, your best Cozy Fantasy …)
 
 ### 🔎 Workshop – search, download, check, import (admins)

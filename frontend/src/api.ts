@@ -38,6 +38,8 @@ export interface Book {
   subtitle: string | null; author: string | null; narrator: string | null
   sequence: string | null; release_date: string | null; runtime_min: number | null; cover: string | null; state: BookState
   abs_item_id: string | null; size: number | null; num_files: number | null; progress: number | null; finished: boolean; epub: boolean
+  /** Von Hand gesetzt: zu diesem Hörbuch gibt es kein E-Book */
+  no_ebook?: boolean
   ebook: { state: 'loading' | 'none' | 'error' | null; message: string | null } | null
   download: { state: string; progress: number | null; release_title: string; source: string } | null; status_from: 'abw' | null
   rating: { mine: number | null; skipped: boolean; others: { name: string; stars: number }[] } | null

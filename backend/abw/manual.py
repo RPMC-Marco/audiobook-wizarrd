@@ -12,6 +12,7 @@ import secrets
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -162,11 +163,17 @@ def _epub_label(d: Path) -> str | None:
 
 def _books() -> list[dict]:
     rows = db.conn().execute(
-        "SELECT b.id, b.title, b.author, b.narrator, b.sequence, b.lang, b.owned, b.asin, b.num_files, b.size, b.runtime_min, b.epub,"
+        "SELECT b.id, b.title, b.author, b.narrator, b.sequence, b.lang, b.owned, b.asin, b.num_files, b.size, b.runtime_min, b.epub, b.rel_path, b.library,"
         " e.name series, e.series_id FROM book b"
         " LEFT JOIN edition e ON e.id=b.edition_id").fetchall()
     return [{**dict(r), "_t": scoring.significant(r["title"]), "_s": scoring.significant(r["series"] or ""),
              "_a": scoring.significant(r["author"] or "")} for r in rows]
+
+
+def _numbers(name: str) -> set[str]:
+    """Zahlen im Namen, die eine Bandnummer sein können."""
+    nums = scoring.numbers(name) | {x.lstrip("0") for x in re.findall(r"\b\d{1,3}\b", scoring.plain(name))}
+    return nums | {x.lstrip("0") for x in VOLUME.findall(name)}
 
 
 def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> list[dict]:
@@ -175,8 +182,7 @@ def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> li
     Steht eine ASIN in eckigen Klammern im Namen («Title [B0…]», wie Libation ablegt), kommt dieses Buch zuerst."""
     asins = set(ASIN.findall(name.upper()))
     have = scoring.significant(name)
-    nums = scoring.numbers(name) | {x.lstrip("0") for x in re.findall(r"\b\d{1,3}\b", scoring.plain(name))}
-    nums |= {x.lstrip("0") for x in VOLUME.findall(name)}
+    nums = _numbers(name)
     scored = []
     for b in books:
         if b.get("asin") and b["asin"].upper() in asins:
@@ -193,6 +199,8 @@ def suggest(name: str, books: list[dict], n: int = 3, ebook: bool = False) -> li
             pts += 15
         if ebook:
             pts += 10 if b["owned"] and not b.get("epub") else -10
+            if nums and b["sequence"] and scoring.seq_key(b["sequence"]) not in nums:
+                pts -= 15  # der Name nennt einen anderen Band: der geht vor, auch wenn er schon ein E-Book hat
         else:
             pts -= 10 if b["owned"] else 0
         scored.append((pts, b))
@@ -210,27 +218,55 @@ def _same(b: dict, bytes_: int, files: int) -> bool:
     return bool(b["owned"] and count == files and size and abs(size - bytes_) <= 0.01 * size)
 
 
-def twin(bytes_: int, files: int, suggestions: list[dict], books: list[dict] | None = None, text: str = "") -> dict | None:
-    """Buch im Bestand mit gleich vielen Audiodateien und fast gleicher Grösse (1 %): der Ordner ist eine Kopie davon,
-    meist der Rest einer früheren Übernahme. Zuerst unter den Vorschlägen; sonst im ganzen Bestand, wenn mindestens zwei
-    Titel- oder Serienwörter im Ordnerpfad stehen (Unterordner «1. The Sorcerer's Stone» unter «Harry Potter …»)."""
-    for s in suggestions:
-        if _same(s, bytes_, files):
-            return s
-    have = scoring.significant(text)
-    best = None
-    for b in books or []:
-        if not _same(b, bytes_, files):
-            continue
-        hits = len((b["_t"] | b["_s"]) & have)
-        if hits >= 2 and (best is None or hits > best[0]):
-            best = (hits, b)
-    if not best:
-        return None
-    b = best[1]
+def _named(b: dict, have: set[str], nums: set[str]) -> bool:
+    """Nennt der Ordnerpfad dieses Buch? Gleiche Grösse allein ist Zufall («The Girl Who Takes an Eye for an Eye» und
+    «The Girl Who Was Taken»): der Titel muss ganz dastehen, zum grösseren Teil samt Autor, oder Serie und Bandnummer."""
+    cov = scoring.coverage(b["_t"], have)
+    if cov == 1 or (cov >= 0.6 and b["_a"] & have):
+        return True
+    return bool(b["_s"] and scoring.coverage(b["_s"], have) >= 0.8 and b["sequence"] and scoring.seq_key(b["sequence"]) in nums)
+
+
+def _entry(b: dict) -> dict:
     return {"book_id": b["id"], "title": b["title"], "series": b["series"], "series_id": b["series_id"], "sequence": b["sequence"],
             "lang": b["lang"], "owned": True, "points": 0, "narrator": b.get("narrator") or None, "files": b.get("num_files"),
             "bytes": b.get("size"), "runtime_min": b.get("runtime_min")}
+
+
+def twin(bytes_: int, files: int, suggestions: list[dict], books: list[dict] | None = None, text: str = "") -> dict | None:
+    """Buch im Bestand mit gleich vielen Audiodateien und fast gleicher Grösse (1 %), das der Ordnerpfad auch nennt: der
+    Ordner ist eine Kopie davon, meist der Rest einer früheren Übernahme. Zuerst unter den Vorschlägen; sonst im ganzen
+    Bestand (Unterordner «1. The Sorcerer's Stone» unter «Harry Potter …»)."""
+    have, nums = scoring.significant(text), _numbers(text)
+    by_id = {b["id"]: b for b in books or []}
+    for s in suggestions:
+        if _same(s, bytes_, files) and (s["book_id"] not in by_id or _named(by_id[s["book_id"]], have, nums)):
+            return s
+    fit = [b for b in books or [] if _same(b, bytes_, files) and len((b["_t"] | b["_s"]) & have) >= 2 and _named(b, have, nums)]
+    return _entry(max(fit, key=lambda b: len((b["_t"] | b["_s"]) & have))) if fit else None
+
+
+def taken(c, books: dict[int, dict]) -> dict[str, tuple[str | None, dict]]:
+    """Schon übernommene Quellen: Pfad -> (Anzahl und Grösse beim Kopieren, Buch). Nur solange das Buch im Bestand ist."""
+    return {r["origin"]: (r["origin_sig"], books[r["book_id"]]) for r in c.execute(
+        "SELECT book_id, origin, origin_sig FROM download WHERE origin IS NOT NULL AND state IN ('imported','done') ORDER BY id")
+        if r["book_id"] in books and books[r["book_id"]]["owned"]}
+
+
+def ebook_twin(d: Path, suggestions: list[dict], books: dict[int, dict]) -> dict | None:
+    """Vorgeschlagenes Hörbuch, in dessen Ordner genau dieses EPUB schon liegt (gleiche Grösse auf das Byte)."""
+    from . import ebook
+    try:
+        sizes = {f.stat().st_size for f in _epubs(d)}
+        if len(sizes) != 1:
+            return None  # mehrere verschiedene EPUBs: der Ordner enthält mehr als dieses Buch
+        for s in suggestions:
+            b = books.get(s["book_id"])
+            if b and b["owned"] and b.get("epub") and b.get("rel_path") and any(f.stat().st_size in sizes for f in _epubs(ebook.folder_of(b))):
+                return s
+    except OSError:
+        pass
+    return None
 
 
 def folders(refresh: bool = False) -> list[dict]:
@@ -241,6 +277,8 @@ def folders(refresh: bool = False) -> list[dict]:
         c = db.conn()
         known = {r["marker"] for r in c.execute("SELECT marker FROM download")}
         books, items = _books(), []
+        by_id = {b["id"]: b for b in books}
+        done = taken(c, by_id)
         for name, root in roots():
             for d in _book_dirs(root, 1) + _loose(root):
                 if d.name in known:
@@ -259,17 +297,113 @@ def folders(refresh: bool = False) -> list[dict]:
                     mtime = None
                 shown = label(d)
                 found = suggest(shown, books, n=12, ebook=kind == "ebook")
+                before = done.get(str(d))
+                if before and before[0] in (None, signature(d)):  # von hier übernommen und seither unverändert
+                    copy = {**_entry(before[1]), "taken": True}
+                elif kind == "ebook":
+                    copy = ebook_twin(d, found, by_id)
+                else:
+                    copy = twin(size, files, found, books, f"{d.parent.name} {shown}" if d.parent != root else shown)
                 items.append({"path": str(d), "root": name, "name": shown, "rel": str(d.relative_to(root)), "bytes": size, "files": files,
                               "kind": kind, "modified": mtime, "suggestions": found[:3],
-                              "twin": None if kind == "ebook" else twin(size, files, found, books, f"{d.parent.name} {shown}" if d.parent != root else shown)})
+                              "twin": copy, "removable": removable(d) is None})
         items.sort(key=lambda x: x["modified"] or "", reverse=True)
         _cache.update(at=time.time(), items=items)
     hidden = {r["path"] for r in db.conn().execute("SELECT path FROM manual_hidden")}
     return [{**x, "job": _jobs.get(x["path"])} for x in items if x["path"] not in hidden]
 
 
-def hide(path: str) -> None:
-    db.conn().execute("INSERT OR IGNORE INTO manual_hidden(path, hidden_at) VALUES(?,?)", (path, _now()))
+def hide(path: str, hidden: bool = True) -> None:
+    if hidden:
+        db.conn().execute("INSERT OR IGNORE INTO manual_hidden(path, hidden_at) VALUES(?,?)", (path, _now()))
+    else:
+        db.conn().execute("DELETE FROM manual_hidden WHERE path=?", (path,))
+
+
+def hidden() -> list[dict]:
+    """Ausgeblendete Ordner, die es noch gibt, zuletzt ausgeblendete zuerst."""
+    return [{"path": r["path"], "title": Path(r["path"]).name} for r in db.conn().execute("SELECT path FROM manual_hidden ORDER BY hidden_at DESC")
+            if Path(r["path"]).exists()]
+
+
+def discard(path: str) -> str:
+    """Einen Ordner des Eingangs auf Wunsch in den Papierkorb des Eingangs verschieben, ohne ihn zu übernehmen."""
+    if (_jobs.get(path) or {}).get("running"):
+        raise ValueError("Dieser Ordner wird gerade kopiert")
+    if why := removable(path):
+        raise ValueError(why)
+    if not remove_origin(path):
+        raise ValueError("Der Ordner liess sich nicht verschieben")
+    _jobs.pop(path, None)
+    return "In den Papierkorb des Eingangs verschoben"
+
+
+# ---------- Lesung erkennen: Spielzeit und Sprecher ----------
+
+EVIDENCE_FILES = 400  # mehr Dateien misst die Ansicht nicht
+NARR_TAGS = ("composer", "narrator", "narratedby", "performer", "album_artist", "artist", "album", "title", "comment", "description")
+
+
+def _reading_text(d: Path, first: dict) -> str:
+    return db.norm(" ".join([str(d.name), d.parent.name, *(str(first.get(t) or "")[:500] for t in NARR_TAGS)]))
+
+
+def evidence(path: str, book_ids: list[int], fetch: bool = True) -> dict:
+    """Spielzeit der Dateien und Sprecher aus Namen und Tags mit den vorgeschlagenen Büchern vergleichen, bei fehlenden
+    Bänden auch mit den übrigen Lesungen, die Audible für den Band führt.
+    best: das eine Buch (und die eine Lesung), für das Sprecher und Spielzeit sprechen; None, wenn es nicht eindeutig ist."""
+    from . import editions, variants
+    d = Path(path)
+    if not d.exists() or not _inside_roots(d):
+        raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
+    files = [f for f in sorted(_all_files(d)) if f.suffix.lower() in verify.AUDIO]
+    if not files or len(files) > EVIDENCE_FILES:
+        return {"runtime_min": None, "readings": [], "best": None}
+    try:
+        with ThreadPoolExecutor(4) as ex:
+            probed = list(ex.map(verify.probe, files))
+    except Exception:  # noqa: BLE001 - unlesbare oder noch wachsende Datei: ohne Vergleich weiter
+        return {"runtime_min": None, "readings": [], "best": None}
+    minutes = round(sum(p["duration"] for p in probed) / 60)
+    text = _reading_text(d, probed[0].get("tags") or {})
+    c, readings = db.conn(), []
+    for bid in book_ids:
+        b = c.execute("SELECT * FROM book WHERE id=?", (bid,)).fetchone()
+        if not b:
+            continue
+        own = {"asin": None, "title": b["title"], "narrator": b["narrator"], "runtime_min": b["audible_min"] or b["runtime_min"]}
+        found = [own]
+        ed = c.execute("SELECT * FROM edition WHERE id=?", (b["edition_id"],)).fetchone() if b["edition_id"] else None
+        if ed and not b["owned"] and b["seq"] is not None:
+            try:
+                more = [x for x in editions.catalog(ed, fetch=fetch) if db.parse_seq(x["sequence"]) == b["seq"] and editions._reading(x, ed["lang"])
+                        and variants.part_of(x["title"]) == variants.part_of(b["title"])]
+            except Exception:  # noqa: BLE001 - Audible nicht erreichbar: nur die geführte Ausgabe vergleichen
+                more = []
+            for x in editions.distinct(more, b["asin"]):
+                if x["asin"] != b["asin"] and not (variants.narr_key(x["narrator"]) == variants.narr_key(b["narrator"])
+                                                   and editions._near(x["runtime_min"], own["runtime_min"], editions.SAME)):
+                    found.append({k: x.get(k) for k in ("asin", "title", "narrator", "runtime_min")})
+        author = variants.narr_keys(b["author"])
+        for x in found:
+            key = variants.narr_key(x["narrator"])
+            readings.append({**x, "book_id": bid,
+                             "named": len(key) >= 6 and key in text and key not in author,  # der Autor steht ohnehin im Namen
+                             "diff_min": minutes - x["runtime_min"] if x["runtime_min"] else None,
+                             "fits": bool(x["runtime_min"] and minutes and abs(minutes - x["runtime_min"]) <= editions.FITS * x["runtime_min"])})
+    return {"runtime_min": minutes, "readings": readings, "best": _best(readings)}
+
+
+def _best(readings: list[dict]) -> dict | None:
+    """Sprecher genannt und Spielzeit passt geht vor. Nennt der Ordner keinen der Sprecher, genügt die Spielzeit, wenn sie
+    nur zu einer Lesung passt. Ein genannter Sprecher mit anderer Spielzeit (gekürzt, unvollständig) entscheidet nichts."""
+    both = [x for x in readings if x["named"] and x["fits"]]
+    if both:
+        return both[0] if len({(x["book_id"], x["asin"]) for x in both}) == 1 else None
+    if any(x["named"] for x in readings):
+        return None
+    fits = [x for x in readings if x["fits"]]
+    return fits[0] if len(fits) == 1 else None
 
 
 def _inside_roots(path: Path) -> bool:
@@ -290,33 +424,60 @@ def staging() -> tuple[str, Path]:
     return "manual", config.MANUAL_STAGING_ROOT
 
 
-def create(path: str, item: dict, user_id: int) -> dict:
-    """Buch aus dem Audible-Katalog anlegen (wie «Hinzufügen» unter Entdecken, aber ohne Suche) und den Ordner dafür übernehmen."""
-    from . import library
+def create(path: str, item: dict, user_id: int, assign: str | None = None) -> dict:
+    """Buch aus dem Audible-Katalog anlegen (wie «Hinzufügen» unter Entdecken, aber ohne Suche) und den Ordner dafür übernehmen.
+    Führt ABW den Band schon unter einer anderen Ausgabe (anderer Sprecher), fragt die Funktion zuerst nach («choose»).
+    assign: «band» = diese Ausgabe für den Band übernehmen, «pref» = dazu ihren Sprecher für die Serie bevorzugen."""
+    from . import audible, editions, library
     asin = (item.get("asin") or "").strip()
     if not asin:
         raise ValueError("Die Audible-Nummer fehlt")
     c = db.conn()
     row = c.execute("SELECT id FROM book WHERE asin=? ORDER BY owned DESC LIMIT 1", (asin,)).fetchone()
     if not row:
+        lang = item.get("lang") if item.get("lang") in config.CONTENT_LANGS else config.main_lang()
+        prod = next((p for p in audible.products(lang, [asin]) if p.get("title")), None)
+        if not prod:
+            raise LookupError("Audible kennt diesen Titel nicht (mehr)")
+        ch = {**audible.brief(prod, lang), "content_type": prod.get("content_type"), "format_type": prod.get("format_type")}
+        if vol := editions.volume_for(c, ch):
+            if not assign:
+                return {"choose": {"book_id": vol["id"], "series": ch["series"], "sequence": vol["sequence"], "title": vol["title"],
+                                   "narrator": vol["narrator"], "owned": bool(vol["owned"]), "new_title": ch["title"], "new_narrator": ch["narrator"]}}
+            return _assign(c, path, vol, ch, assign)
         if not c.execute("SELECT 1 FROM watchlist WHERE asin=?", (asin,)).fetchone():
             c.execute("INSERT INTO watchlist(asin, lang, title, author, series, cover_url, kind, added_at, user_id, state) VALUES(?,?,?,?,?,?,'book',?,?,'pending')",
                       (asin, item.get("lang"), item.get("title"), item.get("author"), item.get("series"), item.get("cover_url"), _now(), user_id))
         library.process(asin)  # bei einem Serienband kommt die ganze Serie dazu, das Buch steckt dann darin
         row = c.execute("SELECT id FROM book WHERE asin=? ORDER BY owned DESC LIMIT 1", (asin,)).fetchone()
-        if not row:
-            raise LookupError("Das Buch liess sich nicht anlegen")
+        if not row and (vol := editions.volume_for(c, ch)):  # Serie eben erst angelegt, der Band dort mit anderem Sprecher
+            return _assign(c, path, vol, ch, "band")
+        if not row:  # Serie führt diese Ausgabe nicht als Band (Hörspiel, Sonderausgabe): als Einzelbuch
+            row = {"id": library.add_book(ch, user_id)[0]}
     _cache["at"] = 0.0
     return start(path, row["id"])
 
 
-def start(path: str, book_id: int) -> dict:
-    """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund."""
+def _assign(c, path: str, vol, ch: dict, assign: str) -> dict:
+    """Ordner einem Band zuordnen, den ABW bisher unter einer anderen Ausgabe führt. Ein vorhandener Band behält seine
+    Angaben, bis der Vergleich mit dem Bestand entschieden ist."""
+    from . import editions
+    if not vol["owned"]:
+        editions.pick(c, dict(vol), ch)
+        if assign == "pref" and ch.get("narrator"):
+            c.execute("UPDATE edition SET pref_narr=? WHERE id=? AND narr IS NULL", (ch["narrator"].split(",")[0].strip(), vol["edition_id"]))
+    _cache["at"] = 0.0
+    return start(path, vol["id"])
+
+
+def start(path: str, book_id: int, asin: str | None = None, replace: bool = False) -> dict:
+    """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund.
+    asin: andere Lesung desselben fehlenden Bandes, die im Ordner liegt. replace: vorhandenes E-Book ersetzen."""
     src = Path(path)
     if not src.exists() or not _inside_roots(src):
         raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
     if not any(f.suffix.lower() in verify.AUDIO for f in _all_files(src)) and _epubs(src):
-        return start_ebook(path, book_id)
+        return start_ebook(path, book_id, replace)
     source, dest_root = staging()
     c = db.conn()
     book = c.execute("SELECT id, title, owned FROM book WHERE id=?", (book_id,)).fetchone()
@@ -326,6 +487,9 @@ def start(path: str, book_id: int) -> dict:
         raise ValueError("Für dieses Buch läuft schon ein Download oder eine Prüfung")
     if (_jobs.get(path) or {}).get("running"):
         raise ValueError("Dieser Ordner wird gerade schon kopiert")
+    if asin and not book["owned"]:
+        from . import editions
+        editions.choose(book_id, asin)
     marker = f"abw-{book_id}-{secrets.token_hex(4)}"
     _jobs[path] = {"running": True, "book_id": book_id, "text": "Kopiert", "download_id": None}
 
@@ -453,7 +617,7 @@ def pick_epub(book: dict, siblings: list[str], files: list[Path]) -> Path:
     raise ValueError(why)
 
 
-def start_ebook(path: str, book_id: int) -> dict:
+def start_ebook(path: str, book_id: int, replace: bool = False) -> dict:
     """E-Book aus einem Ordner von Hand übernehmen: das EPUB kommt als Kopie in den Ordner des Hörbuchs, wie ein
     geladenes EPUB. Geht sofort, ohne Zwischenkopie; der Quellordner bleibt unverändert."""
     from . import abs as abs_mod, ebook, search as search_mod
@@ -464,12 +628,13 @@ def start_ebook(path: str, book_id: int) -> dict:
         book, siblings = search_mod.book_ctx(book_id)
     except LookupError:
         raise LookupError("Buch nicht gefunden") from None
-    if why := ebook.blocker(book):
+    swap = replace and bool(book["owned"] and book.get("rel_path")) and ebook.has_epub(ebook.folder_of(book))
+    if not swap and (why := ebook.blocker(book)):
         raise ValueError(why)
     f = pick_epub(book, siblings, _epubs(src))
-    target = ebook.place(book, f)
+    target = ebook.replace(book, f) if swap else ebook.place(book, f)
     c = db.conn()
-    c.execute("UPDATE book SET epub=1 WHERE id=?", (book_id,))
+    c.execute("UPDATE book SET epub=1, no_ebook=NULL WHERE id=?", (book_id,))
     c.execute("INSERT INTO ebook_job(book_id, indexer, release_title, size, marker, state, imported_to, auto, created, updated, source, seq_ok)"
               " VALUES(?,?,?,?,?,?,?,?,?,?,?,1)",
               (book_id, INDEXER, src.name, f.stat().st_size, f"abw-ebook-{book_id}-{secrets.token_hex(4)}", "done", target, 0, _now(), _now(), "manual"))
@@ -577,7 +742,11 @@ def auto(progress=lambda msg: None) -> str:
             continue
         progress(f"Übernimmt «{it['name'][:60]}»")
         try:
-            job = start(it["path"], pick["book_id"])
+            asin = None
+            if it.get("kind") != "ebook":  # liest im Ordner jemand anders als bei der geführten Ausgabe?
+                best = evidence(it["path"], [pick["book_id"]])["best"]
+                asin = best["asin"] if best else None
+            job = start(it["path"], pick["book_id"], asin)
             result = job.get("text") or "gestartet"
         except (ValueError, LookupError, PermissionError, OSError) as exc:
             result = f"Nicht übernommen: {exc}"
