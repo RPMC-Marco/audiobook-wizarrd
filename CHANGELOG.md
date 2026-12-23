@@ -2,7 +2,7 @@
 
 ## [0.3.5] - 2026-12-23
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.5` (digest recorded after publish). AudioBook Wizarrd **0.36.0** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.4` at `sha256:91fc74fed2df30a4f1a1c6d7edeb71f69e6095b42f01ded9852872cbc787e2a3` **plus** a matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.5` at `sha256:db1a7c1977be039a2f11b42474d608199a82a092ce523fb8fb14154388eac182`. AudioBook Wizarrd **0.36.0** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.4` at `sha256:91fc74fed2df30a4f1a1c6d7edeb71f69e6095b42f01ded9852872cbc787e2a3` **plus** a matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
 - Shelved the fork technical-retry patch; core search uses upstream failed/rejected blocking and «Trotzdem herunterladen»
 - MCP caller-scoped hours, linked-token identity, remaining preview tools, RD Inventory, optional VPN, and `unar` remain
