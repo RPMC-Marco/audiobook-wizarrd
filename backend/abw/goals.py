@@ -60,7 +60,7 @@ def _books(user_id: int, kind: str, ref: int) -> tuple[str | None, str | None, l
     if not eds:
         return (s["name"] if s else None), None, []
     rows = c.execute(f"SELECT {cols} FROM book b LEFT JOIN user_progress p ON p.book_id=b.id AND p.user_id=?"
-                     " WHERE b.edition_id=? AND b.owned=1 ORDER BY b.seq IS NULL, b.seq", (user_id, eds[0]["id"])).fetchall()
+                     f" WHERE b.edition_id=? AND b.owned=1 ORDER BY {db.BOOK_ORDER_B}", (user_id, eds[0]["id"])).fetchall()
     return (s["name"] if s else None), None, rows
 
 

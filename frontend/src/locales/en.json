@@ -2819,5 +2819,6 @@
  "«{{v0}}» in den Papierkorb des Eingangs verschieben? Endgültig gelöscht wird der Ordner erst nach der Frist unter «Aufräumen».": "Move “{{v0}}” to the inbox trash? The folder is only deleted for good after the period set under “Clean up”.",
  "Vergleicht Spielzeit und Sprecher": "Comparing running time and narrator",
  "E-Book schon vorhanden": "already has an ebook",
- "ohne E-Book": "no ebook yet"
+ "ohne E-Book": "no ebook yet",
+ "Serien: Sammelbände wie «1-2» stehen jetzt an der richtigen Stelle statt am Ende, und nach einem Sammelband geht es mit dem nächsten Band weiter.": "Series: omnibus volumes such as “1-2” now appear in the right place instead of at the end, and after an omnibus playback continues with the next volume."
 }

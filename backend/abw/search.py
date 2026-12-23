@@ -628,7 +628,7 @@ def downloads(limit: int = 100, keep_open: bool = False) -> list[dict]:
         if r["state"] == "split":
             # Ergebnis der Aufteilung: Zustand jedes entstandenen Einzelbands
             d["children"] = [dict(k) for k in db.conn().execute(
-                "SELECT d.id, d.state, d.error, b.title, b.sequence FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=? ORDER BY b.seq, d.id", (r["id"],))]
+                f"SELECT d.id, d.state, d.error, b.title, b.sequence FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=? ORDER BY {db.BOOK_ORDER_B}, d.id", (r["id"],))]
         kind = next((x.get("kind") for x in d["checks"] if x.get("name") == "Laufzeit" and x.get("kind")), None)
         if kind:
             d["finding"] = kind
@@ -998,7 +998,7 @@ def auto_series(series_id: int) -> None:
         "SELECT b.id, b.title, b.sequence FROM book b JOIN edition e ON e.id=b.edition_id WHERE e.series_id=? AND b.owned=0 AND b.ignored IS NULL"
         " AND (b.release_date IS NULL OR b.release_date<=?) AND COALESCE(e.monitored, (SELECT COUNT(*) FROM book o WHERE o.edition_id=e.id AND o.owned=1) > 0)"
         f" AND NOT {db.B_HAS_TWIN}"
-        " ORDER BY b.seq", (series_id, today)).fetchall()
+        f" ORDER BY {db.BOOK_ORDER_B}", (series_id, today)).fetchall()
     state = _auto[series_id] = {"running": True, "total": len(books), "done": 0, "items": []}
     try:
         for b in books:

@@ -576,7 +576,8 @@ def _pair_data(c) -> dict[int, dict]:
         for b in bl:
             if b["seq"] is not None and b["runtime_min"] and "-" not in (b["sequence"] or ""):
                 rt.setdefault(b["seq"], b["runtime_min"])
-        cover = next((b for b in sorted(bl, key=lambda b: (not b["owned"], b["seq"] is None, b["seq"] or 0))), None)
+        cover = next((b for b in sorted(bl, key=lambda b: (not b["owned"], db.order_seq(b["sequence"], b["seq"]) is None,
+                                                             db.order_seq(b["sequence"], b["seq"]) or 0))), None)
         out[e["id"]] = {"e": e, "authors": authors - {"unbekannt"}, "rt": rt, "total": sum(rt.values()),
                         "owned": sum(b["owned"] for b in bl), "count": len(rt),
                         "cover": cover and (f"/api/cover/{cover['abs_item_id']}" if cover["abs_item_id"] else cover["cover_url"])}

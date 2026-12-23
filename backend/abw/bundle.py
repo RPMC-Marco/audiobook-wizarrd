@@ -138,7 +138,7 @@ def guess_span(book: dict, seconds: float, release: str = "") -> tuple[int, int]
 def catalog(book: dict) -> list[dict]:
     """Alle Bände derselben Fassung (auch Zusatzbände wie 1.5), für die Zuordnung nach Titel."""
     return [dict(r) for r in db.conn().execute("SELECT b.*, e.name series FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.edition_id=?"
-                                               " ORDER BY b.seq", (book["edition_id"],))]
+                                               f" ORDER BY {db.BOOK_ORDER_B}", (book["edition_id"],))]
 
 
 def fits(book: dict, seconds: float) -> bool:

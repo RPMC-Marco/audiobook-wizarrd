@@ -183,14 +183,16 @@ def queue(user_id: int, book_id: int, limit: int = 20) -> list[dict]:
     nächste Serie unter «Als Nächstes» (mit «next_series»). Die übrigen Serien zeigt «To Read».
     Gleiche Form wie die Einträge von «To Read»."""
     c = db.conn()
-    b = c.execute("SELECT id, edition_id, seq FROM book WHERE id=?", (book_id,)).fetchone()
+    b = c.execute("SELECT id, edition_id, seq, sequence FROM book WHERE id=?", (book_id,)).fetchone()
     if not b:
         return []
     done = {r[0] for r in c.execute("SELECT book_id FROM user_progress WHERE user_id=? AND finished=1", (user_id,))}
     out: list[dict] = []
-    if b["edition_id"] is not None and b["seq"] is not None:
+    here = db.order_seq(b["sequence"], b["seq"], end=True)  # nach «1-2» geht es mit Band 3 weiter
+    if b["edition_id"] is not None and here is not None:
         for r in c.execute("SELECT b.*, e.name series FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.edition_id=?"
-                           " AND b.owned=1 AND b.abs_item_id IS NOT NULL AND b.seq>? ORDER BY b.seq", (b["edition_id"], b["seq"])):
+                           f" AND b.owned=1 AND b.abs_item_id IS NOT NULL AND {db.BOOK_POS_B}>? ORDER BY {db.BOOK_ORDER_B}",
+                           (b["edition_id"], here)):
             if r["id"] not in done:
                 out.append({"key": f"b{r['id']}", "series": r["series"], "author": r["author"], "cover": f"/api/cover/{r['abs_item_id']}",
                             "book": {"id": r["id"], "title": r["title"], "sequence": r["sequence"], "runtime_min": r["runtime_min"],

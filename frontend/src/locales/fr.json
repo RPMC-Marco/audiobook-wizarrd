@@ -2675,5 +2675,6 @@
  "«{{v0}}» in den Papierkorb des Eingangs verschieben? Endgültig gelöscht wird der Ordner erst nach der Frist unter «Aufräumen».": "Déplacer « {{v0}} » dans la corbeille du dossier d'import ? Le dossier n'est définitivement supprimé qu'après le délai fixé sous « Nettoyage ».",
  "Vergleicht Spielzeit und Sprecher": "Comparaison de la durée et du narrateur",
  "E-Book schon vorhanden": "a déjà un e-book",
- "ohne E-Book": "sans e-book"
+ "ohne E-Book": "sans e-book",
+ "Serien: Sammelbände wie «1-2» stehen jetzt an der richtigen Stelle statt am Ende, und nach einem Sammelband geht es mit dem nächsten Band weiter.": "Séries : les volumes groupés comme « 1-2 » apparaissent maintenant au bon endroit au lieu de la fin, et après un volume groupé, la lecture continue avec le volume suivant."
 }

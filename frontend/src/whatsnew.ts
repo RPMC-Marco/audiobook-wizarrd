@@ -9,6 +9,9 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.29.1', items: [
+      { text: t('Serien: Sammelbände wie «1-2» stehen jetzt an der richtigen Stelle statt am Ende, und nach einem Sammelband geht es mit dem nächsten Band weiter.') },
+    ] },
     { version: '0.29.0', items: [
       { text: t('Neu unter «Fehlend»: «E-Books» listet Hörbücher ohne E-Book. Dort suchst du sie einzeln oder markierst mit «Gibt es nicht», dass kein E-Book vorhanden ist; ABW sucht dann nicht mehr danach.'), admin: true },
       { text: t('Handimport: ABW vergleicht Spielzeit und Sprecher des Ordners mit den Vorschlägen und erkennt, wenn der Band mit einer anderen Lesung geführt wird.'), admin: true },

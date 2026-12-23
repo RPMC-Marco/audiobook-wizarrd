@@ -338,6 +338,6 @@ def overview() -> list[dict]:
     for j in c.execute("SELECT j.*, b.abs_item_id, b.cover_url, e.series_id FROM libsplit_job j LEFT JOIN book b ON b.id=j.book_id"
                        " LEFT JOIN edition e ON e.id=b.edition_id WHERE j.state<>'kept' ORDER BY j.at DESC").fetchall():
         kids = [dict(r) for r in c.execute("SELECT d.id, d.state, b.title, b.sequence FROM download d JOIN book b ON b.id=d.book_id WHERE d.parent_id=?"
-                                           " ORDER BY b.seq", (j["parent_id"],))] if j["parent_id"] else []
+                                           f" ORDER BY {db.BOOK_ORDER_B}", (j["parent_id"],))] if j["parent_id"] else []
         out.append({**dict(j), "children": kids})
     return out

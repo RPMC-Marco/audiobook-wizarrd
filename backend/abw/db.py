@@ -299,6 +299,7 @@ def conn() -> sqlite3.Connection:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
+        c.create_function("abw_order_seq", 1, order_seq, deterministic=True)
         _local.c = c
     return c
 
@@ -521,3 +522,20 @@ def parse_seq(sequence: str | None) -> float | None:
         return None
     m = re.match(r"^\s*(\d+(?:[.,]\d+)?)\s*$", sequence)
     return float(m.group(1).replace(",", ".")) if m else None
+
+
+_OMNIBUS_SEQ = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*[-&]\s*(\d+(?:[.,]\d+)?)\s*$")
+# Sortierung in SQL: Einzelbände und Sammelbände nach ihrem ersten Band, ohne Nummer zuletzt. COALESCE ruft die
+# Python-Funktion nur für Bücher ohne einzelne Bandnummer auf.
+BOOK_POS_B = "COALESCE(b.seq, abw_order_seq(b.sequence))"
+BOOK_ORDER_B = f"{BOOK_POS_B} IS NULL, {BOOK_POS_B}"
+BOOK_ORDER = BOOK_ORDER_B.replace("b.", "")
+
+
+def order_seq(sequence: str | None, seq: float | None = None, end: bool = False) -> float | None:
+    """Sortierschlüssel: Einzelbände nach ihrer Nummer, Sammelbände («1-2») nach dem ersten Band, mit end nach dem letzten.
+    Nur für die Reihenfolge; für die Zuordnung gilt parse_seq."""
+    if seq is not None:
+        return seq
+    m = _OMNIBUS_SEQ.match(sequence or "")
+    return float(m.group(2 if end else 1).replace(",", ".")) if m else None
