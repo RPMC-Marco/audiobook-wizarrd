@@ -1,6 +1,6 @@
 # Extension architecture
 
-AudioBook Wizarrd remains one process and one MCP endpoint. Upstream 0.23.1 provides the personal listening tools and the administrator reads. The remaining custom package is `backend/extensions/abw_ext`: paged `list_series`, `catalogue_status`, and metadata/chapter previews. The same tools can also register through `plugins.add_mcp_tool` from `plugins/abw_preview.py`.
+AudioBook Wizarrd remains one process and one MCP endpoint. Upstream 0.36.0 provides the personal listening tools and the administrator reads. The remaining custom package is `backend/extensions/abw_ext`: paged `list_series`, `catalogue_status`, and metadata/chapter previews. The same tools can also register through `plugins.add_mcp_tool` from `plugins/abw_preview.py`.
 
 `ABW_EXT=0`, or a missing package, leaves the upstream tools in place. The loader catches `ImportError` and continues.
 

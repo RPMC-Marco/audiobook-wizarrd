@@ -1,6 +1,6 @@
 # Known limitations for the remaining extension
 
-Upstream version is 0.23.1. The remaining extension version is 0.2.0 and its mode is preview.
+Upstream version is 0.36.0. The remaining extension version is 0.2.0 and its mode is preview.
 
 ## Listening hours
 
@@ -14,7 +14,8 @@ Metadata and chapter tools never write. `apply` is false. A shop listing is not 
 
 ## Other limits
 
-- Collections, playlists, and author records from the media server are not tools.
+- Native playlists can be mirrored into Audiobookshelf when `auto_abs_lists` is on (default on a missing key). This instance keeps that switch off so existing ABS playlists are not rewritten.
+- MCP still has no tools for media-server collections or author records.
 - Native `my_progress` pages results. Native `user_listening` pages progress.
 - MCP `initialize` instructions stay the upstream string. Conversation history can still influence a model even when the next personal tool call is correctly scoped.
 - Taste omits genres and tags unless `include_catalogue` is set.

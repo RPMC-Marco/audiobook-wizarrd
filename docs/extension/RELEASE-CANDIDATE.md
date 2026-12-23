@@ -1,12 +1,12 @@
 # Extension release candidate
 
-Upstream **0.23.1**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.3** (RD Inventory collection reuse). Previous live tag **ext-v0.3.2**.
+Upstream **0.36.0**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.4**. Previous live tag **ext-v0.3.3**.
 
-Tag `ext-v0.3.3` is the current candidate. Rollback image is `ext-v0.3.2` at `sha256:35dce959858a9a08a251fc716dffb69e5e357b2a29d2e95c910d59bf146751e2`.
+Tag `ext-v0.3.4` is the current candidate. Rollback image is `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308`.
 
 ## Included
 
-- Upstream 0.23.1 (UMASK, metadata.json / ABS match / omnibus-split switches, CD folder order).
+- Upstream 0.36.0 (playlists, narrator per volume, edition choice, Listen page, ebook matching, Discover follows own listening). Omnibus volume sort uses the upstream 0.29.1 implementation.
 - Remaining read-only tools: `list_series`, `catalogue_status`, and metadata/chapter previews.
 - MCP `library_stats` hours stay on the signed-in linked account.
 - `listening_overview` requires `scope=all`.
@@ -20,10 +20,12 @@ Linux Extension CI on the candidate: pytest, frontend build, Docker image with `
 
 ## Image plan
 
-Tag `ext-v0.3.3` runs `.github/workflows/release-image.yml`. No `latest` tag and no deploy step.
+Tag `ext-v0.3.4` runs `.github/workflows/release-image.yml`. No `latest` tag and no deploy step.
 
 ## Rollback shape
 
-Keep `ext-v0.3.2` at `sha256:35dce959858a9a08a251fc716dffb69e5e357b2a29d2e95c910d59bf146751e2` and a matching pre-upgrade SQLite backup. This release has no schema change; keep the DB copy anyway. Do not roll back the image alone if later listening progress must be kept.
+Keep `ext-v0.3.3` at `sha256:873a22b89b1e3ef6d7ecc152666c7d11c78a6617af3eafa0d05f330cd8d09308` and a matching pre-upgrade SQLite backup. 0.36.0 adds playlist, narrator-rating, and related tables. Restore the matching pre-migration database with the previous image. Do not roll back the image alone if later listening progress must be kept.
+
+Live instance must keep `auto_search=0`, `rss_mode=off`, `auto_libsplit=0`, and set `auto_abs_lists=0` so new playlist mirroring does not rewrite Audiobookshelf playlists.
 
 `ABW_EXT=0` removes only the remaining custom tools. It is not a return to the previous image.

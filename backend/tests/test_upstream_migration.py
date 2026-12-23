@@ -91,7 +91,10 @@ def test_legacy_library_survives_upstream_migrations(tmp_path, monkeypatch):
         assert {"app_version", "abs_libs", "player_settings"} <= cols
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"shelf", "listen_goal", "book_report", "preflight_log"} <= tables
+        assert {"playlist", "playlist_item", "playlist_abs", "narrator_rating", "volume_pick"} <= tables
         assert c.execute("SELECT value FROM setting WHERE key='auto_search'").fetchone()["value"] == "0"
+        assert db.stored("auto_libsplit") == "1"  # upstream default when the key is absent
+        assert db.stored("auto_abs_lists") == "1"  # new in 0.34.1; live instance must keep this off
     finally:
         try:
             db.conn().close()

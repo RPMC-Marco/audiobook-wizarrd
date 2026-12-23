@@ -54,7 +54,7 @@ def test_manual_grab_retries_technical_failure(monkeypatch):
     old = _dl(c, bid, "g-retry", "failed", "Dateiname passt nicht zum Link", None)
     monkeypatch.setattr(search, "ensure_release", lambda b, r: None)
     monkeypatch.setattr(search.usenet, "fetch_nzb", lambda g: b"nzb")
-    monkeypatch.setattr(search.usenet, "submit", lambda nzb, marker: "nzo-2")
+    monkeypatch.setattr(search.usenet, "submit", lambda nzb, marker, title=None: "nzo-2")
     did = search.grab(bid, {"guid": "g-retry", "title": "Retry Book NZB", "source": "usenet", "score": 80})
     assert did != old
     rows = list(c.execute("SELECT id, state FROM download WHERE book_id=? ORDER BY id", (bid,)))

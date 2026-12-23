@@ -1,7 +1,7 @@
 """Synthetic library. Names are fixtures, not a personal catalogue."""
 from datetime import date, datetime, timedelta, timezone
 
-from abw import db
+from abw import db, lists
 
 
 def _ago(days: int) -> str:
@@ -101,13 +101,11 @@ def build() -> dict:
     c.execute("INSERT INTO listen_session(id, abs_user_id, title, day, started, updated, seconds) VALUES(?,?,?,?,?,?,?)",
               ("zzext-b", "ext-listener-b", "Bea Only", day, day + "T12:00:00+00:00", day + "T17:00:00+00:00", 18000))
     c.execute("INSERT INTO rating(user_id, book_id, stars, updated) VALUES(?,?,?,?)", (ada, finished_ids[0], 5, _ago(1)))
-    c.execute("INSERT INTO toread(user_id, kind, ref_id, pos, source, added) VALUES(?,?,?,?,?,?)",
-              (ada, "edition", finished_e, 0, "manual", _ago(1)))
     plain = book(finished_e, 9, "Queued Next", asin="B0QUEUED01")
-    # finished edition is fully heard, so next_of may skip it. Point the queue at the shelf instead.
-    c.execute("DELETE FROM toread WHERE user_id=? AND ref_id=?", (ada, finished_e))
-    c.execute("INSERT INTO toread(user_id, kind, ref_id, pos, source, added) VALUES(?,?,?,?,?,?)",
-              (ada, "edition", shelf_e, 1, "manual", _ago(1)))
+    # Native reading_queue reads playlist_item (0.34.1). Point the default list at the unheard shelf.
+    lid = lists.std(ada)
+    c.execute("INSERT INTO playlist_item(list_id, user_id, kind, ref_id, pos, source, added) VALUES(?,?,?,?,?,?,?)",
+              (lid, ada, "edition", shelf_e, 1, "manual", _ago(1)))
     c.execute("DELETE FROM book WHERE id=?", (plain,))
 
     return {
@@ -124,7 +122,7 @@ def drop(ids: dict) -> None:
     c = db.conn()
     c.execute("DELETE FROM listen_session WHERE id LIKE 'zzext-%'")
     for uid in (ids["ada"], ids["bea"]):
-        for table in ("user_progress", "rating", "toread"):
+        for table in ("user_progress", "rating", "toread", "playlist_item", "playlist"):
             c.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
         c.execute("DELETE FROM user WHERE id=?", (uid,))
     eids = [r["id"] for r in c.execute("SELECT id FROM edition WHERE name LIKE 'ZZExt %'")]
