@@ -29,9 +29,9 @@ With the module off, ABW behaves as before. Gluetun may be stopped or missing.
 
 ## Server selection
 
-The UI lists endpoints the controller reports for the **preferred** location, plus automatic choice within that location. Country or city lists that the controller cannot verify are omitted rather than guessed.
+The UI lists countries and cities the controller reports from the provider catalog, plus automatic or specific servers for the chosen location. Addresses are resolved from provider hostnames rather than trusted from a stored IP list. A location the controller cannot verify is omitted rather than guessed.
 
-Configured preference and the currently connected city/server are separate fields.
+Configured preference and the currently connected city/server are separate fields. The default preference remains Canada / Toronto / automatic. Changing a dropdown does not reconnect until the administrator applies the location.
 
 ## Host controller
 

@@ -17,6 +17,20 @@ export interface VpnServer {
   selected: boolean
   country?: string | null
   city?: string | null
+  hostname?: string | null
+}
+
+export interface VpnLocation {
+  country: string
+  city: string
+}
+
+export interface VpnServers {
+  servers: VpnServer[]
+  locations: VpnLocation[]
+  preference: VpnPlace | null
+  connected: VpnPlace | null
+  limitation?: string | null
 }
 
 export interface VpnStatus {
@@ -34,6 +48,7 @@ export interface VpnStatus {
   connected: VpnPlace | null
   preference: VpnPlace | null
   servers: VpnServer[]
+  locations?: VpnLocation[]
   updated_at: string | null
   error: string | null
   warnings: string[]
@@ -46,3 +61,10 @@ export const vpnOff = () => api<VpnStatus>('/vpn/off', { method: 'POST' })
 export const vpnReconnect = () => api<VpnStatus>('/vpn/reconnect', { method: 'POST' })
 export const vpnLocation = (body: { country?: string; city?: string; server?: string }) =>
   api<VpnStatus>('/vpn/location', { method: 'POST', body: JSON.stringify(body) })
+export const vpnServers = (country?: string, city?: string) => {
+  const q = new URLSearchParams()
+  if (country) q.set('country', country)
+  if (city) q.set('city', city)
+  const suffix = q.toString() ? `?${q}` : ''
+  return api<VpnServers>(`/vpn/servers${suffix}`)
+}

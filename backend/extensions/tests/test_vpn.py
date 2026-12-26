@@ -40,7 +40,12 @@ class _Handler(BaseHTTPRequestHandler):
         "public_ip": "203.0.113.10",
         "connected": {"country": "Canada", "city": "Toronto", "server": "203.0.113.20"},
         "preference": {"country": "Canada", "city": "Toronto", "server": "auto"},
-        "servers": [{"id": "auto", "label": "Automatic", "selected": True}],
+        "servers": [{"id": "auto", "label": "Automatic", "selected": True, "country": "Canada", "city": "Toronto"}],
+        "locations": [
+            {"country": "Canada", "city": "Montreal"},
+            {"country": "Canada", "city": "Toronto"},
+            {"country": "United States", "city": "New York"},
+        ],
         "updated_at": "2026-12-21T00:00:00+00:00",
         "error": None,
         "warnings": [],
@@ -74,9 +79,10 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/status":
             self._send(200, self.store)
             return
-        if self.path == "/servers":
-            self._send(200, {"servers": self.store["servers"], "preference": self.store["preference"],
-                             "limitation": "Only the preferred location has verified endpoints."})
+        if self.path == "/servers" or self.path.startswith("/servers?"):
+            self._send(200, {"servers": self.store["servers"], "locations": self.store["locations"],
+                             "preference": self.store["preference"],
+                             "limitation": "Locations come from the provider catalog."})
             return
         self._send(404, {"error": "missing"})
 
@@ -133,6 +139,9 @@ def test_status_and_controls(client, control):
     assert _Handler.last[0] == "/location"
     servers = client.get("/api/vpn/servers").json()
     assert servers["servers"][0]["id"] == "auto"
+    assert {"country": "Canada", "city": "Toronto"} in servers["locations"]
+    filtered = client.get("/api/vpn/servers", params={"country": "United States", "city": "New York"}).json()
+    assert filtered["locations"][2]["city"] == "New York"
 
 
 def test_member_cannot_call_vpn(control, monkeypatch):
@@ -143,8 +152,10 @@ def test_member_cannot_call_vpn(control, monkeypatch):
     c.execute("INSERT INTO user(id, name, hash, role, created) VALUES(1,'Ada','x','admin','x'),(2,'Bea','x','user','x')")
     try:
         token = auth.open_session(2)
-        r = TestClient(app, cookies={"abw_session": token}).get("/api/vpn/status")
-        assert r.status_code == 403
+        member = TestClient(app, cookies={"abw_session": token})
+        assert member.get("/api/vpn/status").status_code == 403
+        assert member.get("/api/vpn/servers").status_code == 403
+        assert member.post("/api/vpn/location", json={"country": "Canada", "city": "Toronto", "server": "auto"}).status_code == 403
     finally:
         c.execute("DELETE FROM user")
         c.execute("DELETE FROM session")

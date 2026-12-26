@@ -11,7 +11,7 @@ This folder is the generic source. Site-specific compose files, credentials, NAS
 | Method | Path | Calls |
 |---|---|---|
 | GET | `/status` | `vpn-ctl.sh status` |
-| GET | `/servers` | `vpn-ctl.sh servers` |
+| GET | `/servers` | `vpn-ctl.sh servers [country] [city]` |
 | POST | `/on` | `vpn-ctl.sh on` |
 | POST | `/off` | `vpn-ctl.sh off` |
 | POST | `/reconnect` | `vpn-ctl.sh reconnect` |
@@ -25,6 +25,7 @@ The controller script (your private `vpn-ctl.sh`) should:
 - **off:** return those apps to ordinary internet routing and stop Gluetun when unused
 - **reconnect:** only while VPN mode is on; keep the kill-switch
 - persist desired mode so a host reboot can restore it
+- report `location=Country|City` lines and current `server=` endpoints for the requested location
 - never print credentials
 
 ABW environment: `ABW_VPN=1`, `ABW_VPN_SOCKET`, `ABW_VPN_TOKEN_FILE` (or `ABW_VPN_TOKEN`).

@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import time
+from urllib.parse import unquote
 from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn, UnixStreamServer
 
@@ -64,7 +65,10 @@ def kv_lines(text: str) -> dict[str, str]:
         line = line.strip()
         if "=" not in line:
             continue
-        if line.startswith("gluetun_publicip_json=") or line.startswith("limitation="):
+        if line.startswith((
+            "gluetun_publicip_json=", "limitation=", "preference_country=",
+            "preference_city=", "query_country=", "query_city=", "location=",
+        )):
             key, val = line.split("=", 1)
             data[key] = val
             continue
@@ -149,31 +153,61 @@ def status_payload(text: str, code: int) -> dict:
 def servers_payload(text: str) -> dict:
     kv = kv_lines(text)
     servers = []
+    locations = []
+    seen = set()
     for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("location="):
+            raw = line[len("location="):]
+            if "|" not in raw:
+                continue
+            country, city = raw.split("|", 1)
+            key = (country, city)
+            if key not in seen:
+                seen.add(key)
+                locations.append({"country": country, "city": city})
+            continue
         if not line.startswith("server="):
             continue
-        rest = line[len("server="):]
-        ident = rest
         selected = False
-        if " selected=" in rest:
-            ident, sel = rest.split(" selected=", 1)
-            selected = sel.strip() == "yes"
-        label = "Automatic in preferred location" if ident == "auto" else ident
+        country = kv.get("query_country") or kv.get("preference_country") or "Canada"
+        city = kv.get("query_city") or kv.get("preference_city") or "Toronto"
+        hostname = None
+        if "|" in line:
+            parts = line.split("|")
+            ident = parts[0][len("server="):]
+            fields = parts[1:]
+        else:
+            parts = line.split()
+            ident = parts[0][len("server="):]
+            fields = parts[1:]
+        for part in fields:
+            if part.startswith("selected="):
+                selected = part.split("=", 1)[1] == "yes"
+            elif part.startswith("country="):
+                country = part.split("=", 1)[1]
+            elif part.startswith("city="):
+                city = part.split("=", 1)[1]
+            elif part.startswith("hostname="):
+                hostname = part.split("=", 1)[1]
+        label = "Automatic in this location" if ident == "auto" else ident
         servers.append({
             "id": ident,
             "label": label,
             "selected": selected,
-            "country": kv.get("preference_country") or "Canada",
-            "city": kv.get("preference_city") or "Toronto",
+            "country": country,
+            "city": city,
+            "hostname": hostname,
         })
     return {
         "servers": servers,
+        "locations": locations,
         "preference": {
             "country": kv.get("preference_country") or "Canada",
             "city": kv.get("preference_city") or "Toronto",
             "server": kv.get("preference_server") or "auto",
         },
-        "limitation": kv.get("limitation") or "Only the preferred location has verified endpoints.",
+        "limitation": kv.get("limitation") or "Locations come from the provider catalog.",
         "available": True,
         "updated_at": utc_now(),
     }
@@ -220,7 +254,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, status_payload(text, code))
             return
         if self.command == "GET" and path == "/servers":
-            code, text = run_ctl(["servers"], timeout=30)
+            query = ""
+            if "?" in self.path:
+                query = self.path.split("?", 1)[1]
+            country = ""
+            city = ""
+            for part in query.split("&"):
+                if part.startswith("country="):
+                    country = unquote(part.split("=", 1)[1])
+                elif part.startswith("city="):
+                    city = unquote(part.split("=", 1)[1])
+            args = ["servers"]
+            if country:
+                args.append(country)
+            if city:
+                args.append(city)
+            code, text = run_ctl(args, timeout=45)
             if code != 0:
                 self._json(502, {"error": (text or "")[-400:]})
                 return
@@ -246,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(409, {"error": "Eine andere VPN-Aktion laeuft noch.", "busy": True})
                 return
             if code == 5:
-                self._json(400, {"error": "Nur der gepruefte bevorzugte Ort kann gewaehlt werden.", "busy": False})
+                self._json(400, {"error": "Dieser Ort steht nicht im Anbieterkatalog.", "busy": False})
                 return
             self._json(200 if code == 0 else 502, status_payload(text, code))
             return

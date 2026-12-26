@@ -21,7 +21,7 @@ Metadata and chapter tools never write. `apply` is false. A shop listing is not 
 - Taste omits genres and tags unless `include_catalogue` is set.
 - Catalogue status is shop coverage, not a statement that a story is finished.
 - `ABW_EXT=0` removes only the remaining extension tools. Native listening tools stay.
-- Optional VPN UI (`ABW_VPN=1`) lists only endpoints the host controller reports for the preferred location. A reconnect does not promise a new public IP. Gluetun’s built-in server list for some providers can be stale; the controller may pin a resolved endpoint instead of offering every city.
+- Optional VPN UI (`ABW_VPN=1`) lists countries, cities, and servers the host controller reports from the provider catalog. A reconnect does not promise a new public IP. Gluetun’s stored IPs can be stale; the controller resolves provider hostnames and may pin a current address.
 - RD Inventory may reuse a previously split collection torrent for a volume that was skipped. A volume that already imported or was content-rejected from that torrent stays blocked. Native scoring still applies.
 - Core search no longer treats a technical transfer failure as a special retryable hit. Use upstream **Trotzdem herunterladen** (`retry=true`). The old patch is in Git at `ext-v0.3.4`; see [TECHNICAL-RETRY.md](TECHNICAL-RETRY.md).
 - RD Inventory still lists RAR members with `lsar` and extracts selected audio with `unar`. Native `bsdtar` unpacks whole archives after a client download arrives; it does not inspect members, skip unsafe types, or extract only matched files. Dropping `unar` would lose those plugin checks.

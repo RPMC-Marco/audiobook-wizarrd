@@ -12,7 +12,7 @@ from . import config
 ALLOWED = {
     "ok", "busy", "available", "desired_mode", "connection", "health", "provider",
     "protocol", "kill_switch", "routing_mode", "apps", "public_ip", "connected",
-    "preference", "servers", "updated_at", "error", "warnings", "location_apply",
+    "preference", "servers", "locations", "updated_at", "error", "warnings", "location_apply",
     "result", "limitation",
 }
 SECRET_FRAGMENTS = ("pass", "user", "token", "secret", "credential", "auth", "key")
@@ -87,7 +87,7 @@ def _scrub(value: Any, nested: bool = False) -> Any:
             allow = NESTED_KEYS if nested else ALLOWED
             if key not in allow and not isinstance(item, (dict, list)):
                 continue
-            child_nested = nested or key in {"connected", "preference", "servers"}
+            child_nested = nested or key in {"connected", "preference", "servers", "locations"}
             out[key] = _scrub(item, nested=child_nested)
         return out
     if isinstance(value, list):

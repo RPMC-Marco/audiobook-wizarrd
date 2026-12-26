@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -38,6 +39,7 @@ def _unavailable() -> dict[str, Any]:
         "connected": None,
         "preference": None,
         "servers": [],
+        "locations": [],
         "updated_at": None,
         "error": "VPN-Steuerung nicht erreichbar oder nicht eingerichtet.",
         "warnings": ["VPN-Schutz steht gerade nicht zur Verfügung."],
@@ -65,7 +67,8 @@ def _shape(raw: dict[str, Any]) -> dict[str, Any]:
         "public_ip": raw.get("public_ip"),
         "connected": _place(connected),
         "preference": _place(preference),
-        "servers": [_server(s) for s in servers if isinstance(s, dict)][:40],
+        "servers": [_server(s) for s in servers if isinstance(s, dict)][:80],
+        "locations": [_location(s) for s in (raw.get("locations") if isinstance(raw.get("locations"), list) else []) if isinstance(s, dict)][:400],
         "updated_at": raw.get("updated_at"),
         "error": raw.get("error"),
         "warnings": [str(w)[:400] for w in warnings][:12],
@@ -89,6 +92,14 @@ def _server(value: dict) -> dict:
         "selected": bool(value.get("selected")),
         "country": str(value["country"])[:80] if value.get("country") else None,
         "city": str(value["city"])[:80] if value.get("city") else None,
+        "hostname": str(value["hostname"])[:120] if value.get("hostname") else None,
+    }
+
+
+def _location(value: dict) -> dict:
+    return {
+        "country": str(value.get("country") or "")[:80],
+        "city": str(value.get("city") or "")[:80],
     }
 
 
@@ -130,12 +141,21 @@ def vpn_reconnect():
 
 
 @router.get("/servers")
-def vpn_servers():
+def vpn_servers(country: str | None = None, city: str | None = None):
     _require_enabled()
-    raw = _call("GET", "/servers")
+    path = "/servers"
+    query = []
+    if country:
+        query.append("country=" + quote(country, safe=""))
+    if city:
+        query.append("city=" + quote(city, safe=""))
+    if query:
+        path += "?" + "&".join(query)
+    raw = _call("GET", path, timeout=45)
     shaped = _shape(raw)
-    return {"servers": shaped["servers"], "preference": shaped["preference"],
-            "connected": shaped["connected"], "limitation": raw.get("limitation")}
+    return {"servers": shaped["servers"], "locations": shaped["locations"],
+            "preference": shaped["preference"], "connected": shaped["connected"],
+            "limitation": raw.get("limitation")}
 
 
 @router.post("/location")
