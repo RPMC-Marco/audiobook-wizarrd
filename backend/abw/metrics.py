@@ -2,7 +2,7 @@
 Abruf mit API-Schlüssel (Kopf `X-Api-Key` oder `Authorization: Bearer abw_…`)."""
 from datetime import date, datetime, timedelta, timezone
 
-from . import db
+from . import db, i18n
 
 
 def collect(only: str | None = None) -> dict:
@@ -31,16 +31,17 @@ def collect(only: str | None = None) -> dict:
     }
 
 
-def prometheus() -> str:
+def prometheus(to: str = "en") -> str:
+    """Kennzahlen im Prometheus-Format, Beschreibungen (# HELP) in der Sprache `to`."""
     m = collect()
     help_ = {"books_owned": "Hörbücher im Bestand", "series": "Serien in der Bibliothek", "missing_monitored": "Fehlende erschienene Bände überwachter Fassungen",
              "upcoming": "Angekündigte Bände", "downloads_active": "Laufende Downloads und Prüfungen", "review_open": "Fälle im Tab Prüfen",
              "listening_hours_week": "Hörstunden aller Benutzer in den letzten 7 Tagen"}
     out = []
     for k, text in help_.items():
-        out += [f"# HELP abw_{k} {text}", f"# TYPE abw_{k} gauge", f"abw_{k} {m[k]}"]
+        out += [f"# HELP abw_{k} {i18n.tr(text, to)}", f"# TYPE abw_{k} gauge", f"abw_{k} {m[k]}"]
     if m["next_release"]:
         d = datetime.fromisoformat(m["next_release"]["release_date"][:10]).replace(tzinfo=timezone.utc)
-        out += ["# HELP abw_next_release_timestamp Nächste Erscheinung (Unix-Zeit)", "# TYPE abw_next_release_timestamp gauge",
+        out += [i18n.tr("# HELP abw_next_release_timestamp Nächste Erscheinung (Unix-Zeit)", to), "# TYPE abw_next_release_timestamp gauge",
                 f"abw_next_release_timestamp {int(d.timestamp())}"]
     return "\n".join(out) + "\n"

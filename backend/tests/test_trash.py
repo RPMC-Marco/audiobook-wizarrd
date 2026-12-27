@@ -240,3 +240,42 @@ def test_own_trash_is_saved_by_the_api():
         assert save("/lib/x/.weg").status_code == 200 and config.LIBS["x"]["trash"] == Path("/lib/x/.weg")
     finally:
         config.save(c, {"ABS_LIBRARIES_MORE": None})
+
+
+def test_papierkorb_der_bibliothek_mit_eigener_frist_und_schalter(tmp_path, monkeypatch):
+    """Eigene Frist, automatisch nur eingeschaltet, nie der Ordner von heute (GitHub #55)."""
+    from datetime import timedelta
+    from fastapi.testclient import TestClient
+    from abw import api, cleanup, torrent
+    db.init()
+    for t in ("download", "user"):  # ohne Benutzer keine Anmeldung nötig
+        db.conn().execute(f"DELETE FROM {t}")
+    db.set_setting("auth_user", "")
+    trash = tmp_path / "trash"
+    monkeypatch.setattr(libraries, "trash_roots", lambda: [trash])
+    monkeypatch.setattr(cleanup, "_bases", lambda: [])
+    monkeypatch.setattr(cleanup, "roots", lambda: [])
+    monkeypatch.setattr(torrent, "prune_tags", lambda: 0)
+    client = TestClient(api.app)
+
+    def day(ago):
+        d = trash / (datetime.now() - timedelta(days=ago)).strftime("%Y-%m-%d")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "a.mp3").write_bytes(b"x")
+        return d
+    today_, three, old = day(0), day(3), day(20)
+    db.set_setting("auto_trash_purge", "1")  # gilt nur für die Download-Reste
+    cleanup.auto()
+    assert old.is_dir()
+    assert client.post("/api/convert/trash/settings", json={"keep_days": 0}).status_code == 400
+    assert client.post("/api/convert/trash/settings", json={"auto_purge": True}).status_code == 200
+    assert cleanup.auto().endswith("1 Originaldateien der Bibliothek endgültig gelöscht (0 MB)")
+    assert not old.exists() and three.is_dir()
+    client.post("/api/convert/trash/settings", json={"keep_days": 1})
+    assert (convert.overview()["keep_days"], convert.overview()["auto_purge"]) == (1, True)
+    cleanup.auto()
+    assert not three.exists() and today_.is_dir()
+    monkeypatch.setattr(convert, "purge", lambda days: (_ for _ in ()).throw(OSError("weg")))
+    assert "Papierkorb der Bibliothek nicht geleert: weg" in cleanup.auto()
+    for k, v in (("auto_trash_purge", "0"), ("auto_library_trash_purge", "0"), ("library_trash_keep_days", "14")):
+        db.set_setting(k, v)

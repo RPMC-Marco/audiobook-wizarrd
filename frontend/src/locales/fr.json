@@ -1964,7 +1964,8 @@
  "Letzter Lauf mit Fehler": "Dernière exécution en erreur",
  "MCP-Server": "Serveur MCP",
  "Markierungen und Meldungen gehen verloren, Hinzugefügtes bleibt in der Bibliothek.": "Ses suivis et notifications sont perdus, ce qu'il a ajouté reste dans la bibliothèque.",
- "Meldet neue Bücher im Bestand, angekündigte Bände und Fälle für «Prüfen» an ntfy oder einen Webhook. Glocke und Push laufen immer; was er bekommt, stellt jeder Benutzer selbst ein.": "Signale les nouveaux livres du fonds, les tomes annoncés et les cas à « Vérification » à ntfy ou à un webhook. La cloche et le push fonctionnent toujours ; chaque utilisateur choisit ce qu'il reçoit.",
+ "Schickt Meldungen zu Serien, Autoren und Sprechern, die mindestens ein Benutzer markiert hat, sowie neue Bücher im Bestand, Fälle für «Prüfen», Schäden und Speicherplatz an ntfy oder einen Webhook. Persönliches wie Empfehlungen bleibt bei Glocke und Push; die laufen immer, jeder Benutzer stellt sie selbst ein.": "Envoie à ntfy ou à un webhook les notifications sur les séries, auteurs et narrateurs suivis par au moins un utilisateur, ainsi que les nouveaux livres de la bibliothèque, les cas à « Vérification », les fichiers endommagés et le manque d'espace disque. Les messages personnels comme les recommandations restent dans la cloche et le push, qui fonctionnent toujours ; chaque utilisateur les configure lui-même.",
+ "Testmeldung gesendet. Der Schalter oben ist aber aus: Echte Meldungen gehen erst hinaus, wenn er eingeschaltet ist.": "Notification de test envoyée. Mais l'interrupteur ci-dessus est désactivé : les vraies notifications ne partent qu'une fois qu'il est activé.",
  "Mindestens {{v0}} Zeichen. Das Passwort kann er unter Einstellungen selbst ändern.": "Au moins {{v0}} caractères. Il peut modifier le mot de passe lui-même sous Paramètres.",
  "Mit «{{v0}}» verknüpfen": "Associer à « {{v0}} »",
  "Nichts gefunden.": "Rien trouvé.",
@@ -2762,5 +2763,11 @@
  "Andere Lesung wählen": "Choisir une autre lecture",
  "Lesung wählen": "Choisir la lecture",
  "Diese Lesung sucht ABW für den fehlenden Band.": "ABW recherche le tome manquant dans cette lecture.",
- "Diese Lesung suchen": "Rechercher cette lecture"
+ "Diese Lesung suchen": "Rechercher cette lecture",
+ "E-Books werden nicht mehr verworfen, nur weil ein anderer Band denselben Untertitel trägt oder das EPUB bloss den Untertitel nennt.": "Les e-books ne sont plus rejetés simplement parce qu’un autre tome porte le même sous-titre ou que l’EPUB n’indique que le sous-titre.",
+ "Hörbücher mit einer eigenen Nummer im Titel, etwa «Part 2» als Band 7, gelten nicht mehr als falscher Band.": "Les livres audio dont le titre contient son propre numéro, par exemple « Part 2 » pour le tome 7, ne sont plus considérés comme un mauvais tome.",
+ "Der Papierkorb der Bibliothek hat eine eigene Frist und lässt sich automatisch leeren (Verwaltung › Bibliothek, zuerst aus).": "La corbeille de la bibliothèque a son propre délai et peut se vider automatiquement (Administration › Bibliothèque, désactivé au départ).",
+ "Bände einer Serie, die alle gleich heissen und fast gleich lang sind, gelten nicht mehr als dasselbe Hörbuch und werden wieder gesucht.": "Les tomes d'une série qui portent tous le même titre et ont presque la même durée ne sont plus pris pour le même livre audio et sont de nouveau recherchés.",
+ "Von Hand dazugelegte E-Books verschwinden schneller aus der Liste der fehlenden, und der Goodreads-Abgleich sagt, wenn nur ein anderer Audible-Store das Buch führt.": "Les e-books ajoutés à la main quittent plus vite la liste des manquants, et la synchronisation Goodreads indique quand seule une autre boutique Audible propose le livre.",
+ "Meldungen der Glocke gehen auch an ntfy und den Webhook, ausser persönliche. Etiketten aufgeteilter Sammelbände bleiben nicht mehr in qBittorrent liegen.": "Les notifications de la cloche partent aussi vers ntfy et le webhook, sauf les personnelles. Les étiquettes des recueils découpés ne restent plus dans qBittorrent."
 }

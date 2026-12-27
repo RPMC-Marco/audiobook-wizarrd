@@ -112,7 +112,7 @@ def ntfy(url: str) -> dict:
 
 def notify(ntfy_url: str, webhook_url: str) -> dict:
     """ntfy auf Erreichbarkeit prüfen; an den Webhook geht eine Testmeldung (anders lässt er sich nicht prüfen)."""
-    from . import notify as notify_mod
+    from . import db, notify as notify_mod
     if not ntfy_url and not webhook_url:
         return {"ok": False, "text": "Weder ntfy-Adresse noch Webhook eingetragen"}
     parts, ok = [], True
@@ -130,6 +130,8 @@ def notify(ntfy_url: str, webhook_url: str) -> dict:
         except Exception as exc:  # noqa: BLE001
             ok = False
             parts.append("Webhook: " + _fail(exc)["text"])
+    if db.setting("notify") != "1":
+        parts.append("Der Schalter für Meldungen über ntfy und Webhook ist ausgeschaltet, ausser Tests kommt nichts an")
     return {"ok": ok, "text": ". ".join(parts)}
 
 

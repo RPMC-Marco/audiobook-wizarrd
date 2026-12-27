@@ -29,3 +29,18 @@ def test_epub_mit_riesiger_inhaltsangabe_wird_nicht_entpackt(tmp_path):
         z.writestr("META-INF/container.xml", b"<container>" + b" " * 2_000_000 + b"</container>")
     with pytest.raises(ValueError):
         ebook.read_meta(p)
+
+
+def test_von_hand_dazugelegtes_epub_gilt_sofort(tmp_path, monkeypatch):
+    """Die Suche findet ein EPUB im Ordner: das Buch steht nicht weiter unter den fehlenden E-Books."""
+    from abw import db, ebook, libraries
+    db.init()
+    c = db.conn()
+    monkeypatch.setattr(libraries, "root", lambda b: tmp_path)
+    (tmp_path / "Buch").mkdir()
+    (tmp_path / "Buch" / "x.epub").write_bytes(b"x")
+    bid = c.execute("INSERT INTO book(lang, title, owned, rel_path, epub) VALUES('en','EPUB von Hand',1,'Buch',0)").lastrowid
+    book = dict(c.execute("SELECT * FROM book WHERE id=?", (bid,)).fetchone())
+    assert ebook.blocker(book) == "Im Ordner liegt schon ein EPUB"
+    assert c.execute("SELECT epub FROM book WHERE id=?", (bid,)).fetchone()[0] == 1
+    c.execute("DELETE FROM book WHERE id=?", (bid,))

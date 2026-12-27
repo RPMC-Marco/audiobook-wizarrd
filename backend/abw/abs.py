@@ -198,6 +198,8 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None, library: str | None 
         cur = c.execute("SELECT base_id FROM edition WHERE id=? AND link_source='variant'", (row["edition_id"],)).fetchone()
         if cur and (edition_id is None or cur["base_id"] == edition_id):
             edition_id = vals["edition_id"] = row["edition_id"]
+    if arrived and media.get("ebookFormat") == "epub":
+        vals["epub"] = 1  # sonst gälte das E-Book bis zur nächsten Bestandsprüfung (alle sechs Stunden) als fehlend
     if not row and not edition_id:
         # Von Hand hinzugefügtes Einzelbuch ist angekommen: gleiche ASIN, sonst gleicher Titel in derselben Sprache
         row = (c.execute("SELECT id FROM book WHERE edition_id IS NULL AND owned=0 AND asin IS NOT NULL AND asin=? LIMIT 1", (vals["asin"],)).fetchone()
@@ -223,11 +225,14 @@ def _upsert_item(c, lang: str, it: dict, prog: dict | None, library: str | None 
     else:
         vals["release_date"] = f"{md['publishedYear']}-01-01" if (md.get("publishedYear") or "").isdigit() else None
         row = {"id": c.execute(f"INSERT INTO book({', '.join(vals)}) VALUES({', '.join(':' + k for k in vals)})", vals).lastrowid}
-    if arrived and (vals["added_at"] or "") >= (datetime.now(timezone.utc) - timedelta(days=3)).isoformat():
+    recent = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    if arrived and (vals["added_at"] or "") >= recent:
         # nur frisch dazugekommene Bücher melden, nicht den ganzen Bestand beim ersten Abgleich
         from . import notifications
         b = c.execute("SELECT * FROM book WHERE id=?", (row["id"],)).fetchone()
-        notifications.book_event("available", "Neu im Bestand", b)
+        # Von ABW selbst abgelegt: import_download hat es ntfy und dem Webhook schon gemeldet
+        filed = c.execute("SELECT 1 FROM download WHERE book_id=? AND imported_to IS NOT NULL AND updated>=? LIMIT 1", (row["id"], recent)).fetchone()
+        notifications.book_event("available", "Neu im Bestand", b, shared=not filed)
 
 
 _abs_root: dict[str, str] = {}  # Bibliothek -> Bibliotheksordner aus Sicht von Audiobookshelf

@@ -18,10 +18,10 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _get(lang: str, path: str, **params) -> dict:
+def _get(lang: str, path: str, _base: str | None = None, **params) -> dict:
     time.sleep(config.AUDIBLE_DELAY)
     for attempt in range(3):
-        r = _http.get(config.MARKETPLACE[lang] + path, params=params)
+        r = _http.get((_base or config.MARKETPLACE[lang]) + path, params=params)
         if r.status_code in (429, 500, 502, 503):
             time.sleep(3 * (attempt + 1))
             continue
@@ -320,10 +320,10 @@ def _merge(c, ed, series_asin: str, children: list[dict]) -> None:
                 from . import notifications, notify
                 upcoming = (ch["release_date"] or "") > today
                 when = "" if not upcoming else "Termin offen" if ch["release_date"] >= "2100" else "erscheint am " + ".".join(reversed(ch["release_date"].split("-")))
-                notifications.book_event("announced" if upcoming else "new_book", "Neuer Band angekündigt" if upcoming else "Neues Hörbuch erschienen",
-                                         {"id": new_id, "edition_id": ed["id"], "title": ch["title"], "sequence": ch["sequence"], "author": ch["author"],
-                                          "cover_url": ch["cover_url"]}, extra=when)
-                if upcoming and owned_seqs:  # neu angekündigt in einer Serie, die du hast
+                told = notifications.book_event("announced" if upcoming else "new_book", "Neuer Band angekündigt" if upcoming else "Neues Hörbuch erschienen",
+                                                {"id": new_id, "edition_id": ed["id"], "title": ch["title"], "sequence": ch["sequence"], "author": ch["author"],
+                                                 "cover_url": ch["cover_url"]}, extra=when)
+                if upcoming and owned_seqs and not told:  # neu angekündigt in einer Serie, die du hast; mit Markierern ging es eben schon hinaus
                     notify.send("Neuer Band angekündigt", f"{ed['name']}, Band {ch['sequence']}: {ch['title']} ({when})", f"/serie/{ed['series_id']}", "calendar")
     for b in c.execute("SELECT id, asin, wanted FROM book WHERE edition_id=? AND owned=0 AND src IS NULL", (ed["id"],)).fetchall():
         # Band mit laufendem Download bleibt, bis der Download fertig ist; von Hand gewünschte Bände bleiben immer.

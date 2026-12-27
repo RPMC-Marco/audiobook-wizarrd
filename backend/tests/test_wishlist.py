@@ -76,3 +76,23 @@ def test_sammelband_wunsch_wird_zur_serie():
     assert is_bundle({"title": "Cradle: The Complete Series", "sequence": None, "series": "Cradle"})
     assert not is_bundle({"title": "The Accidental Summoning", "sequence": "1", "series": "The System School"})
     assert not is_bundle({"title": "Standalone", "sequence": None, "series": None})
+
+
+def test_hinweis_auf_anderen_audible_store(monkeypatch):
+    """Nicht in audible.com, aber in audible.co.uk: Das Protokoll nennt den Store, aufgenommen wird nichts (Greg, Diskussion #52)."""
+    from abw import config
+    monkeypatch.setattr(config, "LANGS", ["en"])
+    monkeypatch.setattr(config, "AUDIBLE_SITE", {**config.AUDIBLE_SITE, "en": "audible.com"})
+    asked = []
+
+    def fake(lang, path, _base=None, **params):
+        asked.append(_base)
+        ok = _base == "https://api.audible.co.uk"
+        return {"products": [{"asin": "B0GHRW7QBS", "title": "A History of The World in Ten Wars", "language": "english", "authors": [{"name": "Terry Deary"}]}] if ok else []}
+    monkeypatch.setattr(audible, "_get", fake)
+    item = {"title": "A History of The World in Ten Wars: The funny new global history", "author": "Terry Deary"}
+    assert wishlist.find(item) is None
+    assert wishlist.other_store(item) == "audible.co.uk"
+    assert asked == [None, "https://api.audible.co.uk"]
+    monkeypatch.setattr(audible, "_get", lambda *a, **k: 1 / 0)
+    assert wishlist.other_store(item) is None

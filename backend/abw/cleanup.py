@@ -21,6 +21,15 @@ def keep_days() -> int:
         return int(db.DEFAULTS["trash_keep_days"])
 
 
+def library_keep_days() -> int:
+    """Dasselbe für den Papierkorb der Bibliothek (Originale umgewandelter und ersetzter Bücher). Mindestens ein Tag, damit
+    das automatische Leeren nie einen Ordner erfasst, in den gerade verschoben wird."""
+    try:
+        return min(MAX_KEEP_DAYS, max(1, int(db.stored("library_trash_keep_days"))))
+    except ValueError:
+        return int(db.DEFAULTS["library_trash_keep_days"])
+
+
 def roots() -> list[Path]:
     return [config.USENET_COMPLETE_ROOT, config.TORRENT_COMPLETE_ROOT, config.MANUAL_STAGING_ROOT] + [s.root for s in plugins.sources()]
 
@@ -155,6 +164,14 @@ def auto(progress=lambda msg: None) -> str:
         p = purge(keep_days())
         if p["removed"]:
             parts.append(f"{p['removed']} Ordner aus dem Papierkorb endgültig gelöscht ({round(p['bytes'] / 1e6)} MB)")
+    if db.setting("auto_library_trash_purge") == "1":
+        from . import convert
+        try:
+            p = convert.purge(library_keep_days())
+            if p["removed"]:
+                parts.append(f"{p['removed']} Originaldateien der Bibliothek endgültig gelöscht ({round(p['bytes'] / 1e6)} MB)")
+        except OSError as exc:
+            parts.append(f"Papierkorb der Bibliothek nicht geleert: {exc}"[:200])
     if db.setting("auto_sab_history") == "1" and usenet.sab_configured():
         try:
             if n := clear_sab_history():

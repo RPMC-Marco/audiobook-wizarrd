@@ -7,7 +7,7 @@ import { locale, t } from './i18n'
 
 interface Job { id: number; state: string; message: string | null; started: string; title: string; lang: string; series: string | null; series_id: number | null; src_bytes: number | null; out_bytes: number | null }
 interface Overview {
-  pending: number; pending_bytes: number; counts: Record<string, number>; jobs: Job[]; auto: boolean; keep_days: number
+  pending: number; pending_bytes: number; counts: Record<string, number>; jobs: Job[]; auto: boolean; keep_days: number; max_keep_days: number; auto_purge: boolean
   running: { title: string; pct: number } | null; trash: { day: string; files: number; bytes: number }[]
   chapters: { pending: number; counts: Record<string, number>; recent: { book_id: number; state: string; message: string; title: string; at: string }[] }
 }
@@ -96,10 +96,27 @@ export function LibraryTrash() {
     try { const r = await api<{ removed: number; bytes: number }>('/convert/purge', { method: 'POST' }); setMsg(t('{{v0}} Originaldateien endgültig gelöscht ({{v1}}).', { v0: r.removed, v1: gb(r.bytes) })); reload() }
     catch (e) { setMsg(t('Das hat nicht geklappt. {{v0}}', { v0: (e as Error).message })) }
   }
+  const save = async (body: { keep_days?: number; auto_purge?: boolean }) => {
+    setMsg(null)
+    try { await api('/convert/trash/settings', { method: 'POST', body: JSON.stringify(body) }); reload() }
+    catch (e) { setMsg(t('Das hat nicht geklappt. {{v0}}', { v0: (e as Error).message })) }
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 flex-1 basis-60 text-sm text-muted">{t('Papierkorb der Originale: {{size}} aus {{n}} Tagen, davon {{old}} älter als {{days}} Tage.', { size: gb(trashBytes), n: data.trash.length, old: old.length, days: data.keep_days })}</p>
       <Button disabled={old.length === 0} onClick={purge} title={old.length ? undefined : t('Erst nach {{v0}} Tagen möglich', { v0: data.keep_days })}><Trash2 size={15} aria-hidden />{t('Ältere endgültig löschen')}</Button>
+      <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <label className="flex items-center gap-2">
+          <span>{t('Aufbewahren')}</span>
+          <select className="min-h-9 rounded-lg border border-line bg-surface-2 px-2" value={data.keep_days} onChange={e => save({ keep_days: Number(e.target.value) })}>
+            {Array.from({ length: data.max_keep_days }, (_, i) => i + 1).map(v => <option key={v} value={v}>{v === 1 ? t('1 Tag') : t('{{v0}} Tage', { v0: v })}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={data.auto_purge} onChange={e => save({ auto_purge: e.target.checked })} />
+          <span>{t('Danach automatisch endgültig löschen')}</span>
+        </label>
+      </div>
       {msg && <p className="basis-full text-sm" aria-live="polite">{msg}</p>}
     </div>
   )

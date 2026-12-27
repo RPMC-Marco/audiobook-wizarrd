@@ -232,6 +232,27 @@ def intro(path: Path, seconds: int = 75) -> dict:
         wav.unlink(missing_ok=True)
 
 
+def _own_numbers(book: dict, named: str, nums: set[str], want: str, siblings) -> set[str]:
+    """Bandnummern in den Tags, die der gesuchten widersprechen. Kein Widerspruch ist eine Nummer, die
+    - zum eigenen Titel gehört («The End of Insanity: Part 2» ist Band 7) und dort vollständig in den Tags steht,
+    - neben «Tag 2» steht, wenn Band 2 gesucht ist (mehrtägige Hörspiele, «Teil 1» ist dann der Dateiteil),
+    - nur anders zählt, während der eigene, in der Serie einmalige Titel ganz in den Tags steht."""
+    series = book.get("series") or ""
+    plainly = lambda t: {w.lstrip("0") or "0" if w.isdigit() else w for w in scoring.words(t)}
+    have = plainly(named)
+    if plainly(book["title"]) - scoring.STOP <= have:
+        nums = nums - scoring.numbers(book["title"], series)
+    if re.search(rf"\b(?:tag|day)\s*0*{re.escape(want)}\b", named, re.I):
+        return set()
+    # Nur Titel aus mindestens zwei eigenen Kennwörtern, die kein anderer Band trägt
+    own = scoring.significant(re.sub(r"\([^)]*\)", " ", book["title"])) - scoring.significant(series)
+    own = {w for w in own if not w.isdigit()}
+    if len(own) >= 2 and own <= have and not scoring.numbers(book["title"], series) \
+            and not any(own <= scoring.significant(s) for s in siblings):
+        return set()
+    return nums
+
+
 def verify(book: dict, folder: Path, speech: bool = True, release: str = "", siblings: list[str] = ()) -> dict:
     """Liefert {'verdict': passed|review|rejected, 'checks': [{name, status ok|warn|fail, text}], 'files': n}."""
     checks: list[dict] = []
@@ -307,6 +328,9 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     elif want and "." in want and tag_nums == {want.split(".")[1]} and re.search(
             rf"\b(teil|part|partie)\s*0*{want.split('.')[1]}\b", " ".join(tags.get(k, "") for k in ("title", "album")), re.I):
         tag_nums = set()  # nur die Teilnummer genannt («Offenbarung - Teil 1» für Band 5.1)
+    named = " ".join(tags.get(k, "") for k in ("title", "album"))
+    if want and "." not in want and tag_nums and want not in tag_nums:
+        tag_nums = _own_numbers(book, named, tag_nums, want, siblings)
     # Titel eines anderen Bandes der Serie in Titel/Album, der eigene fehlt («Origin (Disc 02)» im Ordner von «The Lost Symbol», 17.11.)
     # Klammern zählen nicht: «(Das Große Spiel 6)» ist die Serie, nicht der gleichnamige Band 1
     named_tags = set(scoring.words(re.sub(r"[(\[][^)\]]*[)\]]", " ", " ".join(tags.get(k, "") for k in ("title", "album")))))

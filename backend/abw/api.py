@@ -2545,9 +2545,26 @@ def convert_start(book_id: int):
 @app.post("/api/convert/purge")
 def convert_purge():
     try:
-        return convert.purge(14)
+        return convert.purge(cleanup.library_keep_days())
     except OSError as exc:
         raise HTTPException(409, f"Löschen nicht möglich: {exc}")
+
+
+class LibraryTrashSettings(BaseModel):
+    keep_days: int | None = None
+    auto_purge: bool | None = None
+
+
+@app.post("/api/convert/trash/settings")
+def library_trash_settings(body: LibraryTrashSettings):
+    """Papierkorb der Bibliothek: Frist und automatisches Leeren, getrennt vom Papierkorb der Downloads."""
+    if body.keep_days is not None:
+        if not 1 <= body.keep_days <= cleanup.MAX_KEEP_DAYS:
+            raise HTTPException(400, "Ungültige Frist")
+        db.set_setting("library_trash_keep_days", str(body.keep_days))
+    if body.auto_purge is not None:
+        db.set_setting("auto_library_trash_purge", "1" if body.auto_purge else "0")
+    return {"ok": True}
 
 
 @app.post("/api/notify/test")
@@ -2556,7 +2573,7 @@ def notify_test():
         raise HTTPException(409, "Weder ntfy noch Webhook ist eingerichtet")
     if not notify.send("AudioBook Wizarrd", "Testmeldung: Die Benachrichtigungen funktionieren.", "/", "mage", force=True):
         raise HTTPException(502, "Die Meldung wurde nicht angenommen. Stimmen Thema, Token oder Webhook-Adresse?")
-    return {"ok": True}
+    return {"ok": True, "enabled": db.setting("notify") == "1"}  # der Test geht auch bei ausgeschaltetem Schalter hinaus
 
 
 # ---------- Aufräumen ----------
@@ -3743,9 +3760,12 @@ def mcp_settings_set(body: McpSettings, request: Request):
 
 
 @app.get("/api/metrics")
-def metrics_prom():
+def metrics_prom(request: Request):
     """Kennzahlen im Prometheus-Format (mit API-Schlüssel eines Administrators)."""
-    return Response(metrics.prometheus(), media_type="text/plain; version=0.0.4; charset=utf-8")
+    # Prometheus schickt keine Sprache: dann Englisch statt Deutsch
+    h = request.headers
+    to = i18n.pick(request.query_params.get("lang") or h.get("x-abw-lang") or h.get("accept-language"), "en")
+    return Response(metrics.prometheus(to), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 @app.get("/api/metrics.json")
