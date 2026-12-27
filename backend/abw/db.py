@@ -370,6 +370,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("series", "auto", "INTEGER"),
     ("book", "epub", "INTEGER"),
     ("book", "no_ebook", "TEXT"),  # Zeitpunkt, zu dem «kein E-Book vorhanden» gesetzt wurde (z. B. Naturgeräusche): zählt nicht als fehlend, wird nicht gesucht
+    ("book", "publisher", "TEXT"),  # Verlag laut Audible, abgefragt für Hörbücher ohne E-Book (originals.py); leer = gefragt, unbekannt
     ("ebook_job", "source", "TEXT"),  # usenet oder torrent (EBookBay, Internet Archive)
     ("ebook_job", "manual", "INTEGER"),  # 1 = Treffer von Hand gewählt
     ("session", "user_id", "INTEGER"),

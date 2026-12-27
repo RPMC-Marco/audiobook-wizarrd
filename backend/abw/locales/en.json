@@ -1320,5 +1320,8 @@
  "Der Schalter für Meldungen über ntfy und Webhook ist ausgeschaltet, ausser Tests kommt nichts an": "The switch for notifications via ntfy and webhook is switched off, nothing but tests will arrive",
  "Bei {0} nicht zu finden, aber bei {1}. Den Store wählst du unter Verwaltung › Bibliothek": "Not found on {0}, but available on {1}. You can choose the store under Admin › Library",
  "{0} Originaldateien der Bibliothek endgültig gelöscht ({1} MB)": "{0} original library files permanently deleted ({1} MB)",
- "Papierkorb der Bibliothek nicht geleert: {0}": "Library trash not emptied: {0}"
+ "Papierkorb der Bibliothek nicht geleert: {0}": "Library trash not emptied: {0}",
+ "Das Buch liegt im Bestand und bleibt": "The book is in the library and stays",
+ "Bände einer Serie lassen sich nur ignorieren": "Volumes of a series can only be ignored",
+ "Für dieses Buch läuft gerade ein Download": "A download is running for this book"
 }

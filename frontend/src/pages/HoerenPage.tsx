@@ -10,7 +10,7 @@ import { cue, play, toggle, usePlayer } from '../player/store'
 import { openPlayer } from '../player/host'
 import { endsAt, hoursLeft, useCoverColor } from '../player/ui'
 import { type Entry, type Overview } from './ToReadPage'
-import { OfflineMark } from '../player/offline'
+import { OfflineMark, PinButton, PinRow } from '../player/offline'
 import { GoalsCard } from '../Goals'
 import { listName, ListSettingsSheet, NewListSheet, useLists, type PlayList } from '../Lists'
 
@@ -250,12 +250,13 @@ function Following({ x, after }: { x: Entry; after: number | null }) {
   )
 }
 
-function Volumes({ vols, more }: { vols: NonNullable<Entry['vols']>; more: number }) {
+function Volumes({ vols, more, pin }: { vols: NonNullable<Entry['vols']>; more: number; pin?: boolean }) {
   return (
     <ol className="anim-fade text-sm">
       {vols.map(v => (
-        <li key={v.id} className="flex items-baseline gap-2.5 py-1.5">
+        <li key={v.id} className={`flex gap-2.5 ${pin ? 'items-center' : 'items-baseline py-1.5'}`}>
           <b className="tabular min-w-6 font-semibold">{v.sequence}</b><span className="min-w-0 flex-1">{v.title}</span><span className="tabular shrink-0 text-[0.8125rem] opacity-80">{hm(v.runtime_min)}</span>
+          {pin && <><OfflineMark bookId={v.id} /><PinButton bookId={v.id} title={v.title} /></>}
         </li>
       ))}
       {more > 0 && <li className="py-1.5 opacity-80">{t('und {{n}} weitere', { n: more })}</li>}
@@ -411,9 +412,10 @@ function Queue({ items, fixed, listId, onPlay, onRemove, onChange }: { items: En
             </div>
             {open === x.key && !sort && (
               <div className="pb-3.5 pl-[4.5rem]">
-                {!!x.vols?.length && <Volumes vols={x.vols} more={(x.vols_n ?? 0) - x.vols.length} />}
+                {!!x.vols?.length && <Volumes vols={x.vols} more={(x.vols_n ?? 0) - x.vols.length} pin />}
                 {x.eta && <p className="py-1 text-[0.8125rem] text-muted" title={t('Geschätzt aus deinem Hörtempo der letzten 30 Tage, in der Reihenfolge der Liste')}>{t('Alles gehört etwa am {{v0}}', { v0: fmtDate(x.eta) })}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
+                  {!x.vols?.length && <PinRow bookId={x.book.id} className="flex min-h-11 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-semibold hover:text-accent" />}
                   {x.series_id && <Link to={`/serie/${x.series_id}`} className="flex min-h-11 items-center rounded-full bg-surface-2 px-4 text-sm font-semibold hover:text-accent">{t('Serie öffnen')}</Link>}
                   <button type="button" onClick={() => { setOpen(null); onRemove(x) }} className="min-h-11 rounded-full bg-surface-2 px-4 text-sm font-semibold hover:text-accent">{t('Von der Liste nehmen')}</button>
                 </div>

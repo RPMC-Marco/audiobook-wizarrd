@@ -12,7 +12,7 @@ import { GoalsProvider } from './Goals'
 import SinglesDetailPage from './pages/SinglesDetailPage'
 import AuthorsPage from './pages/AuthorsPage'
 import AuthorDetailPage from './pages/AuthorDetailPage'
-import DiscoverPage from './pages/DiscoverPage'
+import DiscoverPage, { AddBookPage } from './pages/DiscoverPage'
 import CalendarPage from './pages/CalendarPage'
 import MissingPage from './pages/MissingPage'
 import AdminOverview from './pages/admin/Overview'
@@ -69,7 +69,7 @@ const AREAS: Area[] = [
     { to: '/hoeren', label: t('Übersicht'), icon: Headphones, count: 'ratings', also: ['/stelle/', '/to-read', '/hoeren/'], same: ['/bewertungen'] },
   ] },
   { key: 'bibliothek', label: t('Bibliothek'), icon: LibraryBig, items: [
-    { to: '/', label: t('Serien'), icon: LibraryBig, also: ['/serie/'] },
+    { to: '/', label: t('Serien'), icon: LibraryBig, also: ['/serie/', '/hinzufuegen'] },
     { to: '/fehlend', label: t('Fehlend'), icon: BookDashed },
     { to: '/autoren', label: t('Autoren'), icon: Users, also: ['/autor/'], feature: 'authors' },
   ] },
@@ -258,6 +258,7 @@ function Shell() {
             <Route path="/entdecken/autoren" element={gate('discover', <DiscoverPage tab="authors" />)} />
             <Route path="/entdecken/sprecher" element={gate('discover', gate('ratings', <DiscoverPage tab="voices" />))} />
             <Route path="/entdecken/toplisten" element={gate('discover', <DiscoverPage tab="top" />)} />
+            <Route path="/hinzufuegen" element={<AddBookPage />} />
             <Route path="/hoeren" element={gate('listen', <HoerenPage />)} />
             <Route path="/hoeren/wartet" element={gate('listen', <WaitingPage />)} />
             <Route path="/hoeren/vorschlaege" element={gate('listen', <SuggestionsPage />)} />

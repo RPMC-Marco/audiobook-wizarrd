@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, WandSparkles } from 'lucide-react'
+import { ExternalLink, Loader2, WandSparkles } from 'lucide-react'
 import { api, fmtDateTime, useData } from './api'
 import { Cover, ErrorBox, ask } from './ui'
 import { locale, t } from './i18n'
@@ -14,6 +14,7 @@ interface Overview {
 interface Gap {
   id: number; title: string; author: string | null; series: string | null; series_id: number | null; sequence: string | null
   asin: string | null; cover: string; source: 'audible' | 'files'; matched: string | null; fill: string | null; fillable: boolean
+  link: string; abs_url: string | null
 }
 
 const ORDER: Kind[] = ['asin', 'narrator', 'cover', 'year', 'desc', 'chapters']
@@ -93,14 +94,17 @@ function GapList({ kind, fillable, max, busy, onStarted }: { kind: Kind; fillabl
             <li key={g.id} className="flex items-center gap-3 px-4 py-2">
               <Cover src={g.cover} alt={g.title} className="w-9 shrink-0 rounded" />
               <div className="min-w-0 flex-1">
-                {g.series_id ? <Link to={`/serie/${g.series_id}`} className="block truncate font-medium hover:underline">{g.series && g.sequence ? `${g.series} ${g.sequence}: ` : ''}{g.title}</Link>
-                  : <span className="block truncate font-medium">{g.title}</span>}
+                <Link to={g.link} className="block truncate font-medium hover:underline">{g.series && g.sequence ? `${g.series} ${g.sequence}: ` : ''}{g.title}</Link>
                 <span className="block truncate text-xs text-muted">
                   {[g.author, g.asin ?? t('keine ASIN'),
                     g.source === 'audible' ? t('Angaben von Audible (Match {{v0}})', { v0: fmtDateTime(g.matched) }) : t('Angaben aus Ordner und Tags'),
                     g.fill?.startsWith('Fehler') ? g.fill : null].filter(Boolean).join(' · ')}
                 </span>
               </div>
+              {g.abs_url && (
+                <a href={g.abs_url} target="_blank" rel="noreferrer" aria-label={t('«{{v0}}» in Audiobookshelf öffnen', { v0: g.title })} title={t('In Audiobookshelf öffnen')}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:text-accent"><ExternalLink size={16} aria-hidden /></a>
+              )}
             </li>
           ))}
         </ul>

@@ -48,6 +48,9 @@ def items(kind: str, limit: int = 300) -> list[dict]:
             # Woher die Angaben kommen: Abgleich mit Audible (nach der Ablage oder hier), sonst Ordner und Tags der Dateien
             "source": "audible" if r["abs_match"] and not r["abs_match"].startswith(("offen", "Fehler")) else "files",
             "matched": r["abs_match"] if r["abs_match"] and not r["abs_match"].startswith(("offen", "Fehler")) else None,
+            "link": f"/serie/{r['series_id']}?buch={r['id']}" if r["series_id"] else
+                    f"/einzelbuecher/{db.norm(abs_mod.primary_author(r['author'] or '') or 'Unbekannt') or 'unbekannt'}?buch={r['id']}",
+            "abs_url": f"{config.ABS_PUBLIC_URL}/item/{r['abs_item_id']}" if config.ABS_PUBLIC_URL else None,
             "fill": r["gap_fill"], "fillable": valid and kind in FILLABLE,
         })
     return out

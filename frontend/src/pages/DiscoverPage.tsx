@@ -428,3 +428,27 @@ export default function DiscoverPage({ tab }: { tab: Tab }) {
     </ToReadAsins.Provider>
   )
 }
+
+/** «Buch hinzufügen»: nur die Suche bei Audible, auch wenn «Entdecken» abgeschaltet ist. Blendet nichts aus. */
+export function AddBookPage() {
+  const [params, setParams] = useSearchParams()
+  const query = (params.get('q') ?? '').trim()
+  const [text, setText] = useState(query)
+  const toread = useData<string[]>('/toread/asins')
+  const submit = (e: FormEvent) => { e.preventDefault(); setParams(text.trim() ? { q: text.trim() } : {}, { replace: true }) }
+  return (
+    <ToReadAsins.Provider value={{ asins: new Set(toread.data ?? []), hide: new Set(), reload: toread.reload }}>
+      <Page title={t('Buch hinzufügen')} subtitle={t('Suche bei Audible und tippe auf «Hinzufügen»: ABW nimmt das Buch auf und sucht es.')}>
+        <form onSubmit={submit} role="search" className="mb-4 flex items-center gap-2 sm:max-w-md">
+          <input type="search" autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={t('Titel, Serie oder Autor')} aria-label={t('Audible durchsuchen')}
+            className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-base placeholder:text-faint" />
+          <button type="submit" disabled={text.trim().length < 2} aria-label={t('Bei Audible suchen')} title={t('Bei Audible suchen')}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-accent text-on-accent disabled:opacity-50">
+            <Search size={16} aria-hidden />
+          </button>
+        </form>
+        {query.length > 1 && <AudibleSearch key={query} q={query} lang="all" hide={{ ...HIDE, heard: false, toread: false }} />}
+      </Page>
+    </ToReadAsins.Provider>
+  )
+}

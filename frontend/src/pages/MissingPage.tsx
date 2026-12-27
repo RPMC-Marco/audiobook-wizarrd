@@ -4,6 +4,8 @@ import { EyeOff, Loader2, Search, WandSparkles } from 'lucide-react'
 import { api, fmtDate, langName, langWord, useData, type Book } from '../api'
 import { Chip, Cover, Empty, ErrorBox, LangTag, Page } from '../ui'
 import { SearchDialog } from '../SearchDialog'
+import { AddBookLink } from '../AddBookLink'
+import { CopyTitle } from '../CopyButton'
 import { EbookMissing } from '../EbookMissing'
 import { useAdmin, useLangs } from '../session'
 import { t } from '../i18n'
@@ -69,7 +71,7 @@ function MissingAudio({ tabs }: { tabs: ReactNode }) {
   const count = (g: Group | 'all') => data ? base.filter(e => g === 'all' || e.group === g).length : undefined
   const list = base.filter(e => group === 'all' || e.group === group)
   return (
-    <Page title={t('Fehlend')} subtitle={data ? t('{{v0}} fehlende Bände', { v0: list.length }) : t('Wird geladen')}>
+    <Page title={t('Fehlend')} subtitle={data ? t('{{v0}} fehlende Bände', { v0: list.length }) : t('Wird geladen')} actions={<AddBookLink />}>
       {tabs}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <Chip active={group === 'monitored'} onClick={() => setGroup('monitored')} count={count('monitored')}>{t('Überwacht')}</Chip>
@@ -101,6 +103,7 @@ function MissingAudio({ tabs }: { tabs: ReactNode }) {
                 </Link>
                 <p className="tabular hidden w-24 shrink-0 text-right text-sm text-muted sm:block">{e.release_date ? fmtDate(e.release_date) : ''}</p>
                 <div className="flex flex-wrap gap-2 pl-[68px] sm:pl-0">
+                  <CopyTitle title={e.title} author={e.author} />
                   <AutoSearch e={e} />
                   {admin && <button type="button" onClick={() => setPick(e)} className={btn}><Search size={13} aria-hidden />{t('Suchen')}</button>}
                   {admin && (
