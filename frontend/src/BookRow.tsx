@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
-import { BookCheck, BookX, CalendarClock, Check, ChevronDown, ChevronUp, CircleCheck, ExternalLink, Eye, EyeOff, FileAudio, Loader2, Mic, Play, Search, Star, WandSparkles } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { BookCheck, BookX, CalendarClock, Check, ChevronDown, ChevronUp, CircleCheck, ExternalLink, Eye, EyeOff, FileAudio, Loader2, Mic, Play, Search, Star, WandSparkles, Trash2 } from 'lucide-react'
+import { PinRow } from './player/offline'
 import { api, fmtDate, fmtRuntime, useData, type Book, type CanMark, type Lang } from './api'
 import { Badge, Cover, ask, rowBtn, tell } from './ui'
 import { EbookControl } from './EbookControl'
@@ -117,7 +118,14 @@ function EbookMark({ b }: { b: Book }) {
 export function BookRow(p: Props) {
   const { b, onSearch } = p
   const title = p.title ?? b.title
-  const [open, setOpen] = useState(false)
+  // ?buch=… (etwa aus «Metadaten-Lücken»): das Blatt dieses Buchs ist gleich offen
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('buch') === String(b.id)
+  const [open, setOpen] = useState(asked)
+  const close = () => {
+    setOpen(false)
+    if (asked) setParams(v => { v.delete('buch'); return v }, { replace: true })
+  }
   const listen = useFeature('listen')
   const admin = useAdmin()
   const auto = useAutoSearch(b.id)
@@ -167,7 +175,7 @@ export function BookRow(p: Props) {
       </div>
       {auto.text && !b.download && <p role="status" className="pb-2.5 text-xs text-muted">{auto.text}</p>}
       {/* Ausserhalb der Zeile: content-visibility und Einblendung würden das Blatt sonst in ihr festhalten */}
-      {open && createPortal(<BookSheet {...p} title={title} auto={auto} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<BookSheet {...p} title={title} auto={auto} onClose={close} />, document.body)}
     </li>
   )
 }
@@ -191,6 +199,10 @@ function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, 
     if (!canMark?.can) { await tell(canMark?.why ?? t('Markieren geht für dein Konto nicht.')); return }
     if (b.finished && !await ask(t('«{{v0}}» wieder als nicht gehört markieren? In Audiobookshelf steht das Buch dann wieder an der Stelle, an der du vor dem Markieren warst, sonst am Anfang.', { v0: b.title }), t('Nicht gehört'))) return
     await run(() => api(`/books/${b.id}/listened`, { method: 'POST', body: JSON.stringify({ finished: !b.finished }) }))
+  }
+  const remove = async () => {
+    if (!await ask(t('«{{v0}}» aus ABW entfernen? Es wird nicht mehr gesucht. Du kannst es jederzeit wieder hinzufügen.', { v0: b.title }), t('Entfernen'))) return
+    await run(async () => { await api(`/books/${b.id}`, { method: 'DELETE' }); onClose() })
   }
   const sub = 'block text-[0.8125rem] text-muted'
   return (
@@ -270,6 +282,12 @@ function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, 
           <button type="button" disabled={busy} className={rowBtn} onClick={() => run(() => api(`/books/${b.id}/ignore`, { method: 'POST', body: JSON.stringify({ ignored: b.state !== 'ignored' }) }))}>
             {b.state === 'ignored' ? <Eye size={20} aria-hidden className="shrink-0" /> : <EyeOff size={20} aria-hidden className="shrink-0" />}
             <span>{b.state === 'ignored' ? t('Nicht mehr ignorieren') : t('Ignorieren')}<span className={sub}>{b.state === 'ignored' ? t('Zählt wieder als fehlend und wird gesucht') : t('Zählt nicht mehr als fehlend und wird nicht gesucht, z. B. für Zwischenbände oder Ableger')}</span></span>
+          </button>
+        )}
+        {owned && b.abs_item_id && listen && <PinRow bookId={b.id} className={rowBtn} />}
+        {admin && note !== undefined && !owned && !b.download && (
+          <button type="button" disabled={busy} className={rowBtn} style={{ color: 'var(--bad)' }} onClick={remove}>
+            <Trash2 size={20} aria-hidden className="shrink-0" /><span>{t('Aus ABW entfernen')}<span className={sub}>{t('Wird nicht mehr gesucht und verschwindet aus der Bibliothek')}</span></span>
           </button>
         )}
         {link && <a href={link} target="_blank" rel="noreferrer" className={rowBtn}><ExternalLink size={20} aria-hidden />{where}</a>}

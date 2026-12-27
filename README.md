@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.36.2-d23a63)
+![Version](https://img.shields.io/badge/version-0.37.0-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -145,6 +145,7 @@ Audiobookshelf account, so other clients keep working side by side.
   sampled for a few minutes does not reshuffle the plan
 - **Clean-up rules:** finished books are removed right away, other books 4 weeks after you last listened; when the limit is full,
   the book you haven't touched longest makes room. **Pin** a book to keep it. Never removed: the current book and the next one
+- **Choose books yourself**, e.g. before a trip: open an entry under *Next* (or any book in your library) and keep single volumes offline
 - **Downloads tab** with storage used, progress per book, pin and delete
 - Plays from the downloaded files even if the network drops mid-stream; listening time recorded offline is sent to Audiobookshelf
   as soon as the server is reachable again. The interface itself also starts without network
@@ -274,6 +275,10 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
   better edition – by hand or automatically, three books an hour. A new copy only replaces the old one after the arrival check finds
   it clearly better
+- **Add a single book:** *Add book* under *Series* and *Missing* searches the Audible catalogue, no Goodreads list needed. Missing standalone
+  books can be removed again in their details; volumes of a series can be ignored
+- **Audiobooks without an ebook:** *Missing → E-books* lists them. *Audible Originals* finds those published by Audible itself, which often
+  have no ebook, and marks the ones you select so ABW stops searching
 - **Manual import:** folders in an inbox or download folder that ABW did not download itself are listed with suggestions which book
   they are; *Import and check* copies the folder and runs it through the same checks as any download, the source stays untouched.
   The copy goes to the Usenet download folder or, without Usenet, to `handimport` in the data folder and is removed once the book

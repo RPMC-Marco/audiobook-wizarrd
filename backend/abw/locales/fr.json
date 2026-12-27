@@ -1381,5 +1381,8 @@
  "Der Schalter für Meldungen über ntfy und Webhook ist ausgeschaltet, ausser Tests kommt nichts an": "L'interrupteur des notifications via ntfy et webhook est désactivé, rien n'arrivera à part les tests",
  "Bei {0} nicht zu finden, aber bei {1}. Den Store wählst du unter Verwaltung › Bibliothek": "Introuvable sur {0}, mais disponible sur {1}. La boutique se choisit sous Administration › Bibliothèque",
  "{0} Originaldateien der Bibliothek endgültig gelöscht ({1} MB)": "{0} fichiers d'origine de la bibliothèque supprimés définitivement ({1} Mo)",
- "Papierkorb der Bibliothek nicht geleert: {0}": "Corbeille de la bibliothèque non vidée : {0}"
+ "Papierkorb der Bibliothek nicht geleert: {0}": "Corbeille de la bibliothèque non vidée : {0}",
+ "Das Buch liegt im Bestand und bleibt": "Le livre est dans la bibliothèque et y reste",
+ "Bände einer Serie lassen sich nur ignorieren": "Les tomes d'une série peuvent seulement être ignorés",
+ "Für dieses Buch läuft gerade ein Download": "Un téléchargement est en cours pour ce livre"
 }

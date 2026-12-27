@@ -285,7 +285,7 @@ function SeriesDetailView({ id }: { id: string }) {
   const toread = useData<string[]>('/toread/keys')
   const [params, setParams] = useSearchParams()
   const [searchBook, setSearchBook] = useState<number | null>(() => Number(params.get('suche')) || null)
-  const [asked] = useState(searchBook)
+  const [asked] = useState(() => searchBook ?? (Number(params.get('buch')) || null))
   const [filter, setFilter] = useState<'all' | 'open'>('all')
   const [manage, setManage] = useState(false)
   const [versions, setVersions] = useState(false)

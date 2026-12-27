@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, originals, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -713,9 +713,9 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 # Antworten mit Meldungen aus dem Backend (Aufgaben, Prüfen, Suche, Quellen, Hörverlauf) in der Sprache der Oberfläche
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
 # Die Serienliste (/api/series) übersetzt sich selbst, weil sie fertig gepackt bereitliegt.
-TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names(/\d+)?|downloads.*|settings|listening|series/\d+.*|singles(/.+)?|books/\d+/.+|cleanup.*|convert.*"
+TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names(/\d+)?|downloads.*|settings|listening|series/\d+.*|singles(/.+)?|books/\d+(/.+)?|cleanup.*|convert.*"
                        r"|libsplit.*|activity|toread.*|lists/\d+/suggest|watchlist|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
-                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|ebooks|journal.*|authors.*|folders/check.*|asin.*|system/env)$")
+                       r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|ebooks(/originals)?|journal.*|authors.*|folders/check.*|asin.*|system/env)$")
 
 
 # Bücher und Serien aus Bibliotheken, die ein Benutzer in Audiobookshelf nicht sieht, gibt es für ihn auch in ABW nicht.
@@ -2487,7 +2487,8 @@ def ebook_missing(request: Request):
             return
         out.append({"id": b["id"], "series_id": series_id, "series": series, "link": link, "lang": b["lang"], "sequence": b["sequence"] if series_id else None,
                     "title": titles.display(b["title"], series) if series_id else b["title"], "author": abs_mod.primary_author(b["author"]),
-                    "cover": cover_of(b), "added_at": b["added_at"], "state": "owned", "epub": False, "no_ebook": bool(b["no_ebook"]), "ebook": eb.get(b["id"])})
+                    "cover": cover_of(b), "added_at": b["added_at"], "state": "owned", "epub": False, "no_ebook": bool(b["no_ebook"]), "ebook": eb.get(b["id"]),
+                    "original": originals.is_original(b["publisher"])})
     for s in load(uid).values():
         for e in s["editions"]:
             for b in e["_books"]:
@@ -2497,7 +2498,13 @@ def ebook_missing(request: Request):
         if b["id"] not in off:
             author = abs_mod.primary_author(b["author"] or "") or "Unbekannt"
             add(b, None, None, f"/einzelbuecher/{db.norm(author) or 'unbekannt'}")
-    return {"have": have, "items": sorted(out, key=lambda x: x["added_at"] or "", reverse=True)}
+    return {"have": have, "items": sorted(out, key=lambda x: x["added_at"] or "", reverse=True), "originals": originals.status()}
+
+
+@app.post("/api/ebooks/originals")
+def ebook_originals():
+    """Bei Audible nachfragen, welche Hörbücher ohne E-Book «Audible Originals» sind (im Hintergrund)."""
+    return originals.start()
 
 
 class EbookNone(BaseModel):
@@ -2935,6 +2942,18 @@ def gaps_items(kind: str):
 
 class GapFill(BaseModel):
     ids: list[int]
+
+
+@app.delete("/api/books/{book_id}")
+def book_remove(book_id: int):
+    """Fehlendes Einzelbuch aus ABW entfernen (nur Administratoren)."""
+    try:
+        library.remove_book(book_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return {"ok": True}
 
 
 @app.post("/api/gaps/fill")

@@ -9,6 +9,14 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.37.0', items: [
+      { text: t('Einzelne Bücher hinzufügen geht jetzt über «Buch hinzufügen» unter «Serien» und «Fehlend».') },
+      { text: t('App: Unter «Als Nächstes» und im Blatt jedes Buchs wählst du selbst, was offline aufs Gerät kommt, zum Beispiel vor einer Reise.') },
+      { text: t('Fehlend: Ein Knopf kopiert Titel und Autor, um anderswo zu suchen.') },
+      { text: t('Fehlende Einzelbücher lassen sich im Blatt des Buchs ganz aus ABW entfernen.'), admin: true },
+      { text: t('Metadaten-Lücken führen direkt zum Buch und nach Audiobookshelf.'), admin: true },
+      { text: t('Fehlende E-Books: «Audible Originals» zeigt Hörbücher, zu denen es oft kein E-Book gibt, und markiert sie gesammelt.'), admin: true },
+    ] },
     { version: '0.36.2', items: [
       { text: t('Der Papierkorb der Bibliothek hat eine eigene Frist und lässt sich automatisch leeren (Verwaltung › Bibliothek, zuerst aus).'), admin: true },
       { text: t('Bände einer Serie, die alle gleich heissen und fast gleich lang sind, gelten nicht mehr als dasselbe Hörbuch und werden wieder gesucht.'), admin: true },

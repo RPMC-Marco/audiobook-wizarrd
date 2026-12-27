@@ -118,7 +118,21 @@ export function OfflineMark({ bookId }: { bookId: number }) {
   )
 }
 
-/** Eintrag im Menü «Mehr» des Players. */
+/** Kleiner Knopf in Listen: dieses Buch aufs Gerät laden und dort behalten, oder wieder freigeben. */
+export function PinButton({ bookId, title }: { bookId: number; title: string }) {
+  const { state: st } = usePlayer()
+  if (!st.offline?.configured) return null
+  const pinned = !!offlineBook(bookId)?.pinned
+  const label = pinned ? t('«{{v0}}» nicht mehr offline behalten', { v0: title }) : t('«{{v0}}» offline behalten', { v0: title })
+  return (
+    <button type="button" aria-pressed={pinned} aria-label={label} title={label} onClick={() => offlineCommand({ action: 'offlinePin', bookId, pinned: !pinned })}
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full hover:text-accent ${pinned ? 'text-accent' : 'text-muted'}`}>
+      {pinned ? <PinOff size={17} aria-hidden /> : <ArrowDownToLine size={17} aria-hidden />}
+    </button>
+  )
+}
+
+/** Eintrag im Menü «Mehr» des Players und im Blatt eines Buchs. */
 export function PinRow({ bookId, className }: { bookId: number; className: string }) {
   const { state: st } = usePlayer()
   if (!st.offline?.configured) return null

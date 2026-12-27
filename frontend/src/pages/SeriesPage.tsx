@@ -4,6 +4,7 @@ import { api, langName, useData, type Flag, type Lang, type LibraryTags, type Se
 import { SeriesCard, SingleCard } from '../SeriesCard'
 import { Chip, Empty, ErrorBox, GRID, Page, SkeletonGrid, STATUS } from '../ui'
 import { FilterButton, FilterGroup } from '../FilterButton'
+import { AddBookLink } from '../AddBookLink'
 import { useAdmin, useLangs } from '../session'
 import { Link } from 'react-router-dom'
 import type { SetupState } from '../SetupWizard'
@@ -130,8 +131,8 @@ export default function SeriesPage() {
         </p>
       )}
       {data && <SyncHint pending={data.filter(s => s.flags.includes('unknown')).length} onDone={reload} />}
-      <div className="mb-5">
-        <div className="relative sm:max-w-sm">
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
           <label htmlFor="series-search" className="sr-only">{t('Serie, Buch oder Autor suchen')}</label>
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
           <input id="series-search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Serie, Buch oder Autor suchen')}
@@ -141,13 +142,14 @@ export default function SeriesPage() {
               className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-faint hover:text-text"><X size={15} aria-hidden /></button>
           )}
         </div>
+        <AddBookLink short />
       </div>
       {error && !data && <div className="mb-5"><ErrorBox message={error} onRetry={reload} /></div>}
       {!data ? loading && <SkeletonGrid />
         : list.length === 0 ? (
           <Empty title={t('Keine Serie passt zu diesen Filtern')}
             text={t('Ändere die Suche oder setze die Filter zurück, um wieder alle Serien zu sehen.')}
-            action={<button type="button" onClick={reset} className="min-h-10 rounded-lg bg-accent-strong px-4 text-sm font-semibold text-on-accent">{t('Filter zurücksetzen')}</button>} />
+            action={<div className="flex flex-wrap justify-center gap-2"><button type="button" onClick={reset} className="min-h-10 rounded-lg bg-accent-strong px-4 text-sm font-semibold text-on-accent">{t('Filter zurücksetzen')}</button>{q.trim().length > 1 && <AddBookLink q={q.trim()} />}</div>} />
         ) : (
           <>
             <div className={GRID}>{list.slice(0, shown).map(it => it.kind === 'series' ? <SeriesCard key={it.s.id} s={it.s} /> : <SingleCard key={`e-${it.g.key}`} g={it.g} />)}</div>

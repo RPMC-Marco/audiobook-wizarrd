@@ -301,6 +301,31 @@ def remove(asin: str, user: dict) -> None:
         raise
 
 
+def remove_book(book_id: int) -> None:
+    """Fehlendes Einzelbuch (ohne Serie) ganz aus ABW nehmen, gleich über welchen Weg es dazukam. Bände einer Serie kämen
+    beim nächsten Abgleich wieder: dafür gibt es «Ignorieren»."""
+    c = db.conn()
+    b = c.execute("SELECT owned, edition_id FROM book WHERE id=?", (book_id,)).fetchone()
+    if not b:
+        raise LookupError("Buch nicht gefunden")
+    if b["owned"]:
+        raise ValueError("Das Buch liegt im Bestand und bleibt")
+    if b["edition_id"]:
+        raise ValueError("Bände einer Serie lassen sich nur ignorieren")
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if c.execute(f"SELECT 1 FROM download WHERE book_id=? AND state IN {ACTIVE}", (book_id,)).fetchone():
+            raise ValueError("Für dieses Buch läuft gerade ein Download")
+        c.execute("DELETE FROM watchlist WHERE book_id=? AND kind!='series'", (book_id,))
+        for table in ("book_search", "book_result", "book_reject", "book_hide", "ebook_search"):
+            c.execute(f"DELETE FROM {table} WHERE book_id=?", (book_id,))
+        c.execute("DELETE FROM book WHERE id=?", (book_id,))
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+        raise
+
+
 def listing() -> list[dict]:
     """Alles Hinzugefügte mit seinem Stand in der Bibliothek."""
     c = db.conn()
