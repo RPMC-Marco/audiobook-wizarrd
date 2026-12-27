@@ -265,6 +265,7 @@ def auto(progress=lambda msg: None) -> str:
 
 
 def overview() -> dict:
+    from . import cleanup
     c = db.conn()
     jobs = [dict(r) for r in c.execute(
         "SELECT j.*, b.title, b.lang, e.name series, e.series_id FROM convert_job j JOIN book b ON b.id=j.book_id"
@@ -282,11 +283,12 @@ def overview() -> dict:
             d["bytes"] += sum(f.stat().st_size for f in files)
     bin_items = [days[k] for k in sorted(days)]
     return {"pending": pend["n"], "pending_bytes": pend["s"], "counts": counts, "jobs": jobs, "running": dict(progress_now) or None,
-            "trash": bin_items, "auto": db.setting("auto_convert") == "1", "keep_days": 14}
+            "trash": bin_items, "auto": db.setting("auto_convert") == "1", "keep_days": cleanup.library_keep_days(),
+            "max_keep_days": cleanup.MAX_KEEP_DAYS, "auto_purge": db.stored("auto_library_trash_purge") == "1"}
 
 
 def purge(older_than_days: int = 14) -> dict:
-    """Originale endgültig löschen, die länger als die Frist im Papierkorb liegen. Nur auf Knopfdruck."""
+    """Originale endgültig löschen, die länger als die Frist im Papierkorb liegen: auf Knopfdruck oder, wenn eingeschaltet, automatisch."""
     import shutil
     from datetime import timedelta
     limit = (datetime.now() - timedelta(days=older_than_days)).strftime("%Y-%m-%d")

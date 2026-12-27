@@ -151,6 +151,13 @@ def test_unbenutzte_etiketten_werden_geloescht(monkeypatch):
     assert torrent.prune_tags() == 3
     assert http.deleted == ["abw-2-0000000b", "abw-ebook-5-0000000d", "abw-lib-6-0000000e"]
 
+    # aufgeteilter Sammelband (GitHub #55): Etikett weg, sobald kein Torrent mehr daran hängt; sein Ordner gilt weiter als gebraucht
+    c.execute("INSERT INTO download(book_id, source, release_title, marker, state, created, updated) VALUES(1,'audiobookbay','x','abw-7-0000000f','split','t','t'),"
+              "(1,'audiobookbay','x','abw-8-000000aa','split','t','t')")
+    http.torrents, http.tags, http.deleted = [{"hash": "b", "tags": "abw-8-000000aa"}], ["abw-7-0000000f", "abw-8-000000aa"], []
+    assert torrent.prune_tags() == 1 and http.deleted == ["abw-7-0000000f"]
+    assert torrent.busy(["abw-7-0000000f"])
+
     monkeypatch.setattr(dlclients, "torrent_client", lambda: "realdebrid")
     assert torrent.prune_tags() == 0
 

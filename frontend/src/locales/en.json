@@ -2107,7 +2107,8 @@
  "Letzter Lauf mit Fehler": "Last run failed",
  "MCP-Server": "MCP server",
  "Markierungen und Meldungen gehen verloren, Hinzugefügtes bleibt in der Bibliothek.": "Their marks and notifications are lost; what they added stays in the library.",
- "Meldet neue Bücher im Bestand, angekündigte Bände und Fälle für «Prüfen» an ntfy oder einen Webhook. Glocke und Push laufen immer; was er bekommt, stellt jeder Benutzer selbst ein.": "Reports new books in the library, announced volumes and cases for “Review” to ntfy or a webhook. Bell and push always run; each user chooses what they get.",
+ "Schickt Meldungen zu Serien, Autoren und Sprechern, die mindestens ein Benutzer markiert hat, sowie neue Bücher im Bestand, Fälle für «Prüfen», Schäden und Speicherplatz an ntfy oder einen Webhook. Persönliches wie Empfehlungen bleibt bei Glocke und Push; die laufen immer, jeder Benutzer stellt sie selbst ein.": "Sends notifications about series, authors and narrators that at least one user follows, plus new books in the library, cases for “Review”, damaged files and low disk space to ntfy or a webhook. Personal ones such as recommendations stay with bell and push; those always run, each user sets them up for themselves.",
+ "Testmeldung gesendet. Der Schalter oben ist aber aus: Echte Meldungen gehen erst hinaus, wenn er eingeschaltet ist.": "Test message sent. But the switch above is off: real notifications only go out once it is switched on.",
  "Mindestens {{v0}} Zeichen. Das Passwort kann er unter Einstellungen selbst ändern.": "At least {{v0}} characters. They can change the password themselves under Settings.",
  "Mit «{{v0}}» verknüpfen": "Link with “{{v0}}”",
  "Nichts gefunden.": "Nothing found.",
@@ -2965,5 +2966,11 @@
  "Andere Lesung wählen": "Choose another reading",
  "Lesung wählen": "Choose reading",
  "Diese Lesung sucht ABW für den fehlenden Band.": "ABW searches for the missing volume in this reading.",
- "Diese Lesung suchen": "Search for this reading"
+ "Diese Lesung suchen": "Search for this reading",
+ "E-Books werden nicht mehr verworfen, nur weil ein anderer Band denselben Untertitel trägt oder das EPUB bloss den Untertitel nennt.": "E-books are no longer rejected just because another volume shares the subtitle or the EPUB only carries the subtitle.",
+ "Hörbücher mit einer eigenen Nummer im Titel, etwa «Part 2» als Band 7, gelten nicht mehr als falscher Band.": "Audiobooks with their own number in the title, such as “Part 2” as volume 7, no longer count as the wrong volume.",
+ "Der Papierkorb der Bibliothek hat eine eigene Frist und lässt sich automatisch leeren (Verwaltung › Bibliothek, zuerst aus).": "The library trash has its own retention period and can be emptied automatically (Admin › Library, off at first).",
+ "Bände einer Serie, die alle gleich heissen und fast gleich lang sind, gelten nicht mehr als dasselbe Hörbuch und werden wieder gesucht.": "Volumes of a series that all share the same title and are almost equally long are no longer taken for the same audiobook and are searched again.",
+ "Von Hand dazugelegte E-Books verschwinden schneller aus der Liste der fehlenden, und der Goodreads-Abgleich sagt, wenn nur ein anderer Audible-Store das Buch führt.": "E-books you add by hand leave the missing list sooner, and the Goodreads sync tells you when only another Audible store carries the book.",
+ "Meldungen der Glocke gehen auch an ntfy und den Webhook, ausser persönliche. Etiketten aufgeteilter Sammelbände bleiben nicht mehr in qBittorrent liegen.": "Bell notifications also go to ntfy and the webhook, except personal ones. Tags of split omnibus downloads no longer pile up in qBittorrent."
 }

@@ -155,14 +155,14 @@ export default function SystemAdmin() {
   const [note, setNote] = useState<string | null>(null)
   if (!a) return <Loading title={t('System')} error={error} retry={retry} />
   const src = (k: string) => settings.data?.sources.find(s => s.key === k)
-  const test = async () => { setNote(null); try { await api('/notify/test', { method: 'POST' }); setNote(t('Testmeldung gesendet.')) } catch (e) { setNote((e as Error).message) } }
+  const test = async () => { setNote(null); try { const r = await api<{ enabled: boolean }>('/notify/test', { method: 'POST' }); setNote(r.enabled ? t('Testmeldung gesendet.') : t('Testmeldung gesendet. Der Schalter oben ist aber aus: Echte Meldungen gehen erst hinaus, wenn er eingeschaltet ist.')) } catch (e) { setNote((e as Error).message) } }
   const up = a.auto.update
   return (
     <AdminFrame title={t('System')} subtitle={t('Was für die ganze Instanz gilt.')}>
       <FeaturesCard />
 
       <TaskCard id="kanaele" a={a} task="notify" sw="notify" title={t('Meldungen über ntfy und Webhook')} pausable={false}
-        hint={t('Meldet neue Bücher im Bestand, angekündigte Bände und Fälle für «Prüfen» an ntfy oder einen Webhook. Glocke und Push laufen immer; was er bekommt, stellt jeder Benutzer selbst ein.')}>
+        hint={t('Schickt Meldungen zu Serien, Autoren und Sprechern, die mindestens ein Benutzer markiert hat, sowie neue Bücher im Bestand, Fälle für «Prüfen», Schäden und Speicherplatz an ntfy oder einen Webhook. Persönliches wie Empfehlungen bleibt bei Glocke und Push; die laufen immer, jeder Benutzer stellt sie selbst ein.')}>
         {!a.auto.notify_configured && <Need>{t('Erst ntfy oder einen Webhook einrichten, dann lässt sich der Schalter einschalten.')}</Need>}
         <ServiceRow tone={sourceTone(src('ntfy'))} title="ntfy" hint={src('ntfy')?.hint ?? ''} onClick={() => setSheet(true)} />
         <ServiceRow tone={sourceTone(src('webhook'))} title={t('Webhook')} hint={src('webhook')?.hint ?? ''} onClick={() => setSheet(true)} />

@@ -37,3 +37,22 @@ def test_twin_of_a_running_download_is_busy():
     assert b in {r["id"] for r in c.execute(db.BUSY_TWIN)}
     with pytest.raises(ValueError, match="läuft schon"):
         search.grab(b, {"guid": "y", "title": "y", "source": "usenet"})
+
+
+def test_gleich_benannte_baende_einer_fassung_sind_keine_doppel():
+    """Alle Bände heissen wie die Serie und sind fast gleich lang: verschiedene Nummer und verschiedener Termin = zwei Bände."""
+    db.init()
+    c = db.conn()
+    sid = c.execute("INSERT INTO series(name, norm) VALUES('Same Name Saga','same name saga')").lastrowid
+    eid = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?,'en','Same Name Saga','same name saga')", (sid,)).lastrowid
+    base = dict(lang="en", title="Same Name Saga", narrator="N", edition_id=eid)
+    _book(c, **base, asin="B0SAMENM12", runtime_min=518, owned=1, sequence="12", seq=12, release_date="2026-08-11")
+    other = _book(c, **base, asin="B0SAMENM17", runtime_min=517, owned=0, sequence="17", seq=17, release_date="2026-11-24")
+    double = _book(c, **base, asin="B0SAMENM13", runtime_min=518, owned=0, sequence="13", seq=13, release_date="2026-08-11")
+    undated = _book(c, **base, asin="B0SAMENM14", runtime_min=518, owned=0, sequence="14", seq=14)
+    year_only = _book(c, **base, asin="B0SAMENM15", runtime_min=518, owned=0, sequence="15", seq=15, release_date="2025-01-01")
+    ids = {r["id"] for r in c.execute(db.HAVE_TWIN)}
+    c.execute("DELETE FROM book WHERE edition_id=?", (eid,))
+    c.execute("DELETE FROM edition WHERE id=?", (eid,))
+    c.execute("DELETE FROM series WHERE id=?", (sid,))
+    assert other not in ids and {double, undated, year_only} <= ids

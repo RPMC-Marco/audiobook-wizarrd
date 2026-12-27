@@ -94,7 +94,8 @@ def resolve(report_id: int, state: str, admin_id: int, answer: str = "") -> None
         title = "Gemeldetes Problem behoben" if state == "done" else "Gemeldetes Problem geprüft"
         body = f"{_book_name(b)}: {REASONS.get(r['reason'], r['reason'])}" + (f". {answer}" if answer else "")
         link = f"/serie/{b['series_id']}" if b["series_id"] else "/hoeren"
-        notifications.emit("report", title, body, link, f"report-done:{report_id}:{r['created']}", users=(r["user_id"],))
+        notifications.emit("report", title, body, link, f"report-done:{report_id}:{r['created']}", users=(r["user_id"],),
+                           shared=False)  # Antwort an den, der gemeldet hat
 
 
 def close_for_book(book_id: int, answer: str = "") -> int:

@@ -4,7 +4,7 @@ Was jemand selbst hinzufügt, ist automatisch markiert. Jeder Benutzer wählt, w
 Serien stummschalten (sie bleiben markiert) und Push als Wochen-Zusammenfassung statt einzeln bekommen."""
 from datetime import date, datetime, timedelta, timezone
 
-from . import db, push
+from . import db, notify, push
 
 KEEP_DAYS = 180
 KINDS = ("series", "author", "narrator")
@@ -24,6 +24,9 @@ NOTE_KINDS = {
     "recap": "Monatsrückblick",
     "report": "Gemeldete Probleme",
 }
+PERSONAL = {"recommend", "rate", "recap"}  # nur für einen Benutzer bestimmt: nie an ntfy oder Webhook, die gehören der ganzen Instanz
+# Symbole bei ntfy (und «tags» im JSON des Webhooks) je Meldungsart
+TAGS = {"announced": "calendar", "available": "white_check_mark", "placement": "warning", "report": "warning", "update": "arrow_up"}
 DIGEST_DAYS = 7
 
 
@@ -115,9 +118,10 @@ def _wants(user_id: int, kind: str) -> tuple[bool, bool]:
 
 
 def emit(kind: str, title: str, body: str, link: str, dedupe: str, cover: str | None = None,
-         series_id: int | None = None, author_key: str | None = None, users=()) -> int:
+         series_id: int | None = None, author_key: str | None = None, users=(), shared: bool = True) -> int:
     """Meldung an alle, die die Serie oder den Autor markiert haben (und an die ausdrücklich Genannten).
-    Dieselbe Meldung (dedupe) bekommt ein Benutzer nur einmal."""
+    Dieselbe Meldung (dedupe) bekommt ein Benutzer nur einmal. An ntfy und Webhook geht sie einmal, sobald der erste Benutzer
+    sie bekommt; shared=False hält sie dort zurück (persönlich oder schon gesendet)."""
     c = db.conn()
     n = 0
     for uid in recipients(series_id, author_key, users):
@@ -129,10 +133,13 @@ def emit(kind: str, title: str, body: str, link: str, dedupe: str, cover: str | 
             n += 1
             if push_now:
                 push.enqueue(uid, title, body, link, dedupe)
+    # Hatte schon früher jemand diese Meldung (Serie erst später markiert), ist sie draussen bekannt
+    if n and shared and kind not in PERSONAL and c.execute("SELECT COUNT(*) FROM notification WHERE dedupe=?", (dedupe,)).fetchone()[0] == n:
+        notify.enqueue(title, body, link, TAGS.get(kind, "books"))
     return n
 
 
-def book_event(kind: str, title: str, book, dedupe: str | None = None, extra: str = "") -> int:
+def book_event(kind: str, title: str, book, dedupe: str | None = None, extra: str = "", shared: bool = True) -> int:
     """Meldung zu einem Buch: geht an die Markierer seiner Serie und seines Autors. Ein Einzelbuch ohne Serie meldet sich
     zusätzlich bei dem, der es hinzugefügt hat; bei Serienbüchern gilt nur die Markierung, damit Abstellen auch wirkt."""
     from . import abs as abs_mod
@@ -149,7 +156,7 @@ def book_event(kind: str, title: str, book, dedupe: str | None = None, extra: st
     cover = f"/api/cover/{b['abs_item_id']}" if b.get("abs_item_id") else b.get("cover_url")
     link = f"/serie/{ed['series_id']}" if ed else f"/autor/{db.norm(author)}"
     return emit(kind, title, text + (f" ({extra})" if extra else ""), link, dedupe or f"{kind}:{b['id']}", cover,
-                series_id=ed["series_id"] if ed else None, author_key=db.norm(author), users=() if ed else (b.get("wanted_by"),))
+                series_id=ed["series_id"] if ed else None, author_key=db.norm(author), users=() if ed else (b.get("wanted_by"),), shared=shared)
 
 
 def released(progress=lambda msg: None) -> str:

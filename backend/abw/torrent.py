@@ -261,14 +261,16 @@ def info_hash(item: dict) -> str | None:
     return None
 
 
-def busy(markers: list[str]) -> bool:
-    """Gehört einer dieser Ordner zu einem Download, der noch läuft oder dessen Dateien noch gebraucht werden?"""
+def busy(markers: list[str], split: bool = True) -> bool:
+    """Gehört einer dieser Ordner zu einem Download, der noch läuft oder dessen Dateien noch gebraucht werden?
+    Ein aufgeteilter Sammelband bleibt für immer im Zustand «split»; split=False zählt ihn als fertig."""
     from . import db
     if not markers:
         return False
     q = ",".join("?" * len(markers))
     c = db.conn()
-    return bool(c.execute(f"SELECT 1 FROM download WHERE marker IN ({q}) AND state IN ('queued','downloading','arrived','verified','review','split')", markers).fetchone()
+    more = ",'split'" if split else ""
+    return bool(c.execute(f"SELECT 1 FROM download WHERE marker IN ({q}) AND state IN ('queued','downloading','arrived','verified','review'{more})", markers).fetchone()
                 or c.execute(f"SELECT 1 FROM ebook_job WHERE marker IN ({q}) AND state IN ('queued','downloading','arrived')", markers).fetchone())
 
 
@@ -458,14 +460,14 @@ def seeding(marker: str) -> bool:
 
 def prune_tags() -> int:
     """Etiketten von ABW löschen, die an keinem Torrent mehr hängen, etwa weil der Torrent nach dem Verteilen oder von Hand
-    entfernt wurde. Etiketten laufender Downloads bleiben. Liefert die Zahl der gelöschten."""
+    entfernt wurde. Etiketten laufender Downloads bleiben, die aufgeteilter Sammelbände ohne Torrent nicht. Liefert die Zahl der gelöschten."""
     from . import dlclients
     if dlclients.torrent_client() != "qbittorrent" or not client_ready():
         return 0
     with Qbit() as q:
         used = {x.strip() for t in q.http.get("/api/v2/torrents/info").raise_for_status().json() for x in (t.get("tags") or "").split(",")}
         orphans = [x for x in q.http.get("/api/v2/torrents/tags").raise_for_status().json()
-                   if TAG.fullmatch(x) and x not in used and not busy([x])]
+                   if TAG.fullmatch(x) and x not in used and not busy([x], split=False)]
         q.drop_tags(orphans)
     return len(orphans)
 

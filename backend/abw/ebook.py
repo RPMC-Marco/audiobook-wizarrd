@@ -347,6 +347,8 @@ def blocker(book: dict) -> str | None:
     elif not libraries.root(book).is_dir():
         return "Die Bibliothek ist nicht eingebunden"
     if has_epub(folder_of(book)):
+        if book["owned"] and not book.get("epub"):  # von Hand dazugelegt, die Bestandsprüfung lief noch nicht: gleich nachtragen
+            db.conn().execute("UPDATE book SET epub=1 WHERE id=?", (book["id"],))
         return "Im Ordner liegt schon ein EPUB"
     q = ",".join("?" * len(ACTIVE))
     if db.conn().execute(f"SELECT 1 FROM ebook_job WHERE book_id=? AND state IN ({q})", (book["id"], *ACTIVE)).fetchone():
@@ -530,9 +532,28 @@ def read_meta(path: Path) -> dict:
     return {"title": (get("title") or [""])[0], "authors": get("creator"), "language": ((get("language") or [""])[0]).lower()}
 
 
-def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = True) -> str | None:
+def _volume_named(book: dict, meta: dict, release: str, siblings: list[str]) -> bool:
+    """Das EPUB trägt nur den Untertitel des Bandes («The Undead King»), der Treffer nennt aber Serie, Bandnummer und genau
+    diesen Untertitel («Overlord, Vol. 1: The Undead King»). Dazu muss der Autor stimmen, und kein anderer Band darf so heissen."""
+    seq = scoring.seq_key(book.get("sequence"))
+    series = scoring.significant(book.get("series") or "")
+    rel = set(scoring.words(release))
+    title = scoring.significant(meta["title"]) - _FILLER
+    if not (seq and series and title - series and series <= rel and title <= rel):
+        return False
+    if scoring.is_multi(scoring.plain(release)) or scoring.span(release, book.get("series") or ""):
+        return False
+    said = scoring.numbers(release, book.get("series") or "") or _nums(release, book.get("series") or "")
+    if said != {seq} or _nums(meta["title"], book.get("series") or "") - {seq}:
+        return False
+    if any(title - series <= scoring.significant(s) for s in siblings):
+        return False
+    return bool(_all_surnames(book.get("author")) & set(scoring.words(" ".join(meta["authors"]))))
+
+
+def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = True, release: str = "") -> str | None:
     """Passt das geladene EPUB zum Hörbuch? Liefert den Grund, wenn nicht.
-    seq_ok: Der Treffer nannte schon die richtige Bandnummer."""
+    seq_ok: Der Treffer nannte schon die richtige Bandnummer. release: Name des Treffers, falls bekannt."""
     have = set(scoring.words(meta["title"]))
     own = _head(book["title"], book.get("series"))
     series_words = scoring.significant(book.get("series") or "")
@@ -543,9 +564,17 @@ def mismatch(book: dict, meta: dict, siblings: list[str] = (), seq_ok: bool = Tr
     # Manche EPUBs tragen statt des Titels nur Serie und Bandnummer («Beast Realms - 01»): dann entscheidet der Autor
     placeholder = bool(seq and seq in nums and not scoring.significant(meta["title"]) - series_words - _FILLER
                        and _all_surnames(book.get("author")) & set(scoring.words(" ".join(meta["authors"]))))
-    if not placeholder and (not own or not all(w in have or _cut_short(w, have) for w in need)):
+    if not placeholder and (not own or not all(w in have or _cut_short(w, have) for w in need)) \
+            and not _volume_named(book, meta, release, list(siblings)):
         return f"Das EPUB trägt einen anderen Titel («{meta['title'][:80]}»)"
-    if _other_volume(book, list(siblings), have) or (seq and nums and seq not in nums):
+    # Nennt das EPUB ausdrücklich nur die gesuchte Bandnummer, zählt ein Nachbarband mit gleichem Untertitel nicht
+    # («The Primal Hunter 3: A LitRPG Adventure» neben «The Primal Hunter 9: A LitRPG Adventure»)
+    explicit = bool(seq) and _nums(meta["title"], book.get("series") or "") == {seq}
+    others = list(siblings)
+    if seq == "1" and seq_ok and not _nums(meta["title"], book.get("series") or ""):
+        # Der erste Band trägt oft keine Nummer («Magus Reborn: A Progression Fantasy Adventure»); Nachbarn mit Nummer nennt er nicht
+        others = [s for s in others if not _nums(s, book.get("series") or "")]
+    if (not explicit and _other_volume(book, others, have)) or (seq and nums and seq not in nums):
         return f"Das EPUB ist ein anderer Band («{meta['title'][:80]}»)"
     whole = _full(book) > own and _full(book) <= have  # der ganze Titel samt Untertitel steht im EPUB
     if seq and not seq_ok and seq not in nums and not whole and any(_head(s, book.get("series")) == own for s in siblings):
@@ -711,7 +740,7 @@ def _finish(job: dict, src: Path, end, book, siblings, c) -> str:
             why = str(exc)
             continue
         valid.append(f)
-        miss = mismatch(book, meta, siblings, bool(job.get("seq_ok"))) if book else why
+        miss = mismatch(book, meta, siblings, bool(job.get("seq_ok")), job.get("release_title") or "") if book else why
         if miss is None and target is None and failed is None:
             try:
                 target = place(book, f)

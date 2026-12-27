@@ -36,7 +36,7 @@ export const ENTRIES: Entry[] = [
   { label: t('Ablage in die Bibliothek'), place: 'bibliothek', anchor: 'ablage', words: t('import ablegen hardlinks ankunftsprüfung metadata.json match übersetzer wiedergabelisten playlist'), keys: ['IMPORT_ENABLED', 'IMPORT_HARDLINK', 'WRITE_METADATA_JSON', 'auto_import', 'auto_abs_match', 'auto_abs_lists'] },
   { label: t('Ordnerstruktur'), place: 'bibliothek', anchor: 'ordner', words: t('ordnerschema windows sichere namen ordnerprüfung verschieben zeichen ersetzen jahr'), keys: ['FOLDER_SERIES', 'FOLDER_SINGLE', 'FOLDER_SAFE', 'FOLDER_REPLACE', 'folders_resume'] },
   { label: t('Ablageregeln'), place: 'bibliothek', anchor: 'regeln', words: t('genre bibliothek regel'), keys: ['placement_rules'] },
-  { label: t('Papierkorb der Bibliothek'), place: 'bibliothek', anchor: 'papierkorb', words: t('trash originale löschen'), keys: ['LIBRARY_TRASH'] },
+  { label: t('Papierkorb der Bibliothek'), place: 'bibliothek', anchor: 'papierkorb', words: t('trash originale löschen'), keys: ['LIBRARY_TRASH', 'library_trash_keep_days', 'auto_library_trash_purge'] },
   // Suchen & Laden
   { label: t('Automatische Suche'), place: 'laden', anchor: 'suche', words: t('suchen fällig bände je lauf speicherplatz'), keys: ['auto_search', 'auto_batch', 'min_free_gb'] },
   { label: t('Prowlarr'), place: 'laden', anchor: 'quellen', words: t('indexer usenet torrent gedrosselt'), keys: ['PROWLARR_URL', 'PROWLARR_API_KEY', 'USENET_INDEXER_IDS', 'TORRENT_INDEXER_IDS', 'TORRENT_PACED_IDS', 'EBOOK_TORRENT_INDEXER_IDS'] },

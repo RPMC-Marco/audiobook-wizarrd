@@ -339,3 +339,25 @@ def test_neue_antworten_werden_uebersetzt():
         out = i18n.tr_tree({"message": text, "blocked": "Der Ordner des Hörbuchs ist nicht zu finden", "title": "Laufzeit"}, lang)
         assert out["message"] != text and "Ordner" not in out["blocked"] and out["title"] == "Laufzeit"
     assert i18n.tr_tree({"blocked": [{"id": 1, "why": "x"}]}, "en") == {"blocked": [{"id": 1, "why": "x"}]}
+
+
+def test_prometheus_kennzahlen_ohne_angabe_auf_englisch(monkeypatch):
+    """Prometheus schickt keine Sprache: die Beschreibungen (# HELP) sind dann englisch, andere Sprachen gibt es auf Wunsch."""
+    from fastapi.testclient import TestClient
+    from abw import api, auth, db, metrics
+    db.init()
+    db.conn().execute("INSERT OR IGNORE INTO user(id, name, hash, role, created) VALUES(1, 'admin', 'x', 'admin', datetime('now'))")
+    db.conn().commit()
+    m = metrics.collect() | {"next_release": {"title": "X", "release_date": "2027-02-01", "series": None}}
+    monkeypatch.setattr(metrics, "collect", lambda *a: m)
+    client = TestClient(api.app, headers={"X-Api-Key": auth.create_api_key(1, "prometheus", "metrics")})
+    client.headers.pop("accept-language", None)  # falls der Testclient je eine Sprache mitschickt
+    helps = lambda **kw: [x for x in client.get("/api/metrics", **kw).text.splitlines() if x.startswith("# HELP")]
+    en, de = helps(), helps(params={"lang": "de"})
+    assert "# HELP abw_books_owned Audiobooks in the library" in en
+    assert "# HELP abw_next_release_timestamp Next release (Unix time)" in en
+    assert "# HELP abw_books_owned Hörbücher im Bestand" in de
+    assert len(en) == len(de) == 8 and not set(en) & set(de)  # keine Beschreibung bleibt deutsch
+    assert "# HELP abw_upcoming Tomes annoncés" in helps(params={"lang": "fr"})
+    assert helps(headers={"X-ABW-Lang": "de"}) == de
+    assert helps(params={"lang": "xx"}) == en

@@ -13,7 +13,7 @@ calendar and downloads – nothing else. Player, discover, stats and more users 
 
 [![CI](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml/badge.svg)](https://github.com/moritzfrey95-beep/audiobook-wizarrd/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.36.0-d23a63)
+![Version](https://img.shields.io/badge/version-0.36.2-d23a63)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-app-3DDC84?logo=android&logoColor=white)
 ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Deutsch%20%7C%20Fran%C3%A7ais-555)
@@ -203,7 +203,9 @@ Audiobookshelf account, so other clients keep working side by side.
   and when an author starts a new series
 - **Follow narrators:** a new audiobook read by a narrator you follow is reported, checked daily on audible.com and audible.de
 - **Delivered** in the app, as **browser push**, as **Android notifications**, via [ntfy](https://ntfy.sh) or a **webhook**
-  (Discord, Slack, Teams, JSON)
+  (Discord, Slack, Teams, JSON). ntfy and webhook are shared by the whole instance: turn them on under *Admin › System*;
+  an event is sent once as soon as at least one user gets it, personal ones (recommendations, rating reminders, monthly
+  recap) stay in the app
 - **Choose what you get:** every notification type can be switched off per user (e.g. no e-book messages), series can be **muted**
   without unfollowing, and push can come as a **weekly digest**
 - **Release calendar** of upcoming volumes for the series you follow (or all languages), also as a **calendar subscription** (`.ics`)
@@ -265,7 +267,8 @@ Audiobookshelf account, so other clients keep working side by side.
 - **Re-file your existing library**: *Admin → Library & import → Folder structure* lists every book that is not filed by your scheme, old → new, and moves it
   with one click (a rename on the same drive: Audiobookshelf keeps the item with progress, bookmarks and collections, hardlinks stay); every move can be undone
 - **Better editions replace worse ones** automatically; old files go to a **trash folder** on the same drive (a library
-  on another drive gets its own), nothing is deleted without a button press
+  on another drive gets its own), nothing is deleted without a button press unless you
+  switch on automatic emptying for the library trash (*Admin → Library*, 1–30 days, default 14, off by default)
 - **ASIN matching:** books in Audiobookshelf without an ASIN get one when the match is sure; where another Audible edition fits
   your files better (runtime, narrator, chapters), *Admin → Library care* suggests it with the reasons and lets you apply or keep
 - **Quality upgrade:** lists books with weak audio (bitrate below a threshold you set) or shorter than on Audible, and searches for a
@@ -309,7 +312,8 @@ Audiobookshelf account, so other clients keep working side by side.
   (only from the stored result list, with a daily limit and a note on every download it started, plus the history of earlier picks to learn from)
   Read-only listening tools for every user: own progress, sessions, listening hours, ratings, current playlist, taste, series gaps,
   stalled books and what to start next. Admins can also ask about one named member or get an overview of everyone
-- **Metrics** for Prometheus (`/api/metrics`) and Home Assistant (`/api/metrics.json`): missing volumes, downloads, next release, listening time
+- **Metrics** for Prometheus (`/api/metrics`) and Home Assistant (`/api/metrics.json`): missing volumes, downloads, next release, listening time.
+  Prometheus descriptions are in English; add `?lang=de` or `?lang=fr` for German or French
 - **Invitation page** for new members: install the app, sign in, request books – with QR codes, valid for 30 days
 - **Settings** grouped by topic – account, notifications with your push devices, listening & player, app & offline,
   discover, appearance & language, Goodreads & API keys – with a sidebar on the desktop and a list with sub-pages on the phone

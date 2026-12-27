@@ -9,6 +9,16 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.36.2', items: [
+      { text: t('Der Papierkorb der Bibliothek hat eine eigene Frist und lässt sich automatisch leeren (Verwaltung › Bibliothek, zuerst aus).'), admin: true },
+      { text: t('Bände einer Serie, die alle gleich heissen und fast gleich lang sind, gelten nicht mehr als dasselbe Hörbuch und werden wieder gesucht.'), admin: true },
+      { text: t('Von Hand dazugelegte E-Books verschwinden schneller aus der Liste der fehlenden, und der Goodreads-Abgleich sagt, wenn nur ein anderer Audible-Store das Buch führt.'), admin: true },
+      { text: t('Meldungen der Glocke gehen auch an ntfy und den Webhook, ausser persönliche. Etiketten aufgeteilter Sammelbände bleiben nicht mehr in qBittorrent liegen.'), admin: true },
+    ] },
+    { version: '0.36.1', items: [
+      { text: t('E-Books werden nicht mehr verworfen, nur weil ein anderer Band denselben Untertitel trägt oder das EPUB bloss den Untertitel nennt.'), admin: true },
+      { text: t('Hörbücher mit einer eigenen Nummer im Titel, etwa «Part 2» als Band 7, gelten nicht mehr als falscher Band.'), admin: true },
+    ] },
     { version: '0.36.0', items: [
       { text: t('Handimport: E-Books werden auch dann ihrem Hörbuch zugeordnet, wenn Untertitel oder Serienname fehlen. Bei einzelnen Dateien zählt auch der Dateiname.'), admin: true },
       { text: t('Übernommene E-Books stehen im Handimport unter «Schon im Bestand» statt erneut zur Auswahl.'), admin: true },

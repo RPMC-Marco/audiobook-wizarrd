@@ -413,6 +413,8 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
 
 # Dasselbe Hörbuch steht mehrfach in der Tabelle: gleiche ASIN (unter zwei Serien) oder ein doppelter Audible-Eintrag
 # (andere ASIN, aber gleicher Titel, gleiche Sprache, Laufzeit bis 2 Minuten gleich, Sprecher nicht widersprüchlich).
+# Zwei Nummern derselben Fassung mit verschiedenen Terminen sind zwei Bände, auch wenn alle Bände nur den Seriennamen als
+# Titel tragen; ein doppelter Eintrag hat denselben Termin (1. Januar steht oft nur für das Jahr und beweist nichts).
 # Nur für Bände, die nicht im Bestand liegen; Platzhalter wie ASIN «0» zählen nicht.
 TWIN_VIEW = """
 CREATE INDEX IF NOT EXISTS idx_book_title ON book(title COLLATE NOCASE);
@@ -422,7 +424,9 @@ SELECT b.id AS id, o.id AS twin_id FROM book b JOIN book o ON b.owned=0 AND o.id
     (length(b.asin)=10 AND o.asin=b.asin)
  OR (o.title=b.title COLLATE NOCASE AND o.lang=b.lang AND b.runtime_min>0
      AND o.runtime_min BETWEEN b.runtime_min-2 AND b.runtime_min+2
-     AND (COALESCE(b.narrator,'')='' OR COALESCE(o.narrator,'')='' OR o.narrator=b.narrator COLLATE NOCASE)));
+     AND (COALESCE(b.narrator,'')='' OR COALESCE(o.narrator,'')='' OR o.narrator=b.narrator COLLATE NOCASE)
+     AND NOT (b.edition_id IS NOT NULL AND o.edition_id=b.edition_id AND b.seq<>o.seq AND substr(b.release_date,1,10)<>substr(o.release_date,1,10)
+              AND b.release_date NOT LIKE '%-01-01%' AND o.release_date NOT LIKE '%-01-01%') IS TRUE));
 """
 # Bände, die als fehlend geführt sind, obwohl dasselbe Hörbuch schon im Bestand liegt
 HAVE_TWIN = "SELECT t.id FROM book_twin t JOIN book o ON o.id=t.twin_id WHERE o.owned=1"
@@ -506,7 +510,7 @@ def migrate_users(c) -> None:
         c.execute("DELETE FROM user_token WHERE user_id NOT IN (SELECT id FROM user)")
 
 
-DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_sab_history": "0", "auto_manual_import": "0", "auto_remove_originals": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_libsplit": "1", "auto_abs_match": "1", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
+DEFAULTS = {"auto_search": "0", "auto_import": "0", "auto_batch": "10", "auto_cleanup": "0", "auto_sab_history": "0", "auto_manual_import": "0", "auto_remove_originals": "0", "auto_convert": "0", "auto_chapters": "0", "notify": "0", "auto_ebook": "0", "auto_ebook_upcoming": "0", "auto_ebook_listening": "1", "notify_ebook": "0", "auto_author_series": "0", "auto_integrity": "0", "auto_embed": "0", "auto_upgrade": "0", "auto_asin": "0", "auto_libsplit": "1", "auto_abs_match": "1", "auto_paused": "0", "folders_resume": "", "upgrade_kbps": "40", "min_free_gb": "20", "trash_keep_days": "14", "auto_trash_purge": "0", "library_trash_keep_days": "14", "auto_library_trash_purge": "0", "mcp_write": "0", "mcp_pick": "0", "mcp_pick_daily": "5",
             "update_check": "1", "preflight_mode": "log", "rss_mode": "log", "auto_chapter_names": "0", "update_latest": "", "update_checked": "", "update_skipped": "",
             "setup_done": "0", "date_format": "auto", "time_format": "auto", "rec_mode": "admins", "auth_user": "", "auth_hash": "", "goodreads_user": "", "goodreads_shelf": "to-read",
             "player_settings": "", "placement_rules": "", "features_hint": "1", "auto_abs_lists": "1", "notify_lang": "de", "notify_date": "dmy",
@@ -523,7 +527,7 @@ def features() -> dict[str, bool]:
 
 # Schalter, die «Alles pausieren» anhält. Meldungen laufen weiter; gespeichert bleibt der eigene Stand jedes Schalters.
 PAUSABLE = {"auto_search", "auto_import", "auto_cleanup", "auto_convert", "auto_chapters", "auto_ebook", "auto_ebook_upcoming",
-            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge", "auto_chapter_names",
+            "auto_ebook_listening", "auto_author_series", "auto_integrity", "auto_embed", "auto_upgrade", "auto_asin", "auto_trash_purge", "auto_library_trash_purge", "auto_chapter_names",
             "auto_libsplit", "auto_abs_match", "auto_abs_lists", "auto_sab_history", "auto_manual_import", "auto_remove_originals"}
 
 

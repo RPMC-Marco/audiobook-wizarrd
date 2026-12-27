@@ -1,12 +1,22 @@
 """Meldungen über ntfy und einen Webhook (Discord, Slack, Teams oder ein eigener Empfänger mit JSON).
-Ohne Adresse oder bei ausgeschaltetem Schalter passiert nichts."""
+Ohne Adresse oder bei ausgeschaltetem Schalter passiert nichts. send() sendet sofort, enqueue() im Hintergrund: darüber
+kommen die Meldungen der Glocke (notifications.emit), auch aus offenen Transaktionen heraus."""
 import logging
+import queue
+import threading
+import time
 
 import httpx
 
 from . import config, db, i18n
 
 log = logging.getLogger("abw.notify")
+GATHER_SECONDS = 4  # so lange sammeln, bevor gesendet wird
+MAX_SINGLE = 3  # mehr Meldungen auf einmal (grosser Abgleich): eine Sammelmeldung, sonst lehnen Discord und Slack ab
+MAX_LINES = 20  # so viele Meldungen nennt die Sammelmeldung einzeln
+_queue: queue.Queue = queue.Queue()
+_worker: threading.Thread | None = None
+_lock = threading.Lock()
 
 
 def configured() -> bool:
@@ -36,12 +46,62 @@ def send(title: str, message: str | list[str], path: str = "", tags: str = "book
     to, order = db.setting("notify_lang"), db.setting("notify_date")
     title = i18n.tr(title, to, order)
     message = "\n".join(i18n.tr(m, to, order) for m in ([message] if isinstance(message, str) else message))
+    return _out(title, message, path, tags)
+
+
+def _out(title: str, message: str, path: str, tags: str) -> bool:
+    """Fertig übersetzte Meldung an alle eingerichteten Wege."""
     ok = False
     if configured():
         ok = _ntfy(title, message, path, tags) or ok
     if webhook_configured():
         ok = webhook(title, message, path, tags) or ok
     return ok
+
+
+def enqueue(title: str, message: str, path: str = "", tags: str = "books") -> None:
+    """Meldung vormerken; ein eigener Thread sendet sie. Der Aufrufer wartet nie auf den Empfänger."""
+    global _worker
+    if db.setting("notify") != "1" or not any_configured():
+        return
+    _queue.put((title, message, path, tags))
+    with _lock:
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_run, name="abw-notify", daemon=True)
+            _worker.start()
+
+
+def _run() -> None:
+    while True:
+        batch = [_queue.get()]
+        time.sleep(GATHER_SECONDS)
+        while True:
+            try:
+                batch.append(_queue.get_nowait())
+            except queue.Empty:
+                break
+        try:
+            _deliver(batch)
+        except Exception:
+            log.exception("Meldung an ntfy oder Webhook fehlgeschlagen")
+        finally:
+            for _ in batch:
+                _queue.task_done()
+
+
+def _deliver(batch: list[tuple[str, str, str, str]]) -> None:
+    if len(batch) <= MAX_SINGLE:
+        for title, message, path, tags in batch:
+            send(title, message, path, tags)
+        return
+    if db.setting("notify") != "1":
+        return
+    # Titel und Text einzeln übersetzen: zusammengesetzt kennt sie keine Übersetzung
+    to, order = db.setting("notify_lang"), db.setting("notify_date")
+    lines = [f"{i18n.tr(title, to, order)}: {i18n.tr(message, to, order)}" for title, message, _, _ in batch[:MAX_LINES]]
+    if len(batch) > MAX_LINES:
+        lines.append("…")
+    _out(i18n.tr(f"{len(batch)} neue Meldungen", to, order), "\n".join(lines), "/benachrichtigungen", "books")
 
 
 def _ntfy(title: str, message: str, path: str, tags: str) -> bool:

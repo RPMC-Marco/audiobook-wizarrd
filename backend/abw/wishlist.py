@@ -112,19 +112,41 @@ def _head(title: str) -> str:
 
 def find(item: dict) -> dict | None:
     """Das Hörbuch zu einem Goodreads-Eintrag bei Audible: Haupttitel und Autor müssen stimmen. Englisch zuerst."""
+    return next((b for lang in config.LANGS if (b := _in_store(item, lang))), None)
+
+
+ENGLISH_STORES = ("us", "uk", "au", "ca")
+
+
+def other_store(item: dict) -> str | None:
+    """Audible-Store, der das englische Hörbuch führt, wenn der eingestellte es nicht hat: Manche Titel gibt es wegen der
+    Verlagsrechte nur in einzelnen Ländern. Nur für den Hinweis im Protokoll, aufgenommen wird daraus nichts."""
+    if "en" not in config.LANGS:
+        return None
+    for region in ENGLISH_STORES:
+        site = config.REGIONS[region][0]
+        try:
+            if site != config.AUDIBLE_SITE["en"] and _in_store(item, "en", f"https://api.{site}"):
+                return site
+        except Exception:  # noqa: BLE001 — ohne Hinweis bleibt es bei der allgemeinen Meldung
+            return None
+    return None
+
+
+def _in_store(item: dict, lang: str, base: str | None = None) -> dict | None:
     title = re.sub(r"\([^)]*\)", " ", item["title"]).strip()
     want = _head(item["title"])
     sur = db.norm((abs_mod.primary_author(item["author"]).split() or [""])[-1])
     if not want or not sur:
         return None
-    for lang in config.LANGS:
-        d = audible._get(lang, "/1.0/catalog/products", title=title, author=item["author"], num_results=10, response_groups=audible.GROUPS)
-        for p in d.get("products", []):
-            b = audible.brief(p, lang)
-            if b["language"] != config.AUDIBLE_LANG[lang] or not b["title"] or not b["asin"]:
-                continue
-            if _head(b["title"]) == want and sur in db.norm(b["author"]):
-                return b
+    where = {"_base": base} if base else {}
+    d = audible._get(lang, "/1.0/catalog/products", **where, title=title, author=item["author"], num_results=10, response_groups=audible.GROUPS)
+    for p in d.get("products", []):
+        b = audible.brief(p, lang)
+        if b["language"] != config.AUDIBLE_LANG[lang] or not b["title"] or not b["asin"]:
+            continue
+        if _head(b["title"]) == want and sur in db.norm(b["author"]):
+            return b
     return None
 
 
@@ -176,7 +198,10 @@ def sync(progress=lambda msg: None) -> str:
                 except Exception as exc:  # noqa: BLE001 — Eintrag bleibt «gefunden», die anderen laufen weiter
                     log.add("failed", it["title"], it["author"], str(exc)[:200], **found)
         else:
-            log.add("unclear", it["title"], it["author"], "Kein sicherer Treffer bei Audible: Haupttitel und Autor müssen stimmen",
+            site = other_store(dict(it))
+            log.add("unclear", it["title"], it["author"],
+                    f"Bei {config.AUDIBLE_SITE['en']} nicht zu finden, aber bei {site}. Den Store wählst du unter Verwaltung › Bibliothek"
+                    if site else "Kein sicherer Treffer bei Audible: Haupttitel und Autor müssen stimmen",
                     query=f"{re.sub(r'[(][^)]*[)]', ' ', it['title']).strip()} {it['author'] or ''}".strip())
         c.execute("UPDATE wishlist_item SET asin=?, lang=?, state=?, checked_at=? WHERE source=? AND ext_id=?",
                   (b["asin"] if b else None, b["lang"] if b else None, state, _now(), it["source"], it["ext_id"]))
