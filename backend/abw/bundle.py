@@ -147,13 +147,38 @@ def fits(book: dict, seconds: float) -> bool:
     return not rt or abs(seconds - rt) <= max(600, rt * 0.05)
 
 
+def _subtitles(books: list[dict]) -> dict:
+    return scoring.shared_subtitles(tuple((b["id"], b["title"]) for b in books), next((b["series"] for b in books if b.get("series")), ""))
+
+
+def _names_other(name: str, own: int, books: list[dict]) -> dict | None:
+    """Band, dessen Untertitel der Name statt des zugeteilten nennt (nur Bände mit gleichem Titelanfang). Nennt er beide, ist es kein Widerspruch."""
+    have = set(scoring.words(name))
+    hits = {i: len(sig) for i, (_, sig) in _subtitles(books).items() if sig <= have}
+    best = max(hits, key=hits.get, default=None)
+    return next(b for b in books if b["id"] == best) if best is not None and hits[best] > hits.get(own, 0) else None
+
+
+def _check_order(names: list[str], cuts: list[tuple[int, int]], wanted: list[dict], books: list[dict], first: bool = False) -> None:
+    """Bände einer Serie sind oft fast gleich lang: Nennt eine Datei den Untertitel eines anderen Bandes, ist die Reihenfolge falsch.
+    first: nur das erste Kapitel je Band prüfen, weiter hinten sind gleichnamige Kapitel Zufall."""
+    for b, (a, z) in zip(wanted, cuts):
+        for name in names[a:a + 1 if first else z]:
+            if clash := _names_other(name, b["id"], books):
+                raise ValueError(f"Nach Laufzeit käme «{name[:60]}» zu Band {b.get('sequence')}, der Name nennt aber "
+                                 f"«{clash['title'][:60]}». Nicht aufgeteilt.")
+
+
 def by_title(src: Path, files: list[Path], books: list[dict]) -> tuple[dict[int, list[Path]], list[str]] | None:
     """Jede Datei trägt (im Ordner- oder Dateinamen) den Titel genau eines Bandes. Für Sammelpacks, deren eigene
     Nummerierung nicht zu Audible passt («BAND_01» = Audible-Band 4). Ein ganzer Ordner ohne bekannten Titel
     (Buch, das Audible in der Serie nicht führt) wird ausgelassen; liefert (Gruppen, ausgelassene Ordner)."""
     # Zusätze nach «:», «(» oder «[» zählen nicht («Die Gefahren einer Hauptstadt [The Dangers of a Capital]»)
+    # ausser mehrere Bände beginnen gleich («Example Saga: Ember», «Example Saga: Tide»): dann entscheidet der Untertitel.
+    # Gewicht ist der ganze Name, damit «Example Saga: Tide» vor einem Band «Example Saga» gilt
+    subs = _subtitles(books)
     titles = [(b, scoring.significant(re.split(r"[:(\[]", b["title"])[0])) for b in books]
-    titles = [(b, t) for b, t in titles if t]
+    titles = [(b, subs[b["id"]][1], len(subs[b["id"]][0] | subs[b["id"]][1])) if b["id"] in subs else (b, t, len(t)) for b, t in titles if t]
     groups: dict[int, list[Path]] = {}
     known, unknown = set(), set()
     # Gemeinsame Hülle-Ordner zählen nicht als Ordner eines Buches («Realm of the Elderlings (Robin Hobb)/01 Novels/…» neben
@@ -162,13 +187,15 @@ def by_title(src: Path, files: list[Path], books: list[dict]) -> tuple[dict[int,
     # Ein Titel, den schon die Hülle allein trägt, passt auf jede Datei und unterscheidet nichts
     # («Miss.Marple-Mysteries/…» und der Band «Miss Marple: The Complete Short Stories»)
     hull = set(scoring.words(" ".join(base.relative_to(src).parts)))
-    titles = [(b, t) for b, t in titles if not t <= hull]
+    # Untertitel gelten unterhalb der Hülle, sie nennt oft alle («Example Saga Ember + Tide/Tide.mp3»)
+    titles = [(b, t, n) for b, t, n in titles if b["id"] in subs or not t <= hull]
     for f in files:
         rel = f.relative_to(base)
         top = rel.parts[0] if len(rel.parts) > 1 else None
         full = f.relative_to(src)
         have = set(scoring.words(" ".join([*full.parts[:-1], full.stem])))
-        hits = [(len(t), b["id"]) for b, t in titles if t <= have]
+        below = set(scoring.words(" ".join([*rel.parts[:-1], rel.stem])))
+        hits = [(n, b["id"]) for b, t, n in titles if t <= (below if b["id"] in subs else have)]
         if not hits:
             if top is None:
                 return None
@@ -229,11 +256,13 @@ def _plan_strict(src: Path, files: list[Path], wanted: list[dict], lo: int, hi: 
         raise ValueError("Die Dateien tragen keine Bandtitel, die zur Laufzeit laut Audible passen; nach Nummer oder Laufzeit lässt sich bei "
                          "Lücken im Katalog nicht sicher aufteilen")
     named = by_name(src, files, series, lo, hi)
+    loose = len({f.parent for f in files}) < 2  # in Ordnern je Buch sind Dateinamen Kapitel
     for found, how in ((named, "nach Bandnummer im Datei- oder Ordnernamen"),
                        (None if named else by_lead(src, files, series, lo, hi), "nach Bandnummer im Datei- oder Ordnernamen, erster Band ohne Nummer")):
         if found:
             groups = {wanted[n - lo]["id"]: fs for n, fs in found.items()}
-            if all(fits(b, dur(groups[b["id"]])) for b in wanted):
+            if all(fits(b, dur(groups[b["id"]])) for b in wanted) \
+                    and not (loose and any(_names_other(f.stem, i, books) for i, fs in groups.items() for f in fs)):
                 return {"how": how, "books": wanted, "parts": {b["id"]: whole(b) for b in wanted}}
     runtimes = [b.get("runtime_min") or 0 for b in wanted]
     if not all(runtimes):
@@ -243,6 +272,7 @@ def _plan_strict(src: Path, files: list[Path], wanted: list[dict], lo: int, hi: 
         cuts = by_runtime([e - s for s, e in chs], runtimes)
         if not cuts:
             raise ValueError(f"Eine einzige Datei mit {len(chs)} Kapiteln: die Kapitelgrenzen passen nicht zu den Laufzeiten der Bände {lo}–{hi}")
+        _check_order([t for *_, t in _chapters(files[0])], cuts, wanted, books, first=True)
         return {"how": "an den Kapitelgrenzen nach Laufzeit laut Audible", "books": wanted,
                 "parts": {wanted[i]["id"]: [(files[0], chs[a][0], chs[b - 1][1])] for i, (a, b) in enumerate(cuts)}}
     tops = {f.relative_to(src).parts[0] for f in files if len(f.relative_to(src).parts) > 1}
@@ -274,6 +304,7 @@ def _plan_strict(src: Path, files: list[Path], wanted: list[dict], lo: int, hi: 
     if not cuts:
         why = "Bandnummern oder Titel in den Namen passen nicht zu den Laufzeiten laut Audible, und auch" if named or titled else "Ohne Bandnummer oder Titel im Namen:"
         raise ValueError(f"{len(files)} Dateien. {why} die Laufzeiten der Dateien passen nicht zu den Bänden {lo}–{hi}")
+    _check_order([f.stem if loose else f.parent.name for f in files], cuts, wanted, books)
     return {"how": "nach Laufzeit laut Audible entlang der Dateien", "books": wanted,
             "parts": {wanted[i]["id"]: [(f, None, None) for f in files[a:b]] for i, (a, b) in enumerate(cuts)}}
 

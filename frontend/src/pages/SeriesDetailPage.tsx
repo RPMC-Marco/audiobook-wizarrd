@@ -318,7 +318,6 @@ function SeriesDetailView({ id }: { id: string }) {
   const ignored = books.filter(b => b.state === 'ignored').length
   const titles = shortTitles(books, [s.name, e?.name ?? ''])
   const reader = e ? readerOf(e) : null
-  const main = reader && !e?.variant ? reader : null
   // Auf die Liste für die ganze Fassung nur mit einzeln nummerierten Bänden; nur Sammelbände («1-3») bekommen je einen eigenen Knopf
   const numbered = books.some(b => b.sequence && !/[-–]/.test(b.sequence))
   const next = listen ? books.find(b => playable(b) && started(b)) ?? books.find(b => playable(b) && !b.finished) ?? books.find(playable) : undefined
@@ -428,7 +427,7 @@ function SeriesDetailView({ id }: { id: string }) {
                   ? <p className="mt-3 rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{t('Zu dieser Fassung sind noch keine Bände bekannt.')}</p>
                   : <ul key={`${e.id}-${filter}`} className="mt-1">{shown.map((b, i) => (
                     <BookRow key={b.id} b={b} index={i} title={titles.get(b.id)} absUrl={s.abs_url} lang={e.lang} canMark={s.can_mark} onSearch={setSearchBook} onChange={reload} pickReading={!!e.audible_asin && !e.extra && !e.drama} ownToRead={!numbered}
-                      showNarrator={!e.variant && !!b.narrator && (!main || !b.narrator.startsWith(main))} />
+                      showNarrator={!e.variant} quickIgnore />
                   ))}</ul>}
                 {admin && (
                   <button type="button" onClick={() => setManage(true)} className="mt-5 flex min-h-14 w-full items-center gap-3.5 rounded-2xl bg-surface px-4 py-3 text-left hover:bg-surface-2">

@@ -475,7 +475,15 @@ def placement_get():
     rules = placement.load()
     libs = [{"id": x, "name": placement.lib_name(x), "lang": config.LIBS[x]["lang"], "main": config.LIBS[x]["main"]}
             for lang in config.LANGS for x in placement.ranked(lang, rules)]
-    return {"libs": libs, "rules": rules["rules"], "values": placement.values()}
+    values = placement.values()
+    # Nur die Anzeige ist übersetzt: verglichen wird mit dem Wert, wie ihn Audible liefert. Heissen zwei Werte gleich
+    # («Geschichte» und «History»), steht der ursprüngliche dabei
+    names = {}
+    for vs in values.values():
+        shown = {v: i18n.tr(v) for v in vs}
+        count = Counter(shown.values())
+        names |= {v: n if count[n] == 1 else f"{n} ({v})" for v, n in shown.items() if n != v}
+    return {"libs": libs, "rules": rules["rules"], "values": values, "names": names}
 
 
 class Rules(BaseModel):
@@ -714,7 +722,7 @@ async def translated_error(request: Request, exc: StarletteHTTPException):
 # Nicht: Wiedergabe (Audio, Dateien), Feeds und Kennzahlen; dort stehen keine Meldungen oder sie sind maschinenlesbar.
 # Die Serienliste (/api/series) übersetzt sich selbst, weil sie fertig gepackt bereitliegt.
 TRANSLATE = re.compile(r"^/api/(tasks.*|review.*|reports|preflight|rss|chapters/names(/\d+)?|downloads.*|settings|listening|series/\d+.*|singles(/.+)?|books/\d+(/.+)?|cleanup.*|convert.*"
-                       r"|libsplit.*|activity|toread.*|lists/\d+/suggest|watchlist|pairs.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
+                       r"|libsplit.*|activity|toread.*|lists/\d+/suggest|watchlist|pairs.*|gaps.*|listened|manual.*|upgrade.*|automation|admin/overview|config/(test|folders)"
                        r"|discover/.+|follows/overview|ratings/.+|stats|calendar|wrapped|me/goodreads.*|library/(wished|tags)|ebooks(/originals)?|journal.*|authors.*|folders/check.*|asin.*|system/env)$")
 
 
@@ -1064,7 +1072,7 @@ def abs_user_import(body: AbsImport):
             _, new = auth.import_abs(a)
             (created if new else linked).append(a["username"])
         except ValueError as exc:
-            errors.append(f"{a['username']}: {exc}")
+            errors.append(f"{a['username']}: {i18n.tr(str(exc))}")
     if created or linked:
         tasks.request("listening")
     return {"created": created, "linked": linked, "errors": errors}

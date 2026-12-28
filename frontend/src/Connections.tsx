@@ -116,7 +116,7 @@ export const GROUPS: Group[] = [
   {
     key: 'notify', title: t('Meldungen'), test: 'notify', optional: true, text: t('Meldungen über ntfy und/oder einen Webhook (Discord, Slack, Teams oder eigener Empfänger mit JSON). Push im Browser geht auch ohne. Der Test schickt eine Testmeldung an den Webhook.'),
     fields: [
-      { name: 'NTFY_URL', label: 'ntfy-Adresse' },
+      { name: 'NTFY_URL', label: t('ntfy-Adresse') },
       { name: 'NTFY_TOPIC', label: t('Thema') },
       { name: 'NTFY_TOKEN', label: t('Zugangsschlüssel'), type: 'password' },
       { name: 'WEBHOOK_URL', label: t('Webhook-Adresse'), type: 'password', hint: t('z. B. https://discord.com/api/webhooks/…') },

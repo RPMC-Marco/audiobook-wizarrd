@@ -10,7 +10,6 @@ from datetime import date, datetime
 from . import abs as abs_mod
 from . import db, listening
 
-MONTHS = listening.MONTHS
 COVERS = 100  # höchstens so viele Cover für die Collage
 
 
@@ -116,7 +115,7 @@ def build(year: int, abs_user: str | None, today: date | None = None, month: int
         "top_series": top_series,
         "top_authors": [{"name": a["name"], "hours": round(a["seconds"] / 3600, 1)} for a in ov["authors"][:5]],
         "top_narrators": [{"name": n, "hours": round(v / 3600, 1)} for n, v in narr.most_common(5)],
-        "best_month": {"name": MONTHS[int(best_month["key"][5:7]) - 1], "hours": round(best_month["seconds"] / 3600, 1)} if best_month else None,
+        "best_month": {"name": listening.month_name(int(best_month["key"][5:7])), "hours": round(best_month["seconds"] / 3600, 1)} if best_month else None,
         # Jahr: Stunden je Monat; Monat: Stunden je Tag
         "months": [{"key": t["key"], "label": t["label"], "hours": round(t["seconds"] / 3600, 1)} for t in ov["timeline"]],
         "weekday": s["weekday"], "hour": s["hour"],

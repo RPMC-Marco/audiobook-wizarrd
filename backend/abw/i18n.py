@@ -123,7 +123,7 @@ def _fr(text: str) -> str:
 
 
 # Wörter, die in einer übersetzten Meldung nur stehen, wenn ein Teil deutsch geblieben ist
-_GERMAN = re.compile(r"\b(?:und|oder|nicht|noch|kein|keine|wird|werden|ist|sind|für|über|unter|mit|nach|beim|zum|zur|Band|Bände|Sammelband|aufgeteilt|Bestand|Laufzeit|passt|gefunden|gesucht|Titel|Ordnernamen)\b")
+_GERMAN = re.compile(r"\b(?:und|oder|nicht|noch|kein|keine|wird|werden|ist|sind|für|über|unter|mit|nach|beim|zum|zur|Band|Bände|Sammelband|aufgeteilt|Bestand|Laufzeit|passt|gefunden|gesucht|Titel|Ordnernamen|geschnitten)\b")
 
 
 def _translate(text: str, exact: dict[str, str], patterns: list, to: str) -> str:
@@ -191,7 +191,7 @@ def needed(to: str | None = None, date_order: str | None = None) -> bool:
 # Titel, Autoren und Serien stehen in anderen Feldern und bleiben unberührt.
 FIELDS = {"name", "description", "message", "text", "error", "why", "hint", "progress", "reason", "detail", "note",
           "weekday", "labels", "label", "plan_text", "status_text", "sync_error",
-          "genres", "tags", "tag", "best_why", "asin_why", "problems", "errors", "blocked"}
+          "genres", "tags", "tag", "best_why", "asin_why", "problems", "errors", "blocked", "fill"}
 
 
 def tr_tree(obj, to: str | None = None, date_order: str | None = None):

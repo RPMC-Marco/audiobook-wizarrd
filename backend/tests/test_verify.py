@@ -118,6 +118,29 @@ def test_dateiteil_im_titel_ist_keine_bandnummer(monkeypatch, tmp_path):
     assert tags["status"] != "fail"
 
 
+VOYAGER = dict(id=3, lang="en", title="Voyager", author="Diana Gabaldon", series="Outlander", sequence="3", runtime_min=70)
+
+
+@pytest.mark.parametrize("titles,ok", [
+    (["part 1", "part 10", "part 2"], True),              # nach Namen sortiert folgt «part 10»
+    (["Voyager - Part 001", "Voyager - Part 002"], True),
+    (["part 1", "part 1"], False),                        # zählt die Dateien nicht: könnte der Band sein
+    (["Outlander Part 1", "Something else 2"], False),
+    (["part 1"], False),                                  # einzige Datei
+])
+def test_dateiteil_ohne_klammern_ist_keine_bandnummer(monkeypatch, tmp_path, titles, ok):
+    """Diskussion #46: «Voyager» (Band 3) mit den MP3-Titeln «part 1», «part 2» galt als Band 1."""
+    from abw import verify
+    for i, _ in enumerate(titles):
+        (tmp_path / f"Part {i:03d}.mp3").write_bytes(b"x")
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 70 * 60 / len(titles), "tags": {
+        "title": titles[int(f.stem[-3:])], "album": "Voyager", "artist": "Diana Gabaldon"}})
+    monkeypatch.setattr(verify, "decodes", lambda f, end: True)
+    monkeypatch.setattr(verify, "_holes", lambda files: "")
+    tags = next(x for x in verify.verify(VOYAGER, tmp_path, speech=False)["checks"] if x["name"] == "Tags")
+    assert (tags["status"] != "fail") == ok, tags
+
+
 def _ffmpeg(monkeypatch, err, done_us, duration=1001.04):
     from abw import verify
     import subprocess
