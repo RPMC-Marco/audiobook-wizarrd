@@ -6,6 +6,7 @@ im Usenet-Ziel kopiert (ohne Usenet in `handimport` im Datenordner) und als ange
 Bestand und Ablage wie bei jedem Download. Der Quellordner bleibt unverändert; die Kopie entfernt ABW, sobald das Buch
 abgelegt und in Audiobookshelf angekommen ist (sonst später «Aufräumen»).
 """
+import json
 import os
 import re
 import secrets
@@ -358,7 +359,21 @@ def folders(refresh: bool = False) -> list[dict]:
         items.sort(key=lambda x: x["modified"] or "", reverse=True)
         _cache.update(at=time.time(), items=items)
     hidden = {r["path"] for r in db.conn().execute("SELECT path FROM manual_hidden")}
-    return [{**x, "job": _jobs.get(x["path"])} for x in items if x["path"] not in hidden]
+    return [{**x, **_job(x["path"])} for x in items if x["path"] not in hidden]
+
+
+def _job(path: str) -> dict:
+    """Stand der Übernahme. Fiel sie in der Prüfung durch oder wurde sie verworfen, lässt sich der Ordner gleich wieder
+    übernehmen, und der Grund steht dabei (`failed`)."""
+    job = _jobs.get(path)
+    if job and job.get("error"):
+        return {"job": None, "failed": job["text"]}
+    if not job or not job.get("download_id"):
+        return {"job": job}
+    row = db.conn().execute("SELECT state, error FROM download WHERE id=?", (job["download_id"],)).fetchone()
+    if row and row["state"] in ("queued", "downloading", "arrived", "verified", "review", "imported", "split", "done"):
+        return {"job": job}
+    return {"job": None, "failed": (row["error"] if row else None) or "Von Hand verworfen"}
 
 
 def hide(path: str, hidden: bool = True) -> None:
@@ -422,7 +437,7 @@ def evidence(path: str, book_ids: list[int], fetch: bool = True) -> dict:
         own = {"asin": None, "title": b["title"], "narrator": b["narrator"], "runtime_min": b["audible_min"] or b["runtime_min"]}
         found = [own]
         ed = c.execute("SELECT * FROM edition WHERE id=?", (b["edition_id"],)).fetchone() if b["edition_id"] else None
-        if ed and not b["owned"] and b["seq"] is not None:
+        if ed and b["seq"] is not None:
             try:
                 more = [x for x in editions.catalog(ed, fetch=fetch) if db.parse_seq(x["sequence"]) == b["seq"] and editions._reading(x, ed["lang"])
                         and variants.part_of(x["title"]) == variants.part_of(b["title"])]
@@ -510,17 +525,21 @@ def _assign(c, path: str, vol, ch: dict, assign: str) -> dict:
     """Ordner einem Band zuordnen, den ABW bisher unter einer anderen Ausgabe führt. Ein vorhandener Band behält seine
     Angaben, bis der Vergleich mit dem Bestand entschieden ist."""
     from . import editions
-    if not vol["owned"]:
-        editions.pick(c, dict(vol), ch)
-        if assign == "pref" and ch.get("narrator"):
-            c.execute("UPDATE edition SET pref_narr=? WHERE id=? AND narr IS NULL", (ch["narrator"].split(",")[0].strip(), vol["edition_id"]))
+    if vol["owned"]:
+        _cache["at"] = 0.0
+        return start(path, vol["id"], edition=ch)
+    editions.pick(c, dict(vol), ch)
+    if assign == "pref" and ch.get("narrator"):
+        c.execute("UPDATE edition SET pref_narr=? WHERE id=? AND narr IS NULL", (ch["narrator"].split(",")[0].strip(), vol["edition_id"]))
     _cache["at"] = 0.0
     return start(path, vol["id"])
 
 
-def start(path: str, book_id: int, asin: str | None = None, replace: bool = False) -> dict:
+def start(path: str, book_id: int, asin: str | None = None, replace: bool = False, edition: dict | None = None) -> dict:
     """Ordner kopieren und als angekommenen Download eintragen. Die Kopie läuft im Hintergrund.
-    asin: andere Lesung desselben fehlenden Bandes, die im Ordner liegt. replace: vorhandenes E-Book ersetzen."""
+    asin: andere Lesung desselben Bandes, die im Ordner liegt. Ein fehlender Band wird gleich darauf umgestellt; ein
+    vorhandener behält seine Angaben, bis er ersetzt ist (`edition` = die Lesung aus dem Katalog, geht mit dem Download mit).
+    replace: vorhandenes E-Book ersetzen."""
     src = Path(path)
     if not src.exists() or not _inside_roots(src):
         raise ValueError("Dieser Ordner liegt nicht in einem Eingangs- oder Download-Ordner")
@@ -528,16 +547,20 @@ def start(path: str, book_id: int, asin: str | None = None, replace: bool = Fals
         return start_ebook(path, book_id, replace)
     source, dest_root = staging()
     c = db.conn()
-    book = c.execute("SELECT id, title, owned FROM book WHERE id=?", (book_id,)).fetchone()
+    book = c.execute("SELECT id, title, owned, asin FROM book WHERE id=?", (book_id,)).fetchone()
     if not book:
         raise LookupError("Buch nicht gefunden")
     if c.execute("SELECT 1 FROM download WHERE book_id=? AND state IN ('queued','downloading','arrived','verified','review')", (book_id,)).fetchone():
         raise ValueError("Für dieses Buch läuft schon ein Download oder eine Prüfung")
     if (_jobs.get(path) or {}).get("running"):
         raise ValueError("Dieser Ordner wird gerade schon kopiert")
+    from . import editions
     if asin and not book["owned"]:
-        from . import editions
         editions.choose(book_id, asin)
+    elif asin and not edition:
+        edition = editions.version(book_id, asin)
+    chosen = json.dumps({k: edition.get(k) for k in ("asin", "title", "narrator", "runtime_min", "release_date")}, ensure_ascii=False) \
+        if edition and book["owned"] and edition["asin"] != book["asin"] else None
     marker = f"abw-{book_id}-{secrets.token_hex(4)}"
     _jobs[path] = {"running": True, "book_id": book_id, "text": "Kopiert", "download_id": None}
 
@@ -552,9 +575,9 @@ def start(path: str, book_id: int, asin: str | None = None, replace: bool = Fals
             size, _ = _size(Path(dest_root) / marker)
             did = db.conn().execute(
                 "INSERT INTO download(book_id, source, indexer, release_title, marker, size, state, progress, auto, created, updated, replaces,"
-                " origin, origin_sig) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " origin, origin_sig, edition) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (book_id, source, INDEXER, src.stem if src.is_file() else src.name, marker, size, "arrived", 1, 0, _now(), _now(),
-                 1 if book["owned"] else None, str(src), sig)).lastrowid
+                 1 if book["owned"] else None, str(src), sig, chosen)).lastrowid
             _jobs[path] = {"running": False, "book_id": book_id, "download_id": did,
                            "text": "Kopiert, wird geprüft (Tab «Prüfen»)" + (", danach mit dem Bestand verglichen" if book["owned"] else "")}
             from . import tasks

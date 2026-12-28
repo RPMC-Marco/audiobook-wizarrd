@@ -208,11 +208,11 @@ def test_handimport_vorhandener_band_behaelt_seine_angaben(world, monkeypatch):
     c, _, eid = world
     bid = own(c, eid, 1, "Dragon Tattoo", A, "B0VANCE001")
     started = []
-    monkeypatch.setattr(manual, "start", lambda path, b: started.append(b) or {})
+    monkeypatch.setattr(manual, "start", lambda path, b, edition=None: started.append((b, edition["asin"])) or {})
     item = {"asin": "B0REICH001", "lang": "en", "title": "Dragon Tattoo"}
     assert manual.create("/x", item, 1)["choose"]["owned"]
     manual.create("/x", item, 1, "band")
-    assert started == [bid] and c.execute("SELECT asin FROM book WHERE id=?", (bid,)).fetchone()[0] == "B0VANCE001"
+    assert started == [(bid, "B0REICH001")] and c.execute("SELECT asin FROM book WHERE id=?", (bid,)).fetchone()[0] == "B0VANCE001"
 
 
 def test_handimport_suche_zeigt_andere_lesungen(world):

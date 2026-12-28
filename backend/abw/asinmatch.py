@@ -313,7 +313,9 @@ def other_edition(book: dict, minutes: int, text: str = "") -> dict | None:
             continue
         hits.append({"asin": p["asin"], "title": p.get("title"), "narrators": narrs, "minutes": p["runtime_length_min"],
                      "year": (p.get("release_date") or "")[:4], "publisher": p.get("publisher_name") or ""})
-    return hits[0] if len(hits) == 1 else None
+    # Dieselbe Aufnahme steht oft unter zwei Nummern (US- und internationale Ausgabe): das ist kein Zweifel
+    same = {(tuple(sorted(variants.narr_key(n) for n in h["narrators"])), h["minutes"]) for h in hits}
+    return hits[0] if len(same) == 1 else None
 
 
 def _siblings(c, book: dict) -> list[str]:

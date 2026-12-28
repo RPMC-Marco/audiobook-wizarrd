@@ -396,6 +396,7 @@ MIGRATIONS = [  # (Tabelle, Spalte, Typ) für Spalten, die nach der ersten Versi
     ("edition", "variant", "TEXT"),  # zusätzliche Fassung derselben Sprache («Rob Inglis», «BBC-Hörspiel»); NULL = Hauptfassung
     ("edition", "narr", "TEXT"),  # Sprecher, an den die Fassung gebunden ist
     ("edition", "base_id", "INTEGER"),  # Sprecher-Fassung: Hauptfassung, aus deren Audiobookshelf-Serie die Bücher kommen
+    ("download", "edition", "TEXT"),  # Handimport: gewählte Audible-Ausgabe (JSON), wenn eine andere Lesung das Buch im Bestand ersetzen soll
     ("download", "picked_by", "TEXT"),  # von einem KI-Assistenten über MCP gewählt: Name des API-Schlüssels
     ("edition", "vlock", "INTEGER"),  # 1 = Fassung von Hand getrennt, nicht wieder automatisch zuordnen  # ohne Audible-Serie: single = Einzelbücher, absent = nicht bei Audible, NULL = ungeprüft
     ("book", "library", "TEXT"),  # Bibliothek in Audiobookshelf, in der das Buch liegt; NULL = Hauptbibliothek der Sprache

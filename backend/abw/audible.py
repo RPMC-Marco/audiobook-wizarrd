@@ -164,7 +164,29 @@ def series_children(lang: str, series_asin: str) -> tuple[str | None, list[dict]
         b["content_type"] = prod.get("content_type")
         b["format_type"] = prod.get("format_type")
         out.append(b)
+    fix_sequences(out)
     return p.get("title"), out
+
+
+def fix_sequences(children: list[dict]) -> None:
+    """Audible ordnet einzelne Ausgaben dem falschen Band zu: Die internationale Ausgabe von Outlander 8 steht als 8.5
+    in der Serie und verdrängte dort das richtige Buch. Berichtigt wird nur, wenn mindestens zwei Ausgaben desselben
+    Titels eine andere Nummer tragen, eine davon genau so lang ist und die Nummer schon einem anderen Titel gehört."""
+    key = lambda b: db.norm(re.sub(r"[\[(][^\])]*[\])]", " ", b["title"]))
+    same: dict[tuple, list[dict]] = {}
+    for b in children:
+        if db.parse_seq(b["sequence"]) is not None:
+            same.setdefault((b.get("language"), key(b)), []).append(b)
+    for (_, title), group in same.items():
+        (seq, n), *_ = Counter(b["sequence"] for b in group).most_common(1)
+        if not title or n < 2 or n * 2 <= len(group):
+            continue
+        for b in group:
+            if b["sequence"] == seq or not b["runtime_min"] \
+                    or not any(o["sequence"] == seq and o["runtime_min"] and abs(o["runtime_min"] - b["runtime_min"]) <= 0.01 * b["runtime_min"] for o in group):
+                continue
+            if any(o["sequence"] == b["sequence"] and o.get("language") == b.get("language") and key(o) != title for o in children):
+                b["sequence"] = seq
 
 
 NO_SERIES = {

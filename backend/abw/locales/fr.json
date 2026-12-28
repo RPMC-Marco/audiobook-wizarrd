@@ -1374,5 +1374,10 @@
  "Sprache, Vokabeln & Grammatik": "Langue, vocabulaire et grammaire",
  "Technik": "Technique",
  "Welt": "Monde",
- "Wissenschaft & Technik": "Sciences et techniques"
+ "Wissenschaft & Technik": "Sciences et techniques",
+ "Die Liste ist gerade nicht erreichbar: {0}": "La liste n'est pas accessible pour le moment : {0}",
+ "Durch andere Lesung ersetzt: {0}": "Remplacé par une autre lecture : {0}",
+ "{0} antwortet nicht mit der gewünschten Seite": "{0} ne renvoie pas la page demandée",
+ "Andere Lesung von {0}. Beim Ersetzen übernimmt ABW Sprecher und Audible-Nummer.": "Autre lecture par {0}. Lors du remplacement, ABW reprend le narrateur et le numéro Audible.",
+ "Lesung": "Lecture"
 }

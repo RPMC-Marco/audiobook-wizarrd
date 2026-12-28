@@ -15,7 +15,7 @@ interface Dl {
   release_title: string; indexer: string | null; state: string; progress: number | null; error: string | null; auto: number; picked_by: string | null; score: number | null
   created: string; updated: string; checks: Check[]; plan: Plan | null; import_enabled: boolean; imported_to: string | null
   finding?: string; children?: { id: number; state: string; error: string | null; title: string; sequence: string }[]
-  cover: string | null; why?: string; kind?: 'ready' | 'hint' | 'blocked' | 'upgrade' | 'exists' | 'filing'; replaces?: number | null
+  cover: string | null; why?: string; kind?: 'ready' | 'hint' | 'blocked' | 'upgrade' | 'swap' | 'exists' | 'filing'; replaces?: number | null
   users?: string[]
 }
 interface Unsure { book_id: number; title: string; sequence: string | null; lang: string; series: string | null; series_id: number | null; unsure: number; last_search: string; cover: string | null; users?: string[] }
@@ -52,6 +52,7 @@ const KIND = {
   filing: { label: t('Wird abgelegt'), color: 'var(--ok)', icon: Loader2 },
   hint: { label: t('Bitte ansehen'), color: 'var(--warn)', icon: Info },
   upgrade: { label: t('Besser als im Bestand'), color: 'var(--warn)', icon: Info },
+  swap: { label: t('Bestand ersetzen?'), color: 'var(--warn)', icon: Info },
   exists: { label: t('Zielordner existiert schon'), color: 'var(--warn)', icon: Info },
   blocked: { label: t('Ablage nicht möglich'), color: 'var(--bad)', icon: AlertTriangle },
 }

@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, originals, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, charts, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, originals, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -1727,7 +1727,12 @@ def review():
                 d["kind"] = "exists"
                 d["why"] = "Im Bestand liegt dort schon ein Ordner. «Überschreiben» legt ihn in den Papierkorb und den neuen Download an seine Stelle."
             if d["kind"] == "upgrade":
-                d["why"] = d["error"] or next((x["text"] for x in d["checks"] if x["name"] == "Vergleich mit Bestand"), d["why"])
+                cmp = next((x for x in d["checks"] if x["name"] == "Vergleich mit Bestand"), None)
+                d["why"] = d["error"] or (cmp["text"] if cmp else d["why"])
+                if cmp and cmp.get("kind") == "choice":
+                    d["kind"] = "swap"  # von Hand zugeordnet: nicht zwingend besser, aber gewünscht
+                    if not d["error"] and (other := next((x["text"] for x in d["checks"] if x["name"] == "Lesung"), None)):
+                        d["why"] = f"{i18n.tr(other)} {i18n.tr(cmp['text'])}"
             if importer.busy((d["plan"] or {}).get("target")):
                 d["kind"] = "filing"
                 d["why"] = "Wird gerade abgelegt. Die Automatik kopiert den Band in die Bibliothek, das dauert bei grossen Büchern einige Minuten."
@@ -1736,7 +1741,7 @@ def review():
             active.append(d)
         else:
             history.append(d)
-    order = {"filing": 0, "ready": 0, "upgrade": 1, "hint": 1, "exists": 1, "blocked": 2}
+    order = {"filing": 0, "ready": 0, "upgrade": 1, "swap": 1, "hint": 1, "exists": 1, "blocked": 2}
     decide.sort(key=lambda d: order[d["kind"]])
     unsure = search.unsure_books()  # nicht auto_overview(): deren Zählungen kosten ein Vielfaches
     for u in unsure:
@@ -2759,6 +2764,21 @@ def _annotate(items: list[dict], user_id: int | None = None) -> list[dict]:
              "watched": i["asin"] in watch or bool(i.get("series_asin") and i["series_asin"] in watch),
              "heard": i["asin"] in asins or (foryou._head(i.get("title") or ""), db.norm(abs_mod.primary_author(i.get("author") or ""))) in titles}
             for i in items]
+
+
+@app.get("/api/discover/charts")
+def discover_charts(request: Request, kind: str, lang: str, cat: str = "", year: int | None = None):
+    """Topliste mit Genre- und Jahresauswahl: Bestseller, Meistgehörtes, Neues und Bestenlisten."""
+    try:
+        out = charts.get(kind, lang, cat, year)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Die Liste ist gerade nicht erreichbar: {exc}"[:300])
+    items = [dict(i) for i in out["items"]]
+    foryou.fill_series_info(items)
+    uid = me(request)["id"]
+    return {**out, "items": foryou.mark_fit(_annotate(items, uid), uid)}
 
 
 @app.get("/api/discover/{kind}/{lang}")

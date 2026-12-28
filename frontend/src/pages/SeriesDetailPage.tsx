@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BookOpen, CalendarClock, CheckCircle2, ChevronRight, CircleHelp, Eye, EyeOff, Link2, ListFilter, Loader2, Mic, Play, RefreshCw, Settings2, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, CalendarClock, CheckCircle2, ChevronRight, CircleHelp, Eye, EyeOff, Link2, Library, ListFilter, Loader2, Mic, Play, RefreshCw, Settings2, SkipForward, Unlink, WandSparkles, X } from 'lucide-react'
 import { api, cached, fmtDate, langName, langWord, useData, type Book, type Candidate, type Edition, type Lang, type Series, type SeriesDetail } from '../api'
 import { AuthorLink, Badge, Cover, ErrorBox, Page, Section, ask, roundBtn, rowBtn, shownFlags, tell } from '../ui'
 import { SearchDialog } from '../SearchDialog'
@@ -207,6 +207,19 @@ function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload
     const r = await api<{ total: number }>(`/series/${s.id}/ebooks`, { method: 'POST' })
     setMsg(r.total ? t('EPUB-Suche läuft im Hintergrund für {{v0}} {{v1}}. Sichere Treffer werden geladen, geprüft und in den Buchordner gelegt.', { v0: r.total, v1: volWord(r.total) }) : t('Alle vorhandenen Bände haben schon ein EPUB oder es lädt gerade.'))
   })
+  const library = () => run('library', async () => {
+    const state = async () => (await api<{ tasks: { key: string; running: boolean; queued: boolean; last: { status: string; message: string | null } | null }[] }>('/tasks')).tasks.find(x => x.key === 'abs')
+    await post('/tasks/abs/run')
+    for (let i = 0; i < 120; i++) {
+      await new Promise(r => setTimeout(r, 1500))
+      const st = await state()
+      if (!st || st.running || st.queued) continue
+      if (st.last?.status === 'error') throw new Error(st.last.message ?? t('Der Abgleich ist fehlgeschlagen'))
+      setMsg(t('Mit Audiobookshelf abgeglichen.'))
+      return
+    }
+    setMsg(t('Der Abgleich läuft noch im Hintergrund.'))
+  })
   const unlink = async () => {
     const text = e.extra
       ? t('Die Fassung «{{v0}}» ist hier nicht richtig zugeordnet? Sie wird gelöst und nicht wieder automatisch zugeordnet. Bücher werden dabei nicht verändert.', { v0: t(e.variant ?? '') })
@@ -228,6 +241,7 @@ function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload
       <button type="button" disabled={!open.length} onClick={() => { onClose(); onAuto() }} className={rowBtn}><WandSparkles size={20} aria-hidden className="shrink-0" /><span>{t('Automatische Suche')}<span className={sub}>{open.length ? t('Sucht alle fehlenden Bände und lädt sichere Treffer sofort') : none}</span></span></button>
       <button type="button" disabled={!open.length} onClick={() => { onClose(); onGuided() }} className={rowBtn}><ListFilter size={20} aria-hidden className="shrink-0" /><span>{t('Geführte Suche')}<span className={sub}>{t('Treffer aller Quellen ansehen und selbst auswählen')}</span></span></button>
       <button type="button" disabled={busy !== null} onClick={() => run('audible', async () => { await post(`/series/${s.id}/refresh`); setMsg(t('Bei Audible geprüft.')) })} className={rowBtn}>{wait('audible', <RefreshCw size={20} aria-hidden className="shrink-0" />)}{busy === 'audible' ? t('Prüft Audible…') : t('Bei Audible neu prüfen')}</button>
+      <button type="button" disabled={busy !== null} onClick={library} className={rowBtn}>{wait('library', <Library size={20} aria-hidden className="shrink-0" />)}<span>{busy === 'library' ? t('Gleicht ab…') : t('Mit Audiobookshelf abgleichen')}<span className={sub}>{t('Übernimmt sofort, was du selbst in die Bibliothek gelegt hast')}</span></span></button>
       <button type="button" disabled={busy !== null} onClick={ebooks} className={rowBtn}>{wait('ebooks', <BookOpen size={20} aria-hidden className="shrink-0" />)}<span>{t('EPUBs suchen')}<span className={sub}>{t('Für alle vorhandenen Bände ohne E-Book')}</span></span></button>
       <h3 className={head}>{t('Verhalten')}</h3>
       <div className="mt-3 space-y-4">

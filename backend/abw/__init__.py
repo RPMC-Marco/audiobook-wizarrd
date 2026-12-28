@@ -1,3 +1,3 @@
 """AudioBook Wizarrd (ABW)."""
 
-__version__ = "0.37.1"  # gleich wie frontend/package.json; Test test_version.py prüft das
+__version__ = "0.38.0"  # gleich wie frontend/package.json; Test test_version.py prüft das
