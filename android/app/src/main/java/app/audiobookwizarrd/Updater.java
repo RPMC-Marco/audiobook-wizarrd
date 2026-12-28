@@ -133,7 +133,7 @@ final class Updater {
             try (InputStream in = conn.getInputStream()) {
                 byte[] chunk = new byte[8192];
                 int n;
-                while ((n = in.read(chunk)) > 0) { buf.write(chunk, 0, n); if (buf.size() > limit) throw new IllegalStateException("zu gross"); }
+                while ((n = in.read(chunk)) > 0) { buf.write(chunk, 0, n); if (buf.size() > limit) throw new IllegalStateException(L.t("Antwort zu gross", "Response too large", "Réponse trop volumineuse")); }
             }
             return buf.toString("UTF-8");
         } finally { conn.disconnect(); }

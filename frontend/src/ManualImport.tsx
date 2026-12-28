@@ -11,7 +11,7 @@ interface Sug {
 }
 interface Job { running: boolean; text: string; error?: boolean; download_id: number | null }
 interface Item {
-  path: string; root: string; name: string; rel: string; bytes: number; files: number; modified: string | null; suggestions: Sug[]; job: Job | null
+  path: string; root: string; name: string; rel: string; bytes: number; files: number; modified: string | null; suggestions: Sug[]; job: Job | null; failed?: string | null
   twin?: Sug | null; kind?: 'audio' | 'ebook'; removable?: boolean
 }
 /** Lesung, mit der ABW den Ordner vergleicht; asin nur bei einer anderen Lesung als der geführten */
@@ -184,7 +184,7 @@ function FolderRow({ it, onChange }: { it: Item; onChange: () => void }) {
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- die Vorschläge stecken in ids
   }, [it.path, ids])
-  const reading = ev?.best?.asin && choice?.book_id === ev.best.book_id && !choice.owned ? ev.best : null
+  const reading = ev?.best?.asin && choice?.book_id === ev.best.book_id ? ev.best : null
   const swap = it.kind === 'ebook' && !!choice?.owned && !!choice.epub
   useEffect(() => {
     if (q.trim().length < 2) return
@@ -219,6 +219,7 @@ function FolderRow({ it, onChange }: { it: Item; onChange: () => void }) {
             {it.job.download_id && <> {' '}<Link to="/pruefen?tab=active" className="font-medium text-accent hover:underline">{t('Zum Download')}</Link></>}</p>
         : (
           <div className="mt-3 flex flex-col gap-2">
+            {it.failed && <p role="status" className="text-sm text-warn">{t('Letzter Versuch nicht übernommen: {{v0}}', { v0: it.failed })}</p>}
             {it.suggestions.length > 0 && <>
               <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Anderes Buch suchen (Titel, Serie, Autor)')}
                 className="min-h-10 w-full rounded-lg border border-line bg-surface-2 px-3 text-sm" aria-label={t('Buch suchen')} />
@@ -238,7 +239,7 @@ function FolderRow({ it, onChange }: { it: Item; onChange: () => void }) {
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-accent bg-surface-2 px-3 py-2 text-sm">
                   <input type="checkbox" checked={other} onChange={e => setOther(e.target.checked)} />
                   <Mic size={14} aria-hidden className="shrink-0 text-accent" />
-                  <span>{t('Im Ordner liest {{v0}}', { v0: reading.narrator ?? '?' })}{reading.runtime_min ? ` (${hours(reading.runtime_min)})` : ''}. {t('Den Band mit dieser Lesung führen')}</span>
+                  <span>{t('Im Ordner liest {{v0}}', { v0: reading.narrator ?? '?' })}{reading.runtime_min ? ` (${hours(reading.runtime_min)})` : ''}. {choice?.owned ? t('Beim Ersetzen Sprecher und Audible-Nummer dieser Lesung übernehmen') : t('Den Band mit dieser Lesung führen')}</span>
                 </label>
               )}
               {it.kind !== 'ebook' && choice?.owned && <p className="text-sm text-muted">{t('Dieses Buch liegt schon im Bestand. ABW vergleicht beide Fassungen, danach entscheidest du unter «Prüfen», ob die neue das Buch ersetzt.')}</p>}

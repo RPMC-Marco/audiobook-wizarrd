@@ -832,7 +832,7 @@ public class MainActivity extends Activity {
                     try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) { if (out == null) throw new java.io.IOException("MediaStore"); out.write(bytes); }
                 } else {
                     java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    if (dir == null) throw new java.io.IOException("Speicher");
+                    if (dir == null) throw new java.io.IOException(L.t("Speicher nicht verfügbar", "Storage not available", "Stockage indisponible"));
                     dir.mkdirs();
                     try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, name))) { out.write(bytes); }
                 }

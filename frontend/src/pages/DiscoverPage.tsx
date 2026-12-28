@@ -1,6 +1,6 @@
 import { useContext, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Info, Loader2, Search, Sparkles, Star, X } from 'lucide-react'
+import { Award, CheckCircle2, Info, Loader2, Search, Sparkles, Star, X } from 'lucide-react'
 import { api, fmtDate, fmtRuntime, fmtSeriesSize, langList, langName, langWord, useData, type Lang as ContentLang } from '../api'
 import { Cover, Empty, ErrorBox, GRID, LangTag, Page, SkeletonGrid, Tabs, tell } from '../ui'
 import { FilterButton, FilterGroup } from '../FilterButton'
@@ -18,6 +18,7 @@ interface Item {
   peer?: boolean; author_known?: boolean; narrator_known?: string[]
   tags?: string[]; fit_tags?: string[]; series_books?: number | null; series_min?: number | null; explore?: boolean
   voices?: string[]
+  award?: 'won' | 'nominated'
 }
 interface AuthorSeries { series_asin: string; series_title: string; lang: string; book_count: number; series_min?: number | null; cover_url: string | null; author: string; watched: boolean }
 
@@ -135,6 +136,11 @@ function ItemCard({ i, asSeries = false, sample = false }: { i: Item; asSeries?:
             ? <Link to={`/serie/${i.series_id}`} className="truncate text-xs text-accent hover:underline">{i.series}{i.sequence ? t(', Band {{v0}}', { v0: i.sequence }) : ''}</Link>
             : <p className="truncate text-xs text-muted">{i.series}{i.sequence ? t(', Band {{v0}}', { v0: i.sequence }) : ''}</p>
         )}
+        {i.award && (
+          <p className="flex items-center gap-1 text-xs text-muted" style={i.award === 'won' ? { color: 'var(--warn)' } : undefined}>
+            <Award size={12} aria-hidden />{i.award === 'won' ? t('Gewonnen') : t('Nominiert')}
+          </p>
+        )}
         {i.voices && <p className="line-clamp-2 text-xs text-voice">{t('Mit {{v0}}', { v0: i.voices.join(', ') })}</p>}
         {i.because && i.because.length > 0 && (
           <p className="line-clamp-1 text-xs text-muted" title={i.because.join(', ')}>{t('Ähnlich wie')}{' '}{i.because.map(b => i.because_complete?.includes(b) ? t('{{v0}} (ganz gehört)', { v0: b }) : b).join(', ')}</p>
@@ -176,37 +182,86 @@ function ItemCard({ i, asSeries = false, sample = false }: { i: Item; asSeries?:
   )
 }
 
-function Lists({ path, hide, mine }: { path: string; hide: Hide; mine: boolean }) {
-  const { data, error, loading, reload } = useData<Item[]>(`/discover/${path}`, 0, true)
+type Kind = 'bestseller' | 'gehoert' | 'neu' | 'jahr' | 'audie' | 'goodreads'
+/** Bestenlisten mit Jahr und Kategorie. */
+const AWARDS: Kind[] = ['jahr', 'audie', 'goodreads']
+/** Diese Listen gibt es nur für englische Titel; Meistgehörtes zeigt Audible auf audible.de und audible.fr nicht. */
+const ENGLISH: Kind[] = ['gehoert', ...AWARDS]
+interface Chart { items: Item[]; categories: { key: string; name: string }[]; category: string; years: number[]; year: number | null; fallback: boolean }
+
+type Lang = 'all' | ContentLang
+
+/** Eine Topliste mit Auswahl von Genre und Jahr. Die Genres kommen aus dem Store der Sprache, darum wählt jede Sprache für sich. */
+function ChartList({ kind, lang, title, hide, mine }: { kind: Kind; lang: ContentLang; title?: string; hide: Hide; mine: boolean }) {
+  const [cat, setCat] = useState('')
+  const [year, setYear] = useState<number | null>(null)
+  const { data, error, loading, reload } = useData<Chart>(`/discover/charts?kind=${kind}&lang=${lang}&cat=${encodeURIComponent(cat)}${year ? `&year=${year}` : ''}`, 0, true)
+  // Beim Wechsel bleibt die Auswahl stehen, während die neue Liste lädt
+  const [shape, setShape] = useState<Chart | null>(null)
+  if (data && data !== shape) setShape(data)
   const listed = useContext(ToReadAsins).hide
-  if (error && !data) return <ErrorBox message={error} onRetry={reload} />
-  if (loading && !data) return <SkeletonGrid />
-  const shown = (data ?? []).filter(visible(hide, listed))
-  const personal = shown.some(i => i.fits)
-  // Passende Titel zuerst, sonst die Reihenfolge von Audible (stabile Sortierung)
-  const list = ranked(hide, mine && personal ? [...shown].sort((a, b) => Number(!a.fits) - Number(!b.fits)) : shown)
+  const items = data?.items ?? []
+  const shown = items.filter(visible(hide, listed))
+  // Nur bei Neuem zählt der Geschmack mit; Bestseller und Preise behalten ihre Reihenfolge
+  const list = ranked(hide, mine && kind === 'neu' ? [...shown].sort((a, b) => Number(!a.fits) - Number(!b.fits)) : shown)
+  const select = 'h-10 min-w-0 max-w-full rounded-lg border border-line bg-surface px-3 text-sm'
   return (
     <>
-      {list.length === 0 ? ALL_KNOWN
+      {(title || shape) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {title && <h2 className="mr-2 text-lg font-semibold">{title}</h2>}
+          {shape && shape.categories.length > 1 && (
+            <select className={select} aria-label={AWARDS.includes(kind) ? t('Kategorie') : t('Genre')} onChange={e => setCat(e.target.value)}
+              value={data || !shape.categories.some(c => c.key === cat) ? shape.category : cat}>
+              {shape.categories.map(c => <option key={c.key} value={c.key}>{c.name || (kind === 'audie' ? t('Alle Gewinner') : t('Alle Genres'))}</option>)}
+            </select>
+          )}
+          {shape && shape.years.length > 0 && (
+            <select className={select} aria-label={t('Jahr')} value={year ?? shape.year ?? ''} onChange={e => setYear(Number(e.target.value))}>
+              {shape.years.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          )}
+        </div>
+      )}
+      {data?.fallback && <p className="mb-3 text-sm text-muted">{t('Audibles eigene Liste ist gerade nicht erreichbar. Hier stehen ersatzweise gefragte Titel mit mindestens {{v0}} Stimmen.', { v0: MIN_VOTES })}</p>}
+      {error && !data ? <ErrorBox message={error} onRetry={reload} />
+        : loading && !data ? <SkeletonGrid />
+        : items.length === 0 ? <Empty title={t('Keine Liste vorhanden')} text={t('Zu dieser Auswahl gibt es keine Liste, oder Audible führt keinen der Titel.')} />
+        : list.length === 0 ? ALL_KNOWN
         : <ul className={GRID}>{list.map(i => <ItemCard key={i.asin} i={i} />)}</ul>}
     </>
   )
 }
 
-type Lang = 'all' | ContentLang
+/** Woher die Liste kommt, in einem Satz. */
+const ABOUT: Record<Kind, string> = {
+  bestseller: t('Meistverkauft bei Audible'),
+  gehoert: t('Meistgehört bei Audible'),
+  neu: t('Gefragte Titel der letzten 60 Tage, neueste zuerst'),
+  jahr: t('Die besten Hörbücher des Jahres, ausgewählt von der Audible-Redaktion'),
+  audie: t('Die Hörbuchpreise der amerikanischen Hörbuchverlage'),
+  goodreads: t('Von den Lesern bei Goodreads gewählt, nach Stimmen'),
+}
 
-/** Bestseller und Neuerscheinungen von Audible. Die Sprache kommt vom Schalter oben; bei «Beide» oder «Alle» stehen die Listen untereinander. */
+/** Bestseller, Meistgehörtes, Neues und Bestenlisten. Die Sprache kommt vom Schalter oben; bei «Beide» oder «Alle» stehen
+ *  die Listen untereinander. */
 function Toplists({ lang, hide, mine }: { lang: Lang; hide: Hide; mine: boolean }) {
-  const [kind, setKind] = useState<'bestseller' | 'neu'>('bestseller')
+  const [chosen, setKind] = useState<Kind>('bestseller')
   const all = useLangs()
   const langs = lang === 'all' ? all : [lang]
+  const english = langs.includes('en')
+  const kind = !english && ENGLISH.includes(chosen) ? 'bestseller' : chosen
+  const only = ENGLISH.includes(kind)
+  const items: { key: Kind; label: string }[] = [
+    { key: 'bestseller', label: t('Bestseller') }, { key: 'neu', label: t('Neu erschienen') }]
+  if (english) items.push({ key: 'gehoert', label: t('Meistgehört') }, { key: 'jahr', label: t('Beste des Jahres') }, { key: 'audie', label: 'Audie Awards' }, { key: 'goodreads', label: 'Goodreads Choice' })
   return (
     <>
-      <Tabs label={t('Toplisten')} value={kind} onChange={setKind} items={[{ key: 'bestseller', label: t('Bestseller') }, { key: 'neu', label: t('Neu erschienen') }]} />
-      {langs.map((l, i) => (
+      <Tabs label={t('Toplisten')} value={kind} onChange={setKind} items={items} />
+      <p className="mb-4 text-sm text-muted">{ABOUT[kind]}{only && all.length > 1 ? ` · ${t('nur englische Titel')}` : ''}</p>
+      {(only ? ['en' as ContentLang] : langs).map((l, i) => (
         <section key={kind + l} className={i > 0 ? 'mt-10' : ''}>
-          {langs.length > 1 && <h2 className="mb-3 text-lg font-semibold">{langName(l)}</h2>}
-          <Lists path={`${kind}/${l}`} hide={hide} mine={mine} />
+          <ChartList kind={kind} lang={l} title={!only && langs.length > 1 ? langName(l) : undefined} hide={hide} mine={mine} />
         </section>
       ))}
     </>
@@ -345,7 +400,7 @@ const SUB: Record<Tab, string> = {
   foryou: t('Passend zu dem, was du gehört hast'),
   authors: t('Fehlende Serien deiner meistgehörten Autoren'),
   voices: t('Noch nicht gehört, gelesen von Stimmen, die du magst'),
-  top: t('Bestseller und Neuerscheinungen bei Audible'),
+  top: t('Bestseller, Neues und ausgezeichnete Hörbücher'),
 }
 
 export default function DiscoverPage({ tab }: { tab: Tab }) {
@@ -422,7 +477,7 @@ export default function DiscoverPage({ tab }: { tab: Tab }) {
           <FilterGroup label={t('Reihenfolge')}>
             <label className="flex min-h-10 items-center gap-3 text-sm" title={t('Nach den Genres der Bücher, die du gehört hast')}>
               <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-              {t('Passend zu dir zuerst')}
+              {t('Unter «Neu erschienen» Passendes zuerst')}
             </label>
           </FilterGroup>
         )}

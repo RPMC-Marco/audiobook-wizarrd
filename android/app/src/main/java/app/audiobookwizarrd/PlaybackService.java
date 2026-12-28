@@ -239,7 +239,7 @@ public class PlaybackService extends MediaLibraryService {
                 network.execute(() -> {
                     int hit = CarLibrary.search(PlaybackService.this, query.toString());
                     if (hit <= 0) hit = PlayerWidget.lastBook(PlaybackService.this);
-                    if (hit <= 0) { found.setException(new IllegalStateException("Kein Treffer")); return; }
+                    if (hit <= 0) { found.setException(new IllegalStateException(L.t("Kein Treffer", "No match", "Aucun résultat"))); return; }
                     found.setFuture(playFromCar(hit));
                 });
                 return found;
@@ -249,7 +249,7 @@ public class PlaybackService extends MediaLibraryService {
                     @NonNull MediaSession.ControllerInfo c) {
                 int book = PlayerWidget.lastBook(PlaybackService.this);
                 if (book <= 0) book = OfflineStore.lastBook(PlaybackService.this);
-                if (book <= 0) return Futures.immediateFailedFuture(new UnsupportedOperationException("Kein Buch zum Weiterhören"));
+                if (book <= 0) return Futures.immediateFailedFuture(new UnsupportedOperationException(L.t("Kein Buch zum Weiterhören", "No book to continue", "Aucun livre à reprendre")));
                 return playFromCar(book);
             }
         }).setBitmapLoader(new CacheBitmapLoader(new DataSourceBitmapLoader(DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(),
@@ -617,7 +617,7 @@ public class PlaybackService extends MediaLibraryService {
         c.setDoOutput(true);
         try {
             try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-            if (c.getResponseCode() != 200) throw new IllegalStateException("Serverantwort " + c.getResponseCode());
+            if (c.getResponseCode() != 200) throw new IllegalStateException(L.t("Serverantwort ", "Server response ", "Réponse du serveur ") + c.getResponseCode());
             StringBuilder text = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
@@ -712,7 +712,7 @@ public class PlaybackService extends MediaLibraryService {
             String createdSession = null;
             try {
                 progress.retryPending();
-                if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
+                if (call != sequence) { if (target != null) target.setException(new IllegalStateException(L.t("Abgelöst", "Superseded", "Remplacé"))); return; }
                 JSONObject body = new JSONObject(); body.put("book_id", book);
                 JSONObject info = request(origin, cookie, "/api/player/start", body);
                 String id = info.getString("id");
@@ -744,7 +744,7 @@ public class PlaybackService extends MediaLibraryService {
                     String path = track.getString("url");
                     if (!path.startsWith("/api/player/session/" + id + "/track/") || path.contains("?")) throw new IllegalStateException(L.t("Ungültiger Track-Pfad", "Invalid track path", "Chemin de piste invalide"));
                     String uri = origin + path;
-                    if (!sameOrigin(origin, uri)) throw new IllegalStateException("Fremder Track-Server");
+                    if (!sameOrigin(origin, uri)) throw new IllegalStateException(L.t("Tondatei liegt auf einem fremden Server", "Audio file is on another server", "Le fichier audio se trouve sur un autre serveur"));
                     long previousStart = i == 0 ? 0 : starts.get(i - 1);
                     long previousDuration = i == 0 ? 0 : durations.get(i - 1);
                     starts.add(PlaybackPosition.startMs(track.has("startOffset"),
@@ -764,7 +764,7 @@ public class PlaybackService extends MediaLibraryService {
                 final boolean[] accepted = {false};
                 handler.post(() -> {
                     try {
-                        if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
+                        if (call != sequence) { if (target != null) target.setException(new IllegalStateException(L.t("Abgelöst", "Superseded", "Remplacé"))); return; }
                         sessionId = id;
                         accepted[0] = true;
                         coverItem = cover;
@@ -827,7 +827,7 @@ public class PlaybackService extends MediaLibraryService {
             final long start = initial;
             final JSONObject question = clash;
             handler.post(() -> {
-                if (call != sequence) { if (target != null) target.setException(new IllegalStateException("Abgelöst")); return; }
+                if (call != sequence) { if (target != null) target.setException(new IllegalStateException(L.t("Abgelöst", "Superseded", "Remplacé"))); return; }
                 try {
                     JSONArray tracks = local.getJSONArray("tracks");
                     JSONArray chapters = local.optJSONArray("chapters");

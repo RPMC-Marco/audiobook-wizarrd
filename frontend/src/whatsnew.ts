@@ -9,6 +9,17 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { app: '2.26', items: [
+      { text: t('Fehlermeldungen der App erscheinen auf Englisch und Französisch nicht mehr teilweise auf Deutsch.') },
+    ] },
+    { version: '0.38.0', items: [
+      { text: t('«Entdecken», Toplisten: Bestseller und Meistgehörtes kommen jetzt aus Audibles eigenen Verkaufslisten, wählbar nach Genre.') },
+      { text: t('Neu unter den Toplisten für englische Titel: Beste des Jahres, Audie Awards und Goodreads Choice Awards, nach Jahr und Kategorie.') },
+      { text: t('Handimport: Eine andere Lesung kann ein vorhandenes Buch ersetzen. ABW fragt unter «Prüfen» und übernimmt den neuen Sprecher.'), admin: true },
+      { text: t('Handimport: Nach einem abgelehnten Versuch lässt sich der Ordner gleich wieder zuordnen, der Grund steht dabei.'), admin: true },
+      { text: t('Serie verwalten: «Mit Audiobookshelf abgleichen» übernimmt sofort, was du selbst in die Bibliothek gelegt hast.'), admin: true },
+      { text: t('Ausgaben, die Audible in einer Serie unter der falschen Bandnummer führt, verdrängen nicht mehr das richtige Buch.'), admin: true },
+    ] },
     { version: '0.37.1', items: [
       { text: t('Die Serienansicht zeigt den Sprecher jetzt bei jedem Band.') },
       { text: t('«Entdecken»: Beim Sortieren nach Wertung stehen Titel mit weniger als 20 Stimmen nicht mehr zuoberst.') },

@@ -251,6 +251,15 @@ def for_book(book_id: int) -> dict:
             "current": _current(b, found), "versions": out}
 
 
+def version(book_id: int, asin: str) -> dict:
+    """Eine Ausgabe dieses Buchs aus dem Katalog, ohne etwas umzustellen."""
+    c = db.conn()
+    ch = next((x for x in _found(c, _book(c, book_id)) if x["asin"] == asin), None)
+    if not ch:
+        raise ValueError("Diese Ausgabe gehört nicht zu diesem Buch")
+    return ch
+
+
 def choose(book_id: int, asin: str) -> str:
     """Ausgabe für ein Buch festlegen: fehlender Band wird in dieser Lesung gesucht, vorhandenes Buch berichtigt."""
     c = db.conn()
@@ -328,6 +337,25 @@ def correct(c, b: dict, ch: dict) -> str:
     except Exception as exc:  # noqa: BLE001 - die Angaben stimmen schon, der Ordner lässt sich in der Ordnerprüfung nachholen
         return f"{done}. Der Ordner liess sich nicht umbenennen: {exc}"
     return f"{done}, Ordner umbenannt"
+
+
+def replaced(book: dict, alt: dict) -> None:
+    """Nach dem Ersetzen durch eine andere Lesung: Sprecher und Audible-Nummer in ABW und Audiobookshelf umstellen. In der
+    metadata.json stehen sie schon; gelingt der Aufruf hier nicht, liest Audiobookshelf sie beim Einlesen von dort."""
+    from . import journal
+    c = db.conn()
+    c.execute("UPDATE book SET asin=?, narrator=?, audible_min=COALESCE(?, audible_min), audible_rating=NULL, audible_ratings=NULL WHERE id=?",
+              (alt["asin"], alt.get("narrator"), alt.get("runtime_min"), book["id"]))
+    c.execute("INSERT OR REPLACE INTO asin_check(book_id, asin, state, checked_at) VALUES(?,?,'kept',?)", (book["id"], alt["asin"], _now()))
+    if not book.get("abs_item_id"):
+        return
+    try:
+        with abs_mod._client() as http:
+            journal.Batch("asin", f"Durch andere Lesung ersetzt: {book['title']}").record(http, book["id"], book["abs_item_id"])
+            http.patch(f"/api/items/{book['abs_item_id']}/media", json={"metadata": {
+                "asin": alt["asin"], "narrators": [n.strip() for n in (alt.get("narrator") or "").split(",") if n.strip()]}}).raise_for_status()
+    except Exception:  # noqa: BLE001 - siehe oben
+        pass
 
 
 def _folder_plan(c, book_id: int) -> dict | None:

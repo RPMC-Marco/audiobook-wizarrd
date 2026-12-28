@@ -83,7 +83,7 @@ def separate(folder: Path) -> int:
     return n
 
 
-def carry_metadata(old: Path, new: Path) -> None:
+def carry_metadata(old: Path, new: Path, edition: dict | None = None) -> None:
     """metadata.json des ersetzten Buches übernehmen, aber ohne Kapitel: die gehören zu den alten Dateien. Audiobookshelf
     nähme sie sonst für die neuen (Silmarillion 18.11.: Kapitel endeten hinter dem Buch, falsche Reihenfolge)."""
     try:
@@ -93,6 +93,11 @@ def carry_metadata(old: Path, new: Path) -> None:
         return
     if isinstance(data, dict):
         data.pop("chapters", None)
+        if edition:  # andere Lesung: Sprecher, Audible-Nummer und Jahr gehören zu den neuen Dateien
+            data["asin"] = edition["asin"]
+            data["narrators"] = [n.strip() for n in (edition.get("narrator") or "").split(",") if n.strip()]
+            if edition.get("release_date"):
+                data["publishedYear"] = edition["release_date"][:4]
     new.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -440,9 +445,9 @@ def partial_files(book: dict, target: Path, names: dict[str, str]) -> set[str] |
 
 
 @_frees_teil
-def replace(book: dict, download: dict) -> str:
+def replace(book: dict, download: dict, edition: dict | None = None) -> str:
     """Ersetzt das Buch im Bestand: neuer Ordner wird daneben fertig aufgebaut, der alte wandert in den Papierkorb,
-    dann rückt der neue an denselben Pfad. Gelöscht wird nichts."""
+    dann rückt der neue an denselben Pfad. Gelöscht wird nichts. edition: Der neue Ordner enthält eine andere Lesung."""
     if not config.IMPORT_ENABLED:
         raise PermissionError("Die Ablage ist noch nicht freigeschaltet (ABW_IMPORT_ENABLED)")
     p = replace_plan(book, download)
@@ -471,9 +476,9 @@ def replace(book: dict, download: dict) -> str:
                     shutil.copy2(f, tmp / f.name)
     epub = _epub_into(book, src, tmp, old=target)
     if (target / "metadata.json").is_file():  # deine Angaben aus Audiobookshelf bleiben erhalten
-        carry_metadata(target / "metadata.json", tmp / "metadata.json")
+        carry_metadata(target / "metadata.json", tmp / "metadata.json", edition)
     else:
-        write_metadata(tmp / "metadata.json", book)
+        write_metadata(tmp / "metadata.json", {**book, **{k: v for k, v in (edition or {}).items() if v and k in ("asin", "narrator", "release_date")}})
     if not any(f.suffix.lower() in (".jpg", ".jpeg", ".png") for f in tmp.iterdir()):
         for cov in (f for f in target.iterdir() if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png")):
             shutil.copyfile(cov, tmp / cov.name)

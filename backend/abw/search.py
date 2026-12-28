@@ -595,6 +595,7 @@ def auto_file() -> int:
 
 def verify_arrived(progress=lambda msg: None) -> str:
     """Angekommene Downloads prüfen. Durchgefallene gelten als falsch und werden neu gesucht."""
+    from . import manual
     c = db.conn()
     auto = auto_file()
     rows = c.execute("SELECT * FROM download WHERE state='arrived'").fetchall()
@@ -620,6 +621,9 @@ def verify_arrived(progress=lambda msg: None) -> str:
             _book_gone(r["id"])
             continue
         progress(f"Prüft «{book['title']}»")
+        chosen = json.loads(r["edition"]) if r["edition"] else None
+        if chosen:  # Handimport einer anderen Lesung: gegen sie prüfen, nicht gegen die Ausgabe im Bestand
+            book = {**book, "asin": chosen["asin"], "narrator": chosen["narrator"], "audible_min": chosen["runtime_min"]}
         v = verify.verify(book, importer.source_dir(dict(r)), release=r["release_title"] or "", siblings=siblings)
         from . import preflight
         if extra := preflight.after_arrival(dict(r), book, importer.source_dir(dict(r))):
@@ -631,7 +635,8 @@ def verify_arrived(progress=lambda msg: None) -> str:
             pack["text"] = pack["text"].removesuffix(PACK_SPLIT_TEXT) + PACK_UNSPLIT_TEXT
             v["verdict"] = "review"
         fails = [x for x in v["checks"] if x["status"] == "fail"]
-        if v["verdict"] == "rejected" and not r["replaces"] and fails and all(x.get("kind") in OTHER_VERSION for x in fails):
+        by_hand = r["indexer"] == manual.INDEXER and r["parent_id"] is None  # Bände aus einem Sammelband hat niemand einzeln gewählt
+        if v["verdict"] == "rejected" and (by_hand or not r["replaces"]) and fails and all(x.get("kind") in OTHER_VERSION for x in fails):
             # Nur die Laufzeit weicht ab, alles andere passt: oft eine andere Aufnahme desselben Buches (anderer Sprecher,
             # andere Ausgabe). Nicht still verwerfen, sondern unter «Entscheiden» zeigen; abgelegt wird nur von Hand.
             for x in fails:
@@ -645,9 +650,19 @@ def verify_arrived(progress=lambda msg: None) -> str:
                 cmp = importer.compare(book, importer.source_dir(dict(r)))
             except Exception as exc:
                 cmp = {"better": False, "text": f"Vergleich mit dem Bestand nicht möglich: {exc}"[:300]}
-            if v["verdict"] != "passed":
+            if by_hand:
+                # Von Hand einem vorhandenen Buch zugeordnet: das ist die Bitte, es zu ersetzen. Entscheiden soll, wer
+                # den Ordner gewählt hat; «nicht besser» ist hier nur ein Hinweis (Diskussion #46: neue Lesung desselben Bandes)
+                text, alt = cmp["text"], chosen or next((x for x in v["checks"] if x.get("kind") == "edition"), None)
+                if alt and alt.get("narrator"):
+                    v["checks"].append({"name": "Lesung", "status": "ok", "text": f"Andere Lesung von {alt['narrator'].split(',')[0].strip()}. "
+                                        "Beim Ersetzen übernimmt ABW Sprecher und Audible-Nummer."})
+                    text = text[max(text.find("Bestand: "), 0):]  # welche Lesung länger ist, sagt nichts darüber, welche besser ist
+                cmp = {"better": True, "text": text}
+            elif v["verdict"] != "passed":
                 cmp = {"better": False, "text": "Die Ankunftsprüfung ist nicht einwandfrei, das Buch im Bestand bleibt. " + cmp["text"]}
-            v["checks"].append({"name": "Vergleich mit Bestand", "status": "warn" if cmp["better"] else "fail", "text": cmp["text"]})
+            v["checks"].append({"name": "Vergleich mit Bestand", "status": "warn" if cmp["better"] else "fail", "text": cmp["text"],
+                                **({"kind": "choice"} if by_hand else {})})
             state, error = ("review", None) if cmp["better"] else ("rejected", cmp["text"])
             v["verdict"] = "review" if cmp["better"] else "rejected"
         elif r["misfit"] and not r["replaces"]:
@@ -675,7 +690,6 @@ def verify_arrived(progress=lambda msg: None) -> str:
             # Ein abgebrochener Abgleich darf keine offene Transaktion hinterlassen, sonst scheitert das UPDATE darunter
             if c.in_transaction:
                 c.execute("ROLLBACK")
-    from . import manual
     copies = manual.finished_copies(c)
     c.execute("UPDATE download SET state='done', updated=? WHERE state='imported' AND book_id IN (SELECT id FROM book WHERE owned=1)", (_now(),))
     manual.drop_copies(copies)
@@ -694,7 +708,8 @@ def clear_upgrade(checks: list[dict], book: dict) -> bool:
     cmp = [x for x in checks if x["name"] == "Vergleich mit Bestand"]
     listening = 0 < (book.get("progress") or 0) < 1 and not book.get("finished") or bool(book.get("id") and db.conn().execute(
         "SELECT 1 FROM user_progress WHERE book_id=? AND progress>0 AND progress<1 AND finished=0", (book["id"],)).fetchone())
-    return bool(base) and all(x["status"] == "ok" for x in base) and len(cmp) == 1 and cmp[0]["status"] == "warn" and not listening
+    return bool(base) and all(x["status"] == "ok" for x in base) and len(cmp) == 1 and cmp[0]["status"] == "warn" \
+        and cmp[0].get("kind") != "choice" and not listening
 
 
 def ensure_catalog(book: dict) -> bool:
@@ -828,14 +843,20 @@ def import_download(download_id: int, overwrite: bool = False) -> str:
 
 def replace_download(download_id: int) -> str:
     """Bestand ersetzen: nur von Hand, nach bestandener Ankunftsprüfung und Vergleich. Das alte Buch geht in den Papierkorb."""
-    from . import abs as abs_mod
+    from . import abs as abs_mod, editions
     d = _download(download_id)
     if not d.get("replaces") or d["state"] != "review":
         raise ValueError("Dieser Download ist nicht zum Ersetzen vorgesehen")
     book, _ = book_ctx(d["book_id"])
-    target = importer.replace(book, d)
+    alt = json.loads(d["edition"]) if d.get("edition") else None
+    if not alt and (e := next((x for x in json.loads(d.get("checks") or "[]") if x.get("kind") == "edition"), None)):
+        alt = {"asin": e["asin"], "narrator": e["narrator"], "runtime_min": e.get("minutes"),
+               "release_date": f"{e['year']}-01-01" if e.get("year") else None}
+    target = importer.replace(book, d, alt)
     db.conn().execute("UPDATE download SET state='imported', imported_to=?, updated=? WHERE id=?", (target, _now(), download_id))
     integrity.forget(book["id"])  # die neue Fassung wird bei der nächsten Nachtprüfung gelesen
+    if alt:
+        editions.replaced(book, alt)
     try:
         abs_mod.scan(book["lang"], target)
     except Exception:

@@ -614,7 +614,7 @@ final class OfflineStore {
                 conn.setDoOutput(true);
                 try (OutputStream out = conn.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             }
-            if (conn.getResponseCode() != 200) throw new IllegalStateException("Serverantwort " + conn.getResponseCode());
+            if (conn.getResponseCode() != 200) throw new IllegalStateException(L.t("Serverantwort ", "Server response ", "Réponse du serveur ") + conn.getResponseCode());
             StringBuilder text = new StringBuilder();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
