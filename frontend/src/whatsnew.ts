@@ -9,6 +9,14 @@ export interface NewsRelease { version?: string; app?: string; items: NewsItem[]
  *  Als Funktion, damit die Texte in der gerade gewählten Sprache kommen. */
 export function releases(): NewsRelease[] {
   return [
+    { version: '0.37.1', items: [
+      { text: t('Die Serienansicht zeigt den Sprecher jetzt bei jedem Band.') },
+      { text: t('«Entdecken»: Beim Sortieren nach Wertung stehen Titel mit weniger als 20 Stimmen nicht mehr zuoberst.') },
+      { text: t('Auf Englisch und Französisch erscheinen weitere Meldungen nicht mehr auf Deutsch, zum Beispiel beim Aufteilen von Sammelbänden und beim Handimport.') },
+      { text: t('Bände lassen sich auf breiten Bildschirmen wieder mit einem Klick in der Serie ignorieren.'), admin: true },
+      { text: t('Handimport: MP3-Dateien mit Titeln wie «part 1», «part 2» gelten nicht mehr als falscher Band.'), admin: true },
+      { text: t('Sammelbände, die ihre Bände nur mit Untertiteln nennen, stehen zur Auswahl von Hand und werden nach den Untertiteln aufgeteilt.'), admin: true },
+    ] },
     { version: '0.37.0', items: [
       { text: t('Einzelne Bücher hinzufügen geht jetzt über «Buch hinzufügen» unter «Serien» und «Fehlend».') },
       { text: t('App: Unter «Als Nächstes» und im Blatt jedes Buchs wählst du selbst, was offline aufs Gerät kommt, zum Beispiel vor einer Reise.') },

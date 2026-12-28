@@ -13,6 +13,7 @@ from . import config, db, scoring
 
 PARALLEL = 6  # gleichzeitige ffprobe-Aufrufe
 FILE_PART = re.compile(r"[(\[]\s*(?:teil|part|partie|piste|track|cd|disc|kapitel|chapter|chapitre)\s*\d+\s*[)\]]", re.I)
+PLAIN_PART = re.compile(r"\b(?:teil|part|partie|piste|track|cd|disc|kapitel|chapter|chapitre)\s*(\d+)\b", re.I)
 FILLER = {"folge", "band", "buch", "teil", "book", "volume", "vol", "part", "episode", "chapter", "kapitel",
           "tome", "livre", "partie", "chapitre"}
 
@@ -232,6 +233,21 @@ def intro(path: Path, seconds: int = 75) -> dict:
         wav.unlink(missing_ok=True)
 
 
+def _counts_files(title: str, files: list[Path]) -> bool:
+    """Zählt die Nummer im Titel der ersten Datei die Dateien? Dann heisst die zweite gleich, nur mit einer anderen Nummer
+    (nicht unbedingt der nächsten: auf «part 1» folgt nach Namen sortiert «part 10»)."""
+    m = PLAIN_PART.search(title or "")
+    if not m or len(files) < 2:
+        return False
+    try:
+        after = probe(files[1])["tags"].get("title", "")
+    except Exception:  # noqa: BLE001 — nicht lesbar: im Zweifel zählt die Nummer als Bandnummer
+        return False
+    n = PLAIN_PART.search(after)
+    same = lambda t: scoring.words(PLAIN_PART.sub(" ", FILE_PART.sub(" ", t)))
+    return bool(n) and int(n[1]) != int(m[1]) and same(after) == same(title)
+
+
 def _own_numbers(book: dict, named: str, nums: set[str], want: str, siblings) -> set[str]:
     """Bandnummern in den Tags, die der gesuchten widersprechen. Kein Widerspruch ist eine Nummer, die
     - zum eigenen Titel gehört («The End of Insanity: Part 2» ist Band 7) und dort vollständig in den Tags steht,
@@ -318,6 +334,10 @@ def verify(book: dict, folder: Path, speech: bool = True, release: str = "", sib
     tags = {**tags, **{k: variants.PART.sub(" ", tags.get(k, "")) for k in ("title", "album")}}  # «(1 of 3)» ist keine Bandnummer
     if len(files) > 1:  # «173 - Dämon der Rache (Teil 01)» im Titel der ersten Datei ist der Dateiteil, nicht Band 1 (21.11.)
         tags["title"] = FILE_PART.sub(" ", tags.get("title", ""))
+        # Ohne Klammern («part 1», «Voyager - Part 001») nur, wenn die nächste Datei denselben Titel mit anderer Nummer trägt
+        # (Diskussion #46): «Teil 1» allein könnte sonst auch der Band sein
+        if _counts_files(tags["title"], files):
+            tags["title"] = PLAIN_PART.sub(" ", tags["title"])
     tag_nums = scoring.numbers(" ".join(tags.get(k, "") for k in ("title", "album")), book.get("series") or "") \
         - scoring.title_numbers(book["title"], book.get("series") or "")
     tag_span = scoring.span(" ".join(tags.get(k, "") for k in ("title", "album")), book.get("series") or "")

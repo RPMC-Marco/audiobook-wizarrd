@@ -1,12 +1,14 @@
 """Bewertung eines Suchtreffers gegen ein gesuchtes Buch: Punktzahl 0-100 mit Begründung."""
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 
 from . import langs
 
 STOP = frozenset("the a an of and in to for at on der die das des dem den ein eine und von zu im am book band volume vol teil "
                  "le la les un une du et au aux tome livre".split())
+JOIN = ("and", "und", "et")  # verbindet Bandtitel in einer Aufzählung
 # Englische Angaben im Releasenamen einer Übersetzung (dort hiesse es Band, Teil, Folge, ungekürzt). Kennzeichen der
 # übrigen Sprachen stehen in langs.py
 ENGLISH = frozenset("book books unabridged abridged narrated adventure novel".split())
@@ -183,6 +185,71 @@ def titled_span(release: str, seq_titles: dict[str, str], series: str = "") -> t
     return min(found), max(found)
 
 
+def subtitle_span(release: str, seq_titles: dict[str, str], series: str = "", author: str = "") -> tuple[tuple[int, int] | None, bool]:
+    """Sammelband, der seine Bände nur mit Untertiteln nennt («Example Saga: Ember + Tide»): (Bereich, zählt mehrere Bände auf).
+    Zählt nur für Bände mit gemeinsamem Titelanfang, der auch im Treffer steht, ohne Überschneidung der Untertitel und als Aufzählung,
+    siehe _joined(): «Example Saga, Book 3: Tide (sequel to Ember)» ist Band 3 allein. Bandnummern dürfen unvollständig sein («Book 2:
+    Ember + Tide»). Nennen sie einen anderen Band, oder fehlt einer dazwischen, gibt es keinen Bereich, aber auch keinen sicheren Einzelband."""
+    for name in (author or "").split(","):
+        if len(parts := name.split()) >= 2:  # «Tide, Ember Jones»: die Autorin ist kein Band
+            release = re.sub(r"[\W_]+".join(map(re.escape, parts)), " ", release, flags=re.I)
+    have = set(words(release))
+    known = {k: t for k, t in (seq_titles or {}).items() if k.isdigit()}
+    # Auch «Example Saga - Ember» und «Example Saga Ember» zählen als Aufzählung, einen Bereich ergeben nur Titel mit Doppelpunkt
+    titles = {k: t if ":" in t else re.sub(rf"^({re.escape(series)})\s+(?:-\s+)?|\s+-\s+", lambda m: (m[1] or "") + ": ", t, count=1, flags=re.I)
+              for k, t in known.items()} if series else known
+    subs = shared_subtitles(tuple(titles.items()), series)
+    found = {k for k, (head, sig) in subs.items() if sig <= have and head <= have and not any(
+        o != k and head == h and sig & other and (sig <= other or len(sig & other) * 2 >= len(sig)) for o, (h, other) in subs.items())}
+    if len(found) < 2:
+        return None, False
+    listed, vols = [(titles[k], *subs[k]) for k in found], sorted(map(int, found))
+    nums = numbers(release, series).union(*(numbers(release, titles[k].split(":")[0]) for k in found))
+    if all(_joined(release, listed, series)) and nums <= found and vols[-1] - vols[0] + 1 == len(vols) and all(titles[k] == known[k] for k in found):
+        return (vols[0], vols[-1]), True
+    return None, any(_joined(re.sub(r"\s[-–]\s", " + ", release), listed, series))  # auch «Book 2: Ember - Tide» ist kein sicherer Einzelband
+
+
+@lru_cache(maxsize=1024)
+def subtitle_volumes(titles: tuple[tuple[str, str], ...], series: str = "") -> frozenset[str]:
+    """Bände, die erst der Untertitel unterscheidet: Der Anfang ist nur der Serienname oder gehört auch einem anderen Band
+    («Example Saga: Blood and Tide»), nicht «Winter Lantern: A LitRPG Story» neben «Summer Bridge»."""
+    ser = _significant(series)
+
+    def head(title: str) -> frozenset[str]:
+        sig = _significant(title)
+        first = frozenset([w for w in _words(title) if w in sig][:len(ser)])
+        return ser if ser and first == ser else _significant(HEAD_END.split(title)[0])  # auch «Example Saga Blood and Tide»
+
+    heads = {k: head(t) for k, t in titles}
+    count = Counter(heads.values())
+    return frozenset(k for k, h in heads.items() if h and (count[h] > 1 or h <= ser))
+
+
+def _joined(release: str, vols: list[tuple[str, frozenset, frozenset]], series: str) -> list[bool]:
+    """Je Paar benachbarter Untertitel: Stehen sie als Aufzählung hintereinander («Ember + Tide», «Ember and Tide»)? Dazwischen sind nur
+    Titelanfang, Serie, Füllwörter und Nummern erlaubt: nicht «Tide - Jane Ember» (Autorin) und nicht «Tide (sequel to Ember)»."""
+    skip = significant(series).union(*(head for _, head, _ in vols))
+    line = " ".join(w for w in _words(re.sub(r"[+&/;,]", " und ", release)) if w in JOIN or w not in STOP | skip and not w.isdigit())
+    line = re.sub(rf"\b(?:{'|'.join(JOIN)})\b(?: (?:{'|'.join(JOIN)})\b)*", "+", line)
+    spans = sorted(m.span() if (m := re.search(r"(?<!\S)" + r"(?: \+)? ".join(w for w in _words(t) if w in sig) + r"(?!\S)", line)) else (-1, -1)
+                   for t, _, sig in vols)
+    return [line[e:a] == " + " for (_, e), (a, _) in zip(spans, spans[1:])]
+
+
+@lru_cache(maxsize=1024)
+def shared_subtitles(titles: tuple[tuple, ...], series: str = "") -> dict:
+    """Untertitel der Bände, deren Titel vor dem Doppelpunkt gleich heissen: Schlüssel -> (Wörter davor, eigene Wörter danach)."""
+    heads = {k: _significant(re.split(r"[:(\[]", t)[0]) for k, t in titles}
+    count = Counter(heads.values())
+    out = {}
+    for k, t in titles:
+        sig = _significant(re.split(r"[(\[]", t.partition(":")[2])[0]) - heads[k] - _significant(series)
+        if heads[k] and count[heads[k]] > 1 and sig:
+            out[k] = (heads[k], sig)
+    return out
+
+
 @lru_cache(maxsize=1024)
 def _distinct_titles(seq_titles: tuple[tuple[str, str], ...], series: str) -> tuple[tuple[str, frozenset[str], str], ...]:
     """Die unverwechselbaren Bandtitel für titled_span() mit ihren eigenen Wörtern und dem letzten Wort. Hängt nicht vom
@@ -273,6 +340,16 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     by_titles = False
     if not sp and (sp := titled_span(name, book.get("seq_titles") or {}, book.get("series") or "")):
         by_titles = True
+    several = False  # zählt mehrere Bände auf, ohne dass sich ein Bereich ergibt
+    if not sp:
+        sp, several = subtitle_span(name, book.get("seq_titles") or {}, book.get("series") or "", book.get("author") or "")
+        by_titles, several = bool(sp), several and not sp
+    by_subtitles = False
+    if by_titles:
+        # Braucht die Erkennung einen Untertitel und nennt der Treffer nicht alle Bandnummern: Auswahl von Hand, nie automatisch
+        vols, known = {str(n) for n in range(sp[0], sp[1] + 1)}, book["seq_titles"]
+        by_subtitles = bool(vols & subtitle_volumes(tuple((k, t) for k, t in known.items() if k.isdigit()), book.get("series") or "")) \
+            and not vols <= nums | bare_numbers(name, " ".join([book.get("series") or "", *known.values()]))
     bundle = sp if sp and want and want.isdigit() and sp[0] <= int(want) <= sp[1] else None
     sub_span = None
     if sp and not bundle and want:
@@ -309,12 +386,13 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
         add(-40, f"Titel eines anderen Bandes: {other_tnum[:40]}")
     elif bundle:
         number_ok = True
-        how = "nennt die Titel der Bände" if by_titles else "Band"
         if sub_span:
             add(10, f"Sammelband Band {sub_span[1][0]}–{sub_span[1][1]} der Teilreihe {sub_span[0][:40]} (hier Band {sp[0]}–{sp[1]}), "
                     f"enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
         else:
-            add(10, f"Sammelband {how} {sp[0]}–{sp[1]}, enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
+            add(10, f"Sammelband {'nennt die Titel der Bände' if by_titles else 'Band'} {sp[0]}–{sp[1]}, enthält Band {want}: wird nach dem Download in Einzelbände aufgeteilt")
+        if by_subtitles:
+            add(0, "Nur an den Untertiteln erkannt: wird nie automatisch geladen")
     elif unsplittable:
         add(-50, f"Sammelband Band {sp[0]}–{sp[1]}: nicht alle Bände sind im Katalog bekannt, Aufteilen wäre nicht möglich")
     elif want and sp:
@@ -489,9 +567,11 @@ def score(book: dict, release: dict, siblings: list[str] = ()) -> dict:
     if book.get("variant") in variants.DRAMA_LABELS and not DRAMA.search(p):
         add(-30, f"Gesucht ist die Fassung «{book['variant']}», der Treffer ist nicht als Hörspiel gekennzeichnet")
 
+    if several:
+        add(0, "Zählt mehrere Bände auf, aber Untertitel und Bandnummern ergeben keinen klaren Bereich: wird nie automatisch geladen")
     total = max(0, min(100, sum(pts for pts, _ in reasons)))
     heavy = any(pts <= -25 for pts, _ in reasons)
-    if total >= 70 and cov >= 0.8 and not heavy and (author_ok or number_ok) and not gesamt:
+    if total >= 70 and cov >= 0.8 and not heavy and (author_ok or number_ok) and not gesamt and not by_subtitles and not several:
         verdict = "sicher"  # gilt auch für Sammelbände: sie werden nach dem Download aufgeteilt
     elif total >= 40 and not any(pts <= -40 for pts, _ in reasons):
         verdict = "unsicher"

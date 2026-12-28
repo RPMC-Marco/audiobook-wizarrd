@@ -1,12 +1,12 @@
 {
   "name": "AudioBook Wizarrd",
   "short_name": "ABW",
-  "description": "Hörbuch-Serien überwachen, suchen und ablegen",
+  "description": "Track, find and file audiobook series",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "lang": "de",
+  "lang": "en",
   "background_color": "#120821",
   "theme_color": "#120821",
   "icons": [

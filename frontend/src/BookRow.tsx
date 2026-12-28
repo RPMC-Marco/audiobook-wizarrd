@@ -88,12 +88,16 @@ interface Props {
   note?: string
   /** «Auf die Liste» am Band, wenn die Fassung keine einzeln nummerierten Bände hat */
   ownToRead?: boolean
-  /** Sprecher zeigen, z. B. weil dieser Band anders gelesen wird als die übrigen */
+  /** Sprecher in der Zeile zeigen */
   showNarrator?: boolean
+  /** Knopf «Ignorieren» in der Zeile (Verwaltung); auf schmalen Bildschirmen fehlt der Platz, dort steht er nur im Blatt */
+  quickIgnore?: boolean
   /** Lesung eines fehlenden Bandes am Band wählbar (nicht bei Hörspielen und fest gebundenen Fassungen) */
   pickReading?: boolean
   index?: number
 }
+
+const setIgnored = (b: Book) => api(`/books/${b.id}/ignore`, { method: 'POST', body: JSON.stringify({ ignored: b.state !== 'ignored' }) })
 
 /** Suche für Benutzer ohne Verwaltung: startet die automatische Suche und verfolgt sie. */
 function useAutoSearch(id: number) {
@@ -129,6 +133,11 @@ export function BookRow(p: Props) {
   const listen = useFeature('listen')
   const admin = useAdmin()
   const auto = useAutoSearch(b.id)
+  const [ignoring, setIgnoring] = useState(false)
+  const ignore = async () => {
+    setIgnoring(true)
+    try { await setIgnored(b); p.onChange() } catch (e) { await tell((e as Error).message) } finally { setIgnoring(false) }
+  }
   const { state: st } = usePlayer()
   const mine = st.bookId === b.id
   const owned = b.state === 'owned'
@@ -160,6 +169,12 @@ export function BookRow(p: Props) {
             {loads && <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.round((b.download!.progress ?? 0) * 100)}%`, background: 'var(--load)' }} /></span>}
           </span>
         </button>
+        {p.quickIgnore && admin && IGNORABLE.includes(b.state) && !b.download && (
+          <button type="button" onClick={ignore} disabled={ignoring} title={b.state === 'ignored' ? t('Nicht mehr ignorieren') : t('Ignorieren')}
+            aria-label={b.state === 'ignored' ? t('{{v0}} nicht mehr ignorieren', { v0: title }) : t('{{v0}} ignorieren', { v0: title })} className={`${round} hidden! text-muted hover:bg-surface-2 hover:text-text sm:grid!`}>
+            {b.state === 'ignored' ? <Eye size={18} aria-hidden /> : <EyeOff size={18} aria-hidden />}
+          </button>
+        )}
         {playable ? (
           <button type="button" onClick={() => { if (!mine) play(b.id); openPlayer() }} className={`${round} ${mine ? 'bg-text text-bg' : 'bg-surface-2 hover:text-accent'}`}
             aria-label={mine ? t('Player öffnen') : b.finished ? t('{{v0}} nochmals hören', { v0: title }) : started(b) ? t('{{v0}} weiterhören', { v0: title }) : t('{{v0}} abspielen', { v0: title })}>
@@ -279,7 +294,7 @@ function BookSheet({ b, absUrl, lang, canMark, onSearch, onChange, title, note, 
           </button>
         )}
         {admin && IGNORABLE.includes(b.state) && !b.download && (
-          <button type="button" disabled={busy} className={rowBtn} onClick={() => run(() => api(`/books/${b.id}/ignore`, { method: 'POST', body: JSON.stringify({ ignored: b.state !== 'ignored' }) }))}>
+          <button type="button" disabled={busy} className={rowBtn} onClick={() => run(() => setIgnored(b))}>
             {b.state === 'ignored' ? <Eye size={20} aria-hidden className="shrink-0" /> : <EyeOff size={20} aria-hidden className="shrink-0" />}
             <span>{b.state === 'ignored' ? t('Nicht mehr ignorieren') : t('Ignorieren')}<span className={sub}>{b.state === 'ignored' ? t('Zählt wieder als fehlend und wird gesucht') : t('Zählt nicht mehr als fehlend und wird nicht gesucht, z. B. für Zwischenbände oder Ableger')}</span></span>
           </button>

@@ -2792,5 +2792,15 @@
  "Fehlend: Ein Knopf kopiert Titel und Autor, um anderswo zu suchen.": "Manquants : un bouton copie le titre et l'auteur pour chercher ailleurs.",
  "Fehlende Einzelbücher lassen sich im Blatt des Buchs ganz aus ABW entfernen.": "Les livres isolés manquants peuvent être retirés complètement d'ABW dans leur fiche.",
  "Metadaten-Lücken führen direkt zum Buch und nach Audiobookshelf.": "Les lacunes de métadonnées mènent directement au livre et à Audiobookshelf.",
- "Fehlende E-Books: «Audible Originals» zeigt Hörbücher, zu denen es oft kein E-Book gibt, und markiert sie gesammelt.": "E-books manquants : « Audible Originals » liste les livres audio qui n'ont souvent pas d'e-book et les marque en une fois."
+ "Fehlende E-Books: «Audible Originals» zeigt Hörbücher, zu denen es oft kein E-Book gibt, und markiert sie gesammelt.": "E-books manquants : « Audible Originals » liste les livres audio qui n'ont souvent pas d'e-book et les marque en une fois.",
+ "Titel mit weniger als {{v0}} Stimmen stehen danach": "Les titres avec moins de {{v0}} votes viennent ensuite",
+ "ntfy-Adresse": "Adresse ntfy",
+ "{{v0}} ignorieren": "Ignorer {{v0}}",
+ "{{v0}} nicht mehr ignorieren": "Ne plus ignorer {{v0}}",
+ "Die Serienansicht zeigt den Sprecher jetzt bei jedem Band.": "La page d’une série indique désormais le narrateur de chaque tome.",
+ "«Entdecken»: Beim Sortieren nach Wertung stehen Titel mit weniger als 20 Stimmen nicht mehr zuoberst.": "« Découvrir » : lors du tri par note, les titres avec moins de 20 votes ne sont plus en tête.",
+ "Auf Englisch und Französisch erscheinen weitere Meldungen nicht mehr auf Deutsch, zum Beispiel beim Aufteilen von Sammelbänden und beim Handimport.": "D’autres messages sont désormais traduits en anglais et en français au lieu d’apparaître en allemand, par exemple lors du découpage de recueils et de l’import manuel.",
+ "Bände lassen sich auf breiten Bildschirmen wieder mit einem Klick in der Serie ignorieren.": "Sur grand écran, un clic suffit à nouveau pour ignorer un tome depuis la page de la série.",
+ "Handimport: MP3-Dateien mit Titeln wie «part 1», «part 2» gelten nicht mehr als falscher Band.": "Import manuel : les fichiers MP3 intitulés « part 1 », « part 2 » ne sont plus pris pour un autre tome.",
+ "Sammelbände, die ihre Bände nur mit Untertiteln nennen, stehen zur Auswahl von Hand und werden nach den Untertiteln aufgeteilt.": "Les recueils qui ne nomment leurs tomes que par leur sous-titre peuvent être choisis à la main et sont découpés selon ces sous-titres."
 }

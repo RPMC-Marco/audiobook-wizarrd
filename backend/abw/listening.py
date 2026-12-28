@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from . import abs as abs_mod
-from . import config, db
+from . import config, db, i18n
 
 
 def _zone() -> ZoneInfo:
@@ -22,6 +22,13 @@ TZ = _zone()
 PAGE = 500
 STALE_DAYS = 30  # angefangen, aber so lange nicht mehr weitergehört: «liegengeblieben»
 MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+
+
+def month_name(m: int) -> str:
+    """Monatsname in der Sprache der Anfrage. Nicht über die Wörterbücher: einzelne Wörter wie «Juli» träfen dort auch Namen."""
+    names = {"en": "January February March April May June July August September October November December",
+             "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre"}.get(i18n.lang.get())
+    return names.split()[m - 1] if names else MONTHS[m - 1]
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 

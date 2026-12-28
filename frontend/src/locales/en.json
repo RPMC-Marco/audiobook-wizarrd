@@ -2932,5 +2932,15 @@
  "Fehlend: Ein Knopf kopiert Titel und Autor, um anderswo zu suchen.": "Missing: a button copies title and author so you can search elsewhere.",
  "Fehlende Einzelbücher lassen sich im Blatt des Buchs ganz aus ABW entfernen.": "Missing standalone books can be removed from ABW entirely in the book’s details.",
  "Metadaten-Lücken führen direkt zum Buch und nach Audiobookshelf.": "Metadata gaps link straight to the book and to Audiobookshelf.",
- "Fehlende E-Books: «Audible Originals» zeigt Hörbücher, zu denen es oft kein E-Book gibt, und markiert sie gesammelt.": "Missing e-books: “Audible Originals” lists audiobooks that often have no e-book and marks them in one go."
+ "Fehlende E-Books: «Audible Originals» zeigt Hörbücher, zu denen es oft kein E-Book gibt, und markiert sie gesammelt.": "Missing e-books: “Audible Originals” lists audiobooks that often have no e-book and marks them in one go.",
+ "Titel mit weniger als {{v0}} Stimmen stehen danach": "Titles with fewer than {{v0}} votes come after that",
+ "ntfy-Adresse": "ntfy address",
+ "{{v0}} ignorieren": "Ignore {{v0}}",
+ "{{v0}} nicht mehr ignorieren": "Stop ignoring {{v0}}",
+ "Die Serienansicht zeigt den Sprecher jetzt bei jedem Band.": "The series page now shows the narrator of every volume.",
+ "«Entdecken»: Beim Sortieren nach Wertung stehen Titel mit weniger als 20 Stimmen nicht mehr zuoberst.": "“Discover”: when sorting by rating, titles with fewer than 20 votes no longer come first.",
+ "Auf Englisch und Französisch erscheinen weitere Meldungen nicht mehr auf Deutsch, zum Beispiel beim Aufteilen von Sammelbänden und beim Handimport.": "More messages are now translated into English and French instead of appearing in German, for example when splitting omnibus editions and importing manually.",
+ "Bände lassen sich auf breiten Bildschirmen wieder mit einem Klick in der Serie ignorieren.": "On wide screens, volumes can again be ignored with one click on the series page.",
+ "Handimport: MP3-Dateien mit Titeln wie «part 1», «part 2» gelten nicht mehr als falscher Band.": "Manual import: MP3 files with titles such as “part 1”, “part 2” are no longer treated as the wrong volume.",
+ "Sammelbände, die ihre Bände nur mit Untertiteln nennen, stehen zur Auswahl von Hand und werden nach den Untertiteln aufgeteilt.": "Packs that name their volumes only by subtitle can be picked manually and are split by those subtitles."
 }

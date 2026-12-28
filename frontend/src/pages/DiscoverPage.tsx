@@ -35,8 +35,14 @@ const HIDE: Hide = { known: false, heard: true, toread: true, minRating: 0, byRa
 const visible = (hide: Hide, listed: Set<string>) => (i: Item) =>
   !(hide.known && known(i)) && !(hide.heard && i.heard) && !(hide.toread && listed.has(i.asin))
   && (!hide.minRating || (i.rating ?? 0) >= hide.minRating)
-/** Nach Audible-Wertung sortieren, wenn gewählt; Titel ohne Wertung ans Ende (stabile Sortierung). */
-const ranked = (hide: Hide, list: Item[]) => hide.byRating ? [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)) : list
+/** Unter so vielen Stimmen sagt eine Wertung wenig: eine einzige mit fünf Sternen stünde sonst zuoberst. */
+const MIN_VOTES = 20
+/** Nach Audible-Wertung sortieren, wenn gewählt; Titel mit wenigen Stimmen danach, ohne Wertung ans Ende (stabile Sortierung). */
+const ranked = (hide: Hide, list: Item[]) => {
+  if (!hide.byRating) return list
+  const solid = (i: Item) => Number((i.ratings ?? 0) >= MIN_VOTES)
+  return [...list].sort((a, b) => solid(b) - solid(a) || (b.rating ?? 0) - (a.rating ?? 0))
+}
 const RATING_STEPS = [0, 4, 4.5]
 
 /** Gemeinsame Schalter für Vorschläge, Toplisten und Suche. */
@@ -64,7 +70,7 @@ function RatingFilter({ hide, setHide }: HideProps) {
       </div>
       <label className="flex min-h-10 items-center gap-3 text-sm">
         <input type="checkbox" checked={hide.byRating} onChange={e => setHide({ ...hide, byRating: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
-        {t('Nach Audible-Wertung sortieren')}
+        <span>{t('Nach Audible-Wertung sortieren')}<span className="block text-xs text-muted">{t('Titel mit weniger als {{v0}} Stimmen stehen danach', { v0: MIN_VOTES })}</span></span>
       </label>
     </>
   )

@@ -46,7 +46,7 @@ for f in (repo / "backend/abw").glob("*.py"):
             c = node.exc
             name = c.func.id if isinstance(c.func, ast.Name) else c.func.attr if isinstance(c.func, ast.Attribute) else ""
             args = c.args[1:] if name == "HTTPException" else c.args
-            for a in args[:1]:
+            for a in [x.value if isinstance(x, ast.Subscript) else x for x in args[:1]]:
                 s = template(a)
                 if wanted(s):
                     py.add(s)
@@ -119,23 +119,31 @@ def branches(node) -> list:
         return branches(node.body) + branches(node.orelse)
     if isinstance(node, ast.BoolOp):
         return [x for v in node.values for x in branches(v)]
+    if isinstance(node, ast.Subscript):  # gekürzt: f"Ersetzen nicht möglich: {exc}"[:300]
+        return branches(node.value)
     return [node]
+
+
+# Meldungen, die eine SQL-Anweisung selbst setzt: "UPDATE download SET error='Die Serie …'"
+IN_SQL = re.compile(r"\b(?:error|message|reason|note)\s*=\s*'([^'{}]+)'")
 
 
 def ui_text(s: str | None) -> bool:
     return (wanted(s) and " " in s.strip() or s in WORDS) \
         and (bool(GERMAN.search(s or "")) or any(w.lower() in LEARNED for w in _word.findall(s or ""))) \
-        and not re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|PRAGMA)\b", s) and not s.startswith(("/", "http", "<", "(")) \
+        and not re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|PRAGMA)\b", s) and not s.startswith(("/", "http", "<", "(", "\\b")) \
         and not re.search(r"\b[a-z]\.[a-z_]{2,}\b", s)  # SQL-Spalten wie «b.title»
 
 
 WORDS = {"Dateien", "Laufzeit", "Tags", "Ansage", "Sprecher", "Sammelband", "Kapitel", "Sprache", "Vergleich mit Bestand", "Titel", "Autor",
          "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag", "Aufräumen", "Ankunftsprüfung", "Benachrichtigungen",
-         "Unbekannt", "Qualitäts-Upgrade", "Handimport", "Aufteilen", "Usenet-Ziel", "Torrent-Ziel", "gestartet"}
+         "Unbekannt", "Qualitäts-Upgrade", "Handimport", "Aufteilen", "Usenet-Ziel", "Torrent-Ziel", "gestartet", "Doppelt", "übernommen"}
 for f in (repo / "backend/abw").glob("*.py"):
     tree = ast.parse(f.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         cands = []
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            py |= {s for s in IN_SQL.findall(node.value) if ui_text(s)}
         if isinstance(node, ast.Return) and node.value is not None:
             cands.append(node.value)
             if isinstance(node.value, ast.Tuple):

@@ -9,7 +9,8 @@ type Field = 'genre' | 'tag' | 'author' | 'narrator' | 'text'
 type Mode = 'any' | 'all' | 'none'
 interface Cond { field: Field; mode: Mode; values: string[] }
 interface Lib { id: string; name: string; lang: Lang; main: boolean }
-interface View { libs: Lib[]; rules: Record<string, Cond[]>; values: { genre: string[]; tag: string[] } }
+/** names: Anzeige der Werte in der Sprache der Oberfläche; gespeichert und verglichen wird der Wert selbst. */
+interface View { libs: Lib[]; rules: Record<string, Cond[]>; values: { genre: string[]; tag: string[] }; names: Record<string, string> }
 
 const FIELDS: { value: Field; label: string }[] = [
   { value: 'genre', label: t('Genre') }, { value: 'tag', label: t('Tag') }, { value: 'author', label: t('Autor') },
@@ -60,7 +61,7 @@ function RulesForm({ view, bar, bare }: { view: View; bar?: boolean; bare?: bool
             {mine.length < 2
               ? <p className="text-sm text-muted">{t('Nur eine Bibliothek in dieser Sprache, Regeln braucht es dafür nicht.')}</p>
               : <ol className="space-y-3">{mine.map((l, i) => (
-                <LibRules key={l.id} lib={l} rank={i + 1} first={i === 0} last={i === mine.length - 1} values={view.values}
+                <LibRules key={l.id} lib={l} rank={i + 1} first={i === 0} last={i === mine.length - 1} values={view.values} names={view.names}
                   conds={rules[l.id] ?? []} onChange={c => setRules({ ...rules, [l.id]: c })} onMove={by => move(l.id, by)} />
               ))}</ol>}
           </div>
@@ -76,8 +77,8 @@ function RulesForm({ view, bar, bare }: { view: View; bar?: boolean; bare?: bool
   )
 }
 
-function LibRules({ lib, rank, first, last, conds, values, onChange, onMove }: {
-  lib: Lib; rank: number; first: boolean; last: boolean; conds: Cond[]; values: View['values']; onChange: (c: Cond[]) => void; onMove: (by: number) => void
+function LibRules({ lib, rank, first, last, conds, values, names, onChange, onMove }: {
+  lib: Lib; rank: number; first: boolean; last: boolean; conds: Cond[]; values: View['values']; names: View['names']; onChange: (c: Cond[]) => void; onMove: (by: number) => void
 }) {
   const [count, setCount] = useState<number | null>(null)
   const filled = conds.filter(c => c.values.length)
@@ -104,7 +105,7 @@ function LibRules({ lib, rank, first, last, conds, values, onChange, onMove }: {
         </div>
       </div>
       <div className="space-y-2">
-        {conds.map((c, i) => <CondRow key={i} c={c} values={values} onChange={p => edit(i, p)} onRemove={() => onChange(conds.filter((_, j) => j !== i))} />)}
+        {conds.map((c, i) => <CondRow key={i} c={c} values={values} names={names} onChange={p => edit(i, p)} onRemove={() => onChange(conds.filter((_, j) => j !== i))} />)}
       </div>
       <button type="button" onClick={() => onChange([...conds, { field: 'genre', mode: 'any', values: [] }])}
         className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:border-accent hover:text-accent">
@@ -114,11 +115,13 @@ function LibRules({ lib, rank, first, last, conds, values, onChange, onMove }: {
   )
 }
 
-function CondRow({ c, values, onChange, onRemove }: { c: Cond; values: View['values']; onChange: (p: Partial<Cond>) => void; onRemove: () => void }) {
+function CondRow({ c, values, names, onChange, onRemove }: { c: Cond; values: View['values']; names: View['names']; onChange: (p: Partial<Cond>) => void; onRemove: () => void }) {
   const [text, setText] = useState('')
   const suggest = c.field === 'genre' ? values.genre : c.field === 'tag' ? values.tag : []
   const list = `abw-values-${c.field}`
-  const add = (v: string) => { const x = v.trim(); if (x && !c.values.includes(x)) onChange({ values: [...c.values, x] }); setText('') }
+  const shown = (v: string) => names[v] ?? v
+  const known = (v: string) => suggest.find(x => x === v) ?? suggest.find(x => shown(x) === v)
+  const add = (v: string) => { const x = known(v.trim()) ?? v.trim(); if (x && !c.values.includes(x)) onChange({ values: [...c.values, x] }); setText('') }
   return (
     <div className="rounded-lg bg-surface-2 p-2">
       <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
@@ -133,14 +136,14 @@ function CondRow({ c, values, onChange, onRemove }: { c: Cond; values: View['val
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {c.values.map(v => (
           <span key={v} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-xs">
-            {v}<button type="button" onClick={() => onChange({ values: c.values.filter(x => x !== v) })} aria-label={t('«{{v0}}» entfernen', { v0: v })} className="text-muted hover:text-bad"><X size={12} aria-hidden /></button>
+            {shown(v)}<button type="button" onClick={() => onChange({ values: c.values.filter(x => x !== v) })} aria-label={t('«{{v0}}» entfernen', { v0: shown(v) })} className="text-muted hover:text-bad"><X size={12} aria-hidden /></button>
           </span>
         ))}
         <input aria-label={t('Wert hinzufügen')} list={suggest.length ? list : undefined} value={text} placeholder={suggest.length ? t('Wert wählen oder eingeben') : t('Wert eingeben')}
-          onChange={e => { const v = e.target.value; if (suggest.includes(v)) add(v); else setText(v) }}
+          onChange={e => { const v = e.target.value; if (known(v)) add(v); else setText(v) }}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(text) } }}
           onBlur={() => add(text)} className="h-9 min-w-[12rem] flex-1 rounded-lg border border-line bg-bg px-3 text-sm" />
-        {suggest.length > 0 && <datalist id={list}>{suggest.filter(v => !c.values.includes(v)).map(v => <option key={v} value={v} />)}</datalist>}
+        {suggest.length > 0 && <datalist id={list}>{suggest.filter(v => !c.values.includes(v)).map(v => <option key={v} value={shown(v)} />)}</datalist>}
       </div>
     </div>
   )
