@@ -123,8 +123,8 @@ def test_second_volume_not_rejected_after_split(tmp_path, monkeypatch):
     assert verify._counts_files(verify.probe(files[0])["tags"].get("title", ""), files) is True
 
 
-def test_suffixed_disc_folder_stays_before_base(tmp_path, monkeypatch):
-    """Harbour/ dann Harbour (Disc 2)/: Reihenfolge wie beim Import über flat_names (#58 peer review P1)."""
+def test_base_folder_stays_before_suffixed_disc_folder(tmp_path, monkeypatch):
+    """Harbour/ then Harbour (Disc 2)/: base folder before suffixed disc (issue #58, Opus P1)."""
     monkeypatch.setattr(importer, "source_root", lambda source: tmp_path)
     monkeypatch.setattr(verify, "probe", lambda f: {"duration": 600, "tags": {}, "header_lies": False, "profile": ""})
     db.init()
@@ -179,6 +179,54 @@ def test_duplicate_track_names_keep_planned_order(tmp_path, monkeypatch):
 def test_prefix_width_and_part_not_volume_id():
     assert scoring.numbers("1000 - Harbour") == set()
     assert scoring.numbers("001 - Harbour - Part 01") == {"1"}
+
+
+def test_lexical_sort_triggers_prefix_on_unpadded_names(tmp_path, monkeypatch):
+    """Unpadded 1.mp3–12.mp3 in one volume: lexical sort disagrees with numeric order; prefixes required."""
+    monkeypatch.setattr(importer, "source_root", lambda source: tmp_path)
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 600, "tags": {}, "header_lies": False, "profile": ""})
+    db.init()
+    c = db.conn()
+    sid = c.execute("INSERT INTO series(name, norm) VALUES('Lex Test',?)", (f"lextest{sid_nonce()}",)).lastrowid
+    eid = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?,?,?,?)", (sid, "en", "Lex Test", f"lextest{sid}")).lastrowid
+    bid = c.execute("INSERT INTO book(edition_id, lang, title, author, sequence, seq, runtime_min, owned) VALUES(?,?,?,?,?,?,?,0)",
+                     (eid, "en", "Flat Pack", "A Author", "1", 1, 120)).lastrowid
+    book = dict(c.execute("SELECT b.*, e.name series FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.id=?", (bid,)).fetchone())
+    marker = "lex"
+    for n in range(1, 13):
+        p = tmp_path / marker / f"{n}.mp3"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+    bundle.split({"id": 1, "bundle": "[1, 1]", "marker": marker}, book, tmp_path)
+    vol_dir = next(tmp_path.glob("abw-*"))
+    names = [p.name for p in convert.sources(vol_dir)]
+    assert names[0] == "001 - 1.mp3"
+    assert names[1] == "002 - 2.mp3"
+    assert names[11] == "012 - 12.mp3"
+
+
+@pytest.mark.parametrize("count,first_prefix,last_prefix", [(999, "001 - ", "999 - "), (1000, "0001 - ", "1000 - ")])
+def test_prefix_width_scales_with_file_count(tmp_path, monkeypatch, count, first_prefix, last_prefix):
+    """Width is max(3, len(str(n))): three digits through 999, four from 1000."""
+    monkeypatch.setattr(importer, "source_root", lambda source: tmp_path)
+    monkeypatch.setattr(verify, "probe", lambda f: {"duration": 600, "tags": {}, "header_lies": False, "profile": ""})
+    db.init()
+    c = db.conn()
+    sid = c.execute("INSERT INTO series(name, norm) VALUES('Width Test',?)", (f"widthtest{sid_nonce()}",)).lastrowid
+    eid = c.execute("INSERT INTO edition(series_id, lang, name, norm) VALUES(?,?,?,?)", (sid, "en", "Width Test", f"widthtest{sid}")).lastrowid
+    bid = c.execute("INSERT INTO book(edition_id, lang, title, author, sequence, seq, runtime_min, owned) VALUES(?,?,?,?,?,?,?,0)",
+                     (eid, "en", "Big Pack", "A Author", "1", 1, count * 10)).lastrowid
+    book = dict(c.execute("SELECT b.*, e.name series FROM book b JOIN edition e ON e.id=b.edition_id WHERE b.id=?", (bid,)).fetchone())
+    marker = f"width-{count}"
+    for n in range(1, count + 1):
+        p = tmp_path / marker / f"{n}.mp3"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+    bundle.split({"id": 1, "bundle": "[1, 1]", "marker": marker}, book, tmp_path)
+    vol_dir = next(tmp_path.glob("abw-*"))
+    names = [p.name for p in convert.sources(vol_dir)]
+    assert names[0].startswith(first_prefix)
+    assert names[-1].startswith(last_prefix)
 
 
 def test_split_import_convert_chain(tmp_path, monkeypatch):
