@@ -2,9 +2,18 @@
 
 ## ext-v0.3.7 candidate — 28 December 2026
 
-Prepared extended release `ext-v0.3.7` from branch `sync/upstream-v0.38.0`. Cherry-pick of peeled tags `v0.36.2` `16c7c5e`, `v0.37.0` `a44c237`, `v0.37.1` `1cccd95`, `v0.38.0` `df2c511` onto `origin/dev` `6994c85`. Upstream `main` matched `df2c511`. PR #61 remains open and is not included. Native #57 files (`bundle.py`, `scoring.py`, `test_shared_prefix_bundles.py`) match v0.38.0.
+Prepared extended release `ext-v0.3.7` from branch `sync/upstream-v0.38.0`. Cherry-pick of peeled tags `v0.36.2` `16c7c5e`, `v0.37.0` `a44c237`, `v0.37.1` `1cccd95`, `v0.38.0` `df2c511` onto `origin/dev` `6994c85` because upstream still rewrites history. Cherry-pick is not used to skip tagged improvements. Upstream `main` matched `df2c511`. The 79-file tagged delta is on this branch.
 
-Retained: caller-scoped MCP `library_stats`, `listening_overview` `scope=all`, linked API-key identity, remaining preview tools, RD Inventory, optional VPN location selection, `unar`/`lsar` beside `bsdtar`. Technical retry stays shelved. Custom image still required.
+**Upstream-first overlap:** overlapping files (`Dockerfile`, `api.py`, `search.py`, `mcp.py`, `mcp_read.py`, `auth.py`, locales, `App.tsx`, settings registry, `whatsnew.ts`) take the v0.38.0 implementation. Fork edits are the smallest additions still required (VPN UI flag and routes, MCP caller-scoped hours, `listening_overview` `scope=all`, `plugins.load()`, RD Inventory `mark_hit`, `unar` plus extension COPY). Native #57 files (`bundle.py`, `scoring.py`, `test_shared_prefix_bundles.py`) match v0.38.0 with no extra fork copy. Restored upstream French `"aus": "désactivé"` (the fork had `"éteint"`; VPN uses its own `"VPN aus"` key).
+
+**Intentionally not in this candidate (justified):**
+
+| Change | Why excluded |
+|---|---|
+| Open PR [#61](https://github.com/moritzfrey95-beep/audiobook-wizarrd/pull/61) split flatten order | Not in any stable server tag. No maintainer comment or port yet. Including it would mix a pending patch into a routine tagged sync. Adopt native once it lands in a verified tag. |
+| Fork technical-retry core patch | Already shelved at ext-v0.3.5; upstream `retry=true` / Trotzdem herunterladen is the live behaviour. |
+
+**Kept (not an upstream tagged feature to drop):** caller-scoped MCP `library_stats` (native admin path is still aggregate hours), linked API-key identity, remaining preview tools, RD Inventory archive/member/symlink/size checks, optional VPN location selection, `unar`/`lsar` beside `bsdtar`. Custom image still required.
 
 The W03 candidate below is preserved as history.
 
