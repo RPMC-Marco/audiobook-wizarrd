@@ -187,6 +187,21 @@ final class OfflineStore {
         }
     }
 
+    /** Von Hand verlangt, ohne Anheften: der nächste Abgleich lädt das Buch, die Aufräumregeln gelten weiter. */
+    static void request(Context c, int id) {
+        synchronized (lock) {
+            Set<String> d = new HashSet<>(prefs(c).getStringSet("dismissed", Collections.emptySet()));
+            d.remove(String.valueOf(id));
+            prefs(c).edit().putStringSet("dismissed", d).apply();
+            JSONObject e = entry(c, id);
+            try {
+                if (e == null) e = new JSONObject().put("id", id);
+                e.put("manual", true).put("state", "wanted").put("error", "");
+            } catch (JSONException ignored) { return; }
+            put(c, e);
+        }
+    }
+
     static void delete(Context c, int id) {
         synchronized (lock) {
             JSONObject e = entry(c, id);
@@ -431,8 +446,10 @@ final class OfflineStore {
         for (Iterator<String> it = all.keys(); it.hasNext(); ) {
             JSONObject e = all.optJSONObject(it.next());
             if (e == null || e.optInt("id") == skip || "wanted".equals(e.optString("state"))) continue;
-            out.add(new OfflineRules.Book(e.optInt("id"), e.optString("seriesKey"), e.optLong("bytes", 0), e.optLong("downloadedAt", e.optLong("queuedAt", 0)),
-                e.optLong("lastPlayedAt", 0), e.optBoolean("pinned"), e.optBoolean("finished")));
+            OfflineRules.Book book = new OfflineRules.Book(e.optInt("id"), e.optString("seriesKey"), e.optLong("bytes", 0), e.optLong("downloadedAt", e.optLong("queuedAt", 0)),
+                e.optLong("lastPlayedAt", 0), e.optBoolean("pinned"), e.optBoolean("finished"));
+            book.manual = e.optBoolean("manual");
+            out.add(book);
         }
         return out;
     }
@@ -476,7 +493,7 @@ final class OfflineStore {
                 if (now.isEmpty() || now.equals(had)) continue;
                 if (had.isEmpty()) { e.put("version", now); put(c, e); continue; }
                 if (e.optInt("id") == playing()) continue;
-                if (!wanted.contains(e.optInt("id")) && !e.optBoolean("pinned")) delete(c, e.optInt("id"));
+                if (!wanted.contains(e.optInt("id")) && !e.optBoolean("pinned") && !e.optBoolean("manual")) delete(c, e.optInt("id"));
                 else { e.put("state", "error").put("error", L.t("Neue Fassung auf dem Server", "New version on the server", "Nouvelle version sur le serveur")); put(c, e); }
             }
             for (int id : OfflineRules.expired(rulesBooks(c, -1), current, next, keep, System.currentTimeMillis(), afterFinish)) {
@@ -485,7 +502,7 @@ final class OfflineStore {
             JSONObject all = books(c);
             for (Iterator<String> it = all.keys(); it.hasNext(); ) {
                 JSONObject e = all.optJSONObject(it.next());
-                if (e != null && e.optBoolean("pinned") && !wanted.contains(e.optInt("id"))) wanted.add(e.optInt("id"));
+                if (e != null && (e.optBoolean("pinned") || e.optBoolean("manual")) && !wanted.contains(e.optInt("id"))) wanted.add(e.optInt("id"));
             }
         }
         String reason = "";
@@ -572,13 +589,17 @@ final class OfflineStore {
         }
         JSONObject old = entry(c, id);
         JSONObject e = new JSONObject().put("id", id).put("title", m.optString("title")).put("author", m.optString("author"))
-            .put("series", m.optString("series")).put("sequence", m.optString("sequence")).put("seriesKey", m.optString("series_key"))
+            .put("series", text(m, "series")).put("sequence", text(m, "sequence")).put("seriesKey", text(m, "series_key"))
             .put("cover", m.optString("cover")).put("duration", m.optDouble("duration", 0)).put("chapters", m.optJSONArray("chapters"))
             .put("bytes", m.optLong("size", 0)).put("doneBytes", 0).put("tracks", saved).put("state", "waiting").put("error", "")
             .put("queuedAt", System.currentTimeMillis()).put("pinned", pinned).put("version", m.optString("version", ""))
+            .put("manual", old != null && old.optBoolean("manual"))
             .put("lastPlayedAt", old == null ? 0 : old.optLong("lastPlayedAt", 0)).put("positionMs", old == null ? 0 : old.optLong("positionMs", 0));
         put(c, e);
     }
+    /** optString macht aus einem JSON-null den Text "null". */
+    private static String text(JSONObject o, String key) { return o.isNull(key) ? "" : o.optString(key); }
+
     private static String ext(String mime) {
         switch (mime == null ? "" : mime) {
             case "audio/mp4": case "audio/x-m4b": case "audio/m4b": case "audio/aac": return ".m4b";

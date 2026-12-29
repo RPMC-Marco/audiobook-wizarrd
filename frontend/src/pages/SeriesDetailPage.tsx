@@ -153,7 +153,7 @@ function EditionPicker({ eds, cur, onPick, children }: { eds: Edition[]; cur: Ed
   )
   const two = shown.length === 2
   return (
-    <section className="lg:sticky lg:top-20 lg:self-start">
+    <section className="min-w-0 lg:sticky lg:top-20 lg:self-start">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h2 className="text-xl font-bold">{t('Gelesen von')}</h2>
         {langs.length === 2 && seg}

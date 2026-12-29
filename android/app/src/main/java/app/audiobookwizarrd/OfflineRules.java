@@ -29,6 +29,8 @@ final class OfflineRules {
         final String series;
         final long bytes, downloadedAt, lastPlayedAt;
         final boolean pinned, finished;
+        /** Von Hand geladen: bleibt beim Serienwechsel, sonst gelten die üblichen Regeln. */
+        boolean manual;
         Book(int id, String series, long bytes, long downloadedAt, long lastPlayedAt, boolean pinned, boolean finished) {
             this.id = id; this.series = series; this.bytes = bytes; this.downloadedAt = downloadedAt;
             this.lastPlayedAt = lastPlayedAt; this.pinned = pinned; this.finished = finished;
@@ -47,7 +49,7 @@ final class OfflineRules {
             boolean protectedBook = b.id == current || b.id == next;
             if (b.finished) out.add(b.id);
             else if (protectedBook) continue;
-            else if (afterFinish && keepSeries != null && !keepSeries.contains(b.series)) out.add(b.id);
+            else if (afterFinish && !b.manual && keepSeries != null && !keepSeries.contains(b.series)) out.add(b.id);
             else if (now - b.lastUsed() >= STALE_MS) out.add(b.id);
         }
         return out;

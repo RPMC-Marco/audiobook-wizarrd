@@ -331,6 +331,11 @@ public class MainActivity extends Activity {
                             if (bookId <= 0) return;
                             OfflineStore.setPinned(this, bookId, command.optBoolean("pinned", true));
                             syncOffline(false);
+                        } else if ("offlineDownload".equals(action)) {
+                            int bookId = command.optInt("bookId", 0);
+                            if (bookId <= 0) return;
+                            OfflineStore.request(this, bookId);
+                            syncOffline(false);
                         } else if ("offlineDelete".equals(action)) {
                             int bookId = command.optInt("bookId", 0);
                             PlaybackService service = PlaybackService.instance;
@@ -519,7 +524,7 @@ public class MainActivity extends Activity {
             // Bridge 7: Mitlesen im E-Book (Spracherkennung im Gerät)
             // Bridge 8: bereitstehende App-Version ("update") und Befehl "updateNow"
             // Bridge 9: gewollter Zustand ("wanted"), Hörstand-Konflikt ("conflict"), Sicherung der Hörstände, Zeit zu einer Textstelle
-            state.put("bridge", 9);
+            state.put("bridge", 10);
             state.put("update", Updater.available(this));
             state.put("readAlong", ReadAlong.state(this));
             state.put("notify", Notifier.status(this));

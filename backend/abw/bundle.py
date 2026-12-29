@@ -20,6 +20,20 @@ def _natural(path: Path) -> list:
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", str(path))]
 
 
+def _split_prefix_needed(names: list[str]) -> bool:
+    """Präfixe, wenn Kollisionen oder flache Sortierung (natural oder lexical) die Reihenfolge im Teilordner ändert."""
+    if len(set(names)) < len(names):
+        return True
+    natural = sorted(names, key=lambda n: _natural(Path(n)))
+    if names != natural:
+        return True
+    return names != sorted(names)
+
+
+def _split_prefix_width(count: int) -> int:
+    return max(3, len(str(count)))
+
+
 def _chapters(path: Path) -> list[tuple[float, float, str]]:
     out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_chapters", str(path)],
                          capture_output=True, text=True, timeout=120)
@@ -364,11 +378,19 @@ def split(download: dict, book: dict, root: Path) -> dict:
             tmp = root / f".{marker}.abw-teil"
             tmp.mkdir()
             made.append(tmp)
+            parts = list(parts)
+            need_prefix = False
+            width = 3
+            if parts and parts[0][1] is None:
+                parts.sort(key=lambda p: importer._path_key(str(p[0].relative_to(src))))
+                names = [p[0].name for p in parts]
+                need_prefix = _split_prefix_needed(names)
+                width = _split_prefix_width(len(names))
             for i, (f, start, end) in enumerate(parts, 1):
                 if start is None:
-                    dst = tmp / f.name
+                    dst = tmp / (f"{i:0{width}d} - {f.name}" if need_prefix else f.name)
                     if dst.exists():
-                        dst = tmp / f"{i:03d} - {f.name}"
+                        dst = tmp / f"{i:0{width}d} - {f.name}"
                     importer.place(f, dst)
                     if dst.stat().st_size != f.stat().st_size:
                         raise IOError(f"Kopie von {f.name} ist unvollständig")

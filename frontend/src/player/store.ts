@@ -640,11 +640,15 @@ function onNative(s: NativeState) {
     sleep: s.sleep ?? { mode: 'off', remainingMs: null, targetMs: null }, syncedAt: s.syncedAt ?? null, syncPending: (s.pending ?? 0) > 0,
     info: bookId === state.info?.book_id ? state.info : null,
     conflict: s.conflict && s.conflict.bookId === bookId ? s.conflict : null,
-    offline: s.offline ?? null, notify: s.notify ?? null, readAlong: s.readAlong ?? null, appUpdate: s.update ?? null, positionAt: Date.now(),
+    offline: s.offline ? cleanOffline(s.offline) : null, notify: s.notify ?? null, readAlong: s.readAlong ?? null, appUpdate: s.update ?? null, positionAt: Date.now(),
   })
   if (s.offline) cacheOffline(s.offline)
   if (bookId) loadInfo(bookId)
 }
+
+/** Die App bis 2.26 liefert bei Büchern ohne Reihe den Text "null" statt eines leeren Werts. */
+const noNull = (v: string | undefined) => !v || v === 'null' ? '' : v
+const cleanOffline = (o: Offline): Offline => ({ ...o, books: o.books.map(b => ({ ...b, series: noNull(b.series), sequence: noNull(b.sequence), author: noNull(b.author) })) })
 
 /** Buchende im Browser: Stand übernehmen, um eine Bewertung bitten, nächstes Buch starten. */
 async function bookEnded(bookId: number, start: (id: number) => void) {
@@ -682,7 +686,7 @@ export type AppAction = 'server' | 'update' | 'updateNow' | 'reload' | 'progress
 export const appCommand = (action: AppAction) => { engine(); android?.app(action) }
 
 type OfflineCommand = { action: 'offlineSetup'; network?: 'wifi' | 'any'; limitGb?: number } | { action: 'offlinePin'; bookId: number; pinned: boolean }
-  | { action: 'offlineDelete'; bookId: number } | { action: 'offlineSync' }
+  | { action: 'offlineDownload' | 'offlineDelete'; bookId: number } | { action: 'offlineSync' }
 export const offlineCommand = (msg: OfflineCommand) => { engine(); android?.offline(msg) }
 type NotifyCommand = { action: 'notify'; on: boolean } | { action: 'notifyPoll' }
 export const notifyCommand = (msg: NotifyCommand) => { engine(); android?.notify(msg) }

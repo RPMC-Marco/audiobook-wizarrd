@@ -1,7 +1,7 @@
 /** Offline-Bücher in der Android-App: Assistent beim ersten Start, Verwaltung in den Einstellungen, Status in Listen.
  *  Die App lädt selbst: das aktuelle Buch, die nächsten 3 Bände der Serie, am Serienende den ersten Band der nächsten. */
 import { useState } from 'react'
-import { ArrowDownToLine, Clock, HardDrive, Headphones, Pin, PinOff, RefreshCw, Settings, Signal, Trash2, TriangleAlert, Wifi } from 'lucide-react'
+import { ArrowDownToLine, Clock, HardDrive, Headphones, Pin, PinOff, RefreshCw, Settings, Signal, Trash2, TriangleAlert, Wifi, CircleCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button, Cover, Empty, Page, Section, SkeletonGrid, ask } from '../ui'
 import { locale, t } from '../i18n'
@@ -106,7 +106,7 @@ export function OfflineMark({ bookId }: { bookId: number }) {
   usePlayer()
   const b = offlineBook(bookId)
   if (!b) return null
-  const icon = b.state === 'done' ? <ArrowDownToLine size={14} aria-hidden className="text-ok" />
+  const icon = b.state === 'done' ? <CircleCheck size={14} aria-hidden className="text-ok" />
     : b.state === 'error' ? <TriangleAlert size={14} aria-hidden className="text-bad" />
     : b.state === 'loading' ? <ArrowDownToLine size={14} aria-hidden className="text-accent" /> : <Clock size={14} aria-hidden className="text-muted" />
   return (
@@ -118,16 +118,20 @@ export function OfflineMark({ bookId }: { bookId: number }) {
   )
 }
 
-/** Kleiner Knopf in Listen: dieses Buch aufs Gerät laden und dort behalten, oder wieder freigeben. */
-export function PinButton({ bookId, title }: { bookId: number; title: string }) {
+/** Ein Zeichen pro Zeile in Bandlisten: Ladeknopf, solange das Buch nicht auf dem Gerät ist, danach nur noch der Zustand.
+    Geladen wird ohne Anheften; das geht im Tab «Downloads». Den Befehl kennt die App ab Brücke 10,
+    ältere Apps können ein Buch nur laden, indem sie es offline behalten. */
+export function LoadButton({ bookId, title }: { bookId: number; title: string }) {
   const { state: st } = usePlayer()
   if (!st.offline?.configured) return null
-  const pinned = !!offlineBook(bookId)?.pinned
-  const label = pinned ? t('«{{v0}}» nicht mehr offline behalten', { v0: title }) : t('«{{v0}}» offline behalten', { v0: title })
+  const b = offlineBook(bookId)
+  if (b && b.state !== 'error') return <span className="grid h-10 w-10 shrink-0 place-items-center"><OfflineMark bookId={bookId} /></span>
+  const old = st.appBridge < 10
+  const label = old ? t('«{{v0}}» offline behalten', { v0: title }) : t('«{{v0}}» herunterladen', { v0: title })
   return (
-    <button type="button" aria-pressed={pinned} aria-label={label} title={label} onClick={() => offlineCommand({ action: 'offlinePin', bookId, pinned: !pinned })}
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full hover:text-accent ${pinned ? 'text-accent' : 'text-muted'}`}>
-      {pinned ? <PinOff size={17} aria-hidden /> : <ArrowDownToLine size={17} aria-hidden />}
+    <button type="button" aria-label={label} title={label} onClick={() => offlineCommand(old ? { action: 'offlinePin', bookId, pinned: true } : { action: 'offlineDownload', bookId })}
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full hover:text-accent ${b ? 'text-bad' : 'text-muted'}`}>
+      <ArrowDownToLine size={17} aria-hidden />
     </button>
   )
 }

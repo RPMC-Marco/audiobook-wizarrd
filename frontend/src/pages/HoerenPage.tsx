@@ -10,7 +10,7 @@ import { cue, play, toggle, usePlayer } from '../player/store'
 import { openPlayer } from '../player/host'
 import { endsAt, hoursLeft, useCoverColor } from '../player/ui'
 import { type Entry, type Overview } from './ToReadPage'
-import { OfflineMark, PinButton, PinRow } from '../player/offline'
+import { LoadButton, OfflineMark, PinRow } from '../player/offline'
 import { GoalsCard } from '../Goals'
 import { listName, ListSettingsSheet, NewListSheet, useLists, type PlayList } from '../Lists'
 
@@ -256,7 +256,7 @@ function Volumes({ vols, more, pin }: { vols: NonNullable<Entry['vols']>; more: 
       {vols.map(v => (
         <li key={v.id} className={`flex gap-2.5 ${pin ? 'items-center' : 'items-baseline py-1.5'}`}>
           <b className="tabular min-w-6 font-semibold">{v.sequence}</b><span className="min-w-0 flex-1">{v.title}</span><span className="tabular shrink-0 text-[0.8125rem] opacity-80">{hm(v.runtime_min)}</span>
-          {pin && <><OfflineMark bookId={v.id} /><PinButton bookId={v.id} title={v.title} /></>}
+          {pin && <LoadButton bookId={v.id} title={v.title} />}
         </li>
       ))}
       {more > 0 && <li className="py-1.5 opacity-80">{t('und {{n}} weitere', { n: more })}</li>}

@@ -249,7 +249,7 @@ function Shell() {
         <SideBar areas={areas} counts={counts} />
         {/* Die Verwaltung hat am Handy keine Register: ihre Themen stehen auf der Übersicht, jede Seite führt dorthin zurück */}
         {area && area.items.length > 1 && area.key !== 'werkstatt' && <AreaTabs area={area} counts={counts} />}
-        <div id="abw-scroll" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-visible">
+        <div id="abw-scroll" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain lg:overflow-visible">
           <Routes>
             <Route path="/" element={<SeriesPage />} />
             <Route path="/serie/:id" element={<GoalsProvider><SeriesDetailPage /></GoalsProvider>} />
