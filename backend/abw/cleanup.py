@@ -45,8 +45,15 @@ def _root_name(root: Path) -> str:
 
 
 def _size(path: Path) -> tuple[int, int]:
-    files = [p for p in path.rglob("*") if p.is_file()]
-    return sum(p.stat().st_size for p in files), len(files)
+    size, count = 0, 0
+    for p in path.rglob("*"):
+        try:
+            if p.is_file():
+                size += p.stat().st_size
+                count += 1
+        except FileNotFoundError:  # während des Zählens verschoben oder gelöscht
+            continue
+    return size, count
 
 
 def candidates() -> list[dict]:

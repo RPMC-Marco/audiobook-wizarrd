@@ -116,7 +116,12 @@ export default function SeriesPage() {
       hours: (a, b) => b.hours - a.hours,
     }
     const sorted = sort === 'name' ? l : [...l].sort((a, b) => cmp[sort](common(a), common(b)))
-    return rev ? [...sorted].reverse() : sorted
+    const out = rev ? [...sorted].reverse() : sorted
+    if (!needle) return out
+    // Treffer als ganzes Wort vor blossen Wortteilen («Kin» vor «King»), sonst bleibt die gewählte Reihenfolge
+    const word = new RegExp(`(^|[^\\p{L}\\p{N}])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u')
+    const rank = (it: Item) => { const x = texts.get(it)!; return common(it).name.toLowerCase() === needle ? 0 : word.test(x.names) ? 1 : word.test(x.titles) ? 2 : 3 }
+    return [...out].sort((a, b) => rank(a) - rank(b))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- gt hängt nur an lt
   }, [byLang, texts, typed, flag, sort, rev, heard, genre, tag, wisher, lt, wished])
 

@@ -40,7 +40,7 @@ function Rules() {
   return (
     <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
       <li>{t('Die App lädt das aktuelle Buch und die nächsten 3 Bände der Serie. Am Serienende kommt der erste Band der nächsten Serie.')}</li>
-      <li>{t('Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören.')}</li>
+      <li>{t('Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören. Von Hand geladene Bücher bleiben dabei.')}</li>
       <li>{t('Andere Bücher verschwinden 4 Wochen nach dem letzten Hören (nie gehört: 4 Wochen nach dem Download).')}</li>
       <li>{t('Ist der Rahmen voll, macht das am längsten nicht gehörte Buch Platz. Das aktuelle und das nächste Buch bleiben.')}</li>
       <li>{t('Angeheftete Bücher («Offline behalten») zählen zum Rahmen und werden nie automatisch gelöscht.')}</li>

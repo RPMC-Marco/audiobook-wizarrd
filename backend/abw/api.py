@@ -2746,14 +2746,23 @@ def author_detail(key: str, request: Request):
 
 # ---------- Entdecken, Merkliste, Kalender ----------
 
+def _same_title(title: str | None) -> str:
+    """Titel ohne Zusätze in Klammern («(Unabridged)», «(Dramatized Adaptation)»), Untertitel zählen mit."""
+    return db.norm(re.sub(r"[\[(][^\])]*[\])]", " ", title or ""))
+
+
 def _annotate(items: list[dict], user_id: int | None = None) -> list[dict]:
     """Bestand, Serie, Merkliste und ob der Benutzer den Titel schon fertig gehört hat."""
     c = db.conn()
     asins, titles = foryou.finished(user_id)
     owned = {r["asin"] for r in c.execute("SELECT asin FROM book WHERE owned=1 AND asin IS NOT NULL")}
+    # Auch eine andere Ausgabe (andere ASIN) zählt: gleicher voller Titel und gleicher Hauptautor in derselben Sprache
+    have = {(_same_title(r["title"]), db.norm(abs_mod.primary_author(r["author"])), r["lang"])
+            for r in c.execute("SELECT title, author, lang FROM book WHERE owned=1 AND title IS NOT NULL AND author IS NOT NULL")}
     linked = {r["audible_asin"]: r["series_id"] for r in c.execute("SELECT audible_asin, series_id FROM edition WHERE audible_asin IS NOT NULL")}
     watch = {r["asin"] for r in c.execute("SELECT asin FROM watchlist")}
-    return [{**i, "in_library": i["asin"] in owned, "series_id": linked.get(i.get("series_asin")),
+    return [{**i, "in_library": i["asin"] in owned or (_same_title(i.get("title")), db.norm(abs_mod.primary_author(i.get("author") or "")), i.get("lang")) in have,
+             "series_id": linked.get(i.get("series_asin")),
              "watched": i["asin"] in watch or bool(i.get("series_asin") and i["series_asin"] in watch),
              "heard": i["asin"] in asins or (foryou._head(i.get("title") or ""), db.norm(abs_mod.primary_author(i.get("author") or ""))) in titles}
             for i in items]

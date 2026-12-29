@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import db, libraries, verify
@@ -46,7 +46,7 @@ def plan(book: dict) -> dict:
     folder = folder_of(book) if book.get("rel_path") else None
     files = sources(folder) if folder and folder.is_dir() else []
     if not folder or not folder.is_dir():
-        problems.append("Der Buchordner ist nicht erreichbar")
+        problems.append(UNREACHABLE)
     elif len(files) < 2:
         problems.append("Das Buch besteht nicht aus mehreren Audiodateien")
     elif any(p.suffix.lower() in (".m4b",) for p in folder.rglob("*") if p.is_file() and not p.name.startswith(".")):
@@ -213,6 +213,7 @@ def run_job(book_id: int) -> dict:
         raise
     finally:
         progress_now.clear()
+        _trash_changed()
 
 
 def recover() -> None:
@@ -238,10 +239,16 @@ def recover() -> None:
             traceback.print_exc()
 
 
+UNREACHABLE = "Der Buchordner ist nicht erreichbar"
+RETRY_UNREACHABLE_H = 24
+
+
 def pending_sql() -> str:
-    # Bücher mit mehreren Dateien, die noch nie versucht wurden
+    # Bücher mit mehreren Dateien, die noch nie versucht wurden. War nur der Ordner nicht erreichbar, nach einem Tag erneut.
+    limit = (datetime.fromisoformat(_now()) - timedelta(hours=RETRY_UNREACHABLE_H)).isoformat()
     return ("SELECT b.id FROM book b WHERE b.owned=1 AND b.num_files>1 AND b.rel_path IS NOT NULL"
-            " AND b.id NOT IN (SELECT book_id FROM convert_job)")
+            " AND b.id NOT IN (SELECT book_id FROM convert_job WHERE NOT (state='skipped'"
+            f" AND message LIKE '{UNREACHABLE}%' AND finished < '{limit}'))")
 
 
 def _cpu_times() -> tuple[int, int]:
@@ -288,6 +295,39 @@ def auto(progress=lambda msg: None) -> str:
         return f"«{title}» übersprungen: {exc}"
 
 
+TRASH_CACHE_S = 300  # den ganzen Papierkorb zu zählen dauert auf Netzlaufwerken
+_trash_cache: tuple[float, tuple, list] | None = None
+
+
+def _trash_days() -> list[dict]:
+    """Dateien und Bytes im Papierkorb je Tag, über alle Papierkörbe."""
+    global _trash_cache
+    roots = tuple(str(r) for r in libraries.trash_roots())
+    if _trash_cache and _trash_cache[1] == roots and time.monotonic() - _trash_cache[0] < TRASH_CACHE_S:
+        return _trash_cache[2]
+    days: dict[str, dict] = {}
+    for root in libraries.trash_roots():
+        for day in (p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+            if not DAY.fullmatch(day.name):
+                continue  # etwa der eigene Papierkorb einer Bibliothek unterhalb von LIBRARY_TRASH
+            d = days.setdefault(day.name, {"day": day.name, "files": 0, "bytes": 0})
+            for f in day.rglob("*"):
+                try:
+                    if f.is_file():
+                        d["bytes"] += f.stat().st_size
+                        d["files"] += 1
+                except FileNotFoundError:
+                    continue
+    out = [days[k] for k in sorted(days)]
+    _trash_cache = (time.monotonic(), roots, out)
+    return out
+
+
+def _trash_changed() -> None:
+    global _trash_cache
+    _trash_cache = None
+
+
 def overview() -> dict:
     from . import cleanup
     c = db.conn()
@@ -296,16 +336,7 @@ def overview() -> dict:
         " LEFT JOIN edition e ON e.id=b.edition_id ORDER BY j.id DESC LIMIT 30")]
     pend = c.execute(f"SELECT COUNT(*) n, COALESCE(SUM(size),0) s FROM book WHERE id IN ({pending_sql()})").fetchone()
     counts = {r["state"]: r["n"] for r in c.execute("SELECT state, COUNT(*) n FROM convert_job GROUP BY state")}
-    days: dict[str, dict] = {}  # ein Eintrag je Tag, über alle Papierkörbe
-    for root in libraries.trash_roots():
-        for day in (p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
-            if not DAY.fullmatch(day.name):
-                continue  # etwa der eigene Papierkorb einer Bibliothek unterhalb von LIBRARY_TRASH
-            files = [f for f in day.rglob("*") if f.is_file()]
-            d = days.setdefault(day.name, {"day": day.name, "files": 0, "bytes": 0})
-            d["files"] += len(files)
-            d["bytes"] += sum(f.stat().st_size for f in files)
-    bin_items = [days[k] for k in sorted(days)]
+    bin_items = _trash_days()
     return {"pending": pend["n"], "pending_bytes": pend["s"], "counts": counts, "jobs": jobs, "running": dict(progress_now) or None,
             "trash": bin_items, "auto": db.setting("auto_convert") == "1", "keep_days": cleanup.library_keep_days(),
             "max_keep_days": cleanup.MAX_KEEP_DAYS, "auto_purge": db.stored("auto_library_trash_purge") == "1"}
@@ -325,4 +356,5 @@ def purge(older_than_days: int = 14) -> dict:
             n += len(files)
             size += sum(f.stat().st_size for f in files)
             shutil.rmtree(day)
+    _trash_changed()
     return {"removed": n, "bytes": size}

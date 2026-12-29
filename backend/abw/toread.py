@@ -96,8 +96,25 @@ def reorder(user_id: int, order: list[str], list_id: int | None = None) -> None:
 
 
 def _numbered(e: dict) -> list:
-    """Nummerierte Bände einer Fassung in Reihenfolge (Sammelbände wie «1-3» haben keine Zahl und zählen nicht)."""
-    return [(b, st) for b, st in zip(e["_books"], e["_states"]) if b["seq"] is not None]
+    """Nummerierte Bände einer Fassung in Reihenfolge. Ein vorhandener Sammelband («1-3») steht an der Stelle seines ersten
+    Bands, wenn keiner seiner Bände einzeln vorhanden ist."""
+    pairs = list(zip(e["_books"], e["_states"]))
+    out = [(b, st) for b, st in pairs if b["seq"] is not None]
+    prog = e.get("_prog") or {}
+    for b, st in pairs:
+        if b["seq"] is not None or st != "owned":
+            continue
+        from . import libsplit
+        span = libsplit.span_of({**dict(b), "series": e.get("name")})
+        if not span:
+            continue
+        inside = [(x, xst) for x, xst in out if span[0] <= x["seq"] <= span[1]]
+        heard = inside and all(prog.get(x["id"], (0, False))[1] for x, _ in inside)
+        if any(xst == "owned" for _, xst in inside) or heard:
+            continue
+        out = [p for p in out if p not in inside]
+        out.append(({**dict(b), "seq": float(span[0])}, st))
+    return sorted(out, key=lambda p: p[0]["seq"])
 
 
 def next_of(e: dict, gaps: bool = True) -> tuple | None:

@@ -1396,7 +1396,7 @@
  "Angeheftete Bücher («Offline behalten») zählen zum Rahmen und werden nie automatisch gelöscht.": "Pinned books (“Keep offline”) count towards the limit and are never removed automatically.",
  "Die App lädt das aktuelle Buch und die nächsten 3 Bände der Serie. Am Serienende kommt der erste Band der nächsten Serie.": "The app downloads the current book and the next 3 volumes of the series. At the end of a series it adds the first volume of the next series.",
  "Downloads warten, bis das Handy im WLAN ist.": "Downloads wait until the phone is on Wi-Fi.",
- "Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören.": "A finished book is removed right away, together with all books outside the current or next series.",
+ "Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören. Von Hand geladene Bücher bleiben dabei.": "A finished book is removed right away, together with all books outside the current or next series. Books you downloaded yourself are kept.",
  "Fertig": "Done",
  "Frei auf dem Gerät: {{v0}} GB": "Free on this device: {{v0}} GB",
  "Ist der Rahmen voll, macht das am längsten nicht gehörte Buch Platz. Das aktuelle und das nächste Buch bleiben.": "When the limit is reached, the book you have not played for the longest makes room. The current and the next book stay.",

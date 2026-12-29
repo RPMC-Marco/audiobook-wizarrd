@@ -468,7 +468,7 @@
  "Ein Buch ist in der Bibliothek angekommen.": "Un livre est arrivé dans la bibliothèque.",
  "Ein Teil der Suche ist fehlgeschlagen:": "Une partie de la recherche a échoué :",
  "Ein anderer Benutzer empfiehlt dir eine Serie.": "Un autre utilisateur vous recommande une série.",
- "Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören.": "Un livre entièrement écouté est supprimé immédiatement, ainsi que tous les livres qui n'appartiennent pas à la série en cours ou à la suivante.",
+ "Ein fertig gehörtes Buch wird sofort gelöscht, dazu alle Bücher, die nicht zur aktuellen oder nächsten Serie gehören. Von Hand geladene Bücher bleiben dabei.": "Un livre entièrement écouté est supprimé immédiatement, ainsi que tous les livres qui n'appartiennent pas à la série en cours ou à la suivante. Les livres téléchargés à la main sont conservés.",
  "Ein markierter Autor hat eine neue Serie.": "Un auteur suivi a une nouvelle série.",
  "Ein neuer Band ist bei Audible schon erschienen, als ABW ihn zum ersten Mal sah.": "Un nouveau tome était déjà sorti sur Audible quand ABW l'a vu pour la première fois.",
  "Ein von Hand gelöschtes Buch lädt die App erst wieder, wenn du es hörst.": "Un livre supprimé manuellement n'est retéléchargé par l'application que lorsque vous l'écoutez.",
