@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from . import abs as abs_mod
-from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, charts, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, originals, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
+from . import activity, asinmatch, atomfeed, audible, auth, authors as authors_mod, chapters, charts, cleanup, config, convert, db, ebook, editions, fallback, folders, foryou, gaps, goals, i18n, icsfeed, importer, integrity, invites, journal, libraries, libsplit, library, librarytags, listened, listening, listfit, listmirror, lists, manual, mcp, metrics, news, newznab, notes, notifications, notify, originals, placement, player, plugins, progress_backup, push, ratings, readalong, reports, restructure, runlog, search, series_remove, setup, shelves, tasks, titles, toread, torrent, translate, updates, upgrade, usenet, variants, verify, voices, wishlist, wrapped
 
 app = FastAPI(title="AudioBook Wizarrd", version=__version__)
 PRIORITY = ["downloading", "review", "failed", "searching", "incomplete", "upcoming", "ended", "complete", "unknown", "single", "absent", "unmonitored"]
@@ -605,42 +605,32 @@ class Pair(BaseModel):
     de: int  # übersetzte Fassung (Deutsch oder Französisch); der Name bleibt für bestehende Clients
     en: int  # englisches Original
 
-@app.post("/api/series/{sid}/remove")
-def remove_series(sid: int):
-    c = db.conn()
-    if not c.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
-        raise HTTPException(404, "Serie nicht gefunden")
-    editions = "SELECT id FROM edition WHERE series_id=?"
-    books = f"SELECT id FROM book WHERE edition_id IN ({editions})"
-    c.execute("BEGIN IMMEDIATE")
+class SeriesRemove(BaseModel):
+    langs: list[str] | None = None  # None: alle Sprachfassungen
+    files: bool = False  # auch Bücher im Bestand: Ordner in den Papierkorb
+
+
+@app.get("/api/series/{sid}/remove-plan")
+def remove_series_plan(sid: int, langs: str | None = None):
     try:
-        if c.execute(f"SELECT 1 FROM book WHERE owned=1 AND edition_id IN ({editions})", (sid,)).fetchone():
+        p = series_remove.plan(sid, None if langs is None else [x for x in langs.split(",") if x])
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    return {"name": p["name"], "languages": p["languages"], "problems": p["problems"],
+            "books": [{k: b[k] for k in ("id", "lang", "title", "sequence", "size", "keep_reason")} for b in p["books"] if b["owned"]]}
+
+
+@app.post("/api/series/{sid}/remove")
+def remove_series(sid: int, body: SeriesRemove | None = None):
+    body = body or SeriesRemove()
+    try:
+        if not body.files and any(b["owned"] for b in series_remove.plan(sid, body.langs)["books"]):
             raise HTTPException(409, "Von dieser Serie liegen Bücher im Bestand")
-        if c.execute(f"SELECT 1 FROM download WHERE book_id IN ({books})"
-                     " AND state IN ('queued','downloading','arrived','verified','review','imported')", (sid,)).fetchone():
-            raise HTTPException(409, "Für diese Serie läuft noch ein Download")
-        # Automatik «Serien des Autors» soll die Serie nicht wieder anlegen
-        c.execute("INSERT OR IGNORE INTO author_auto(lang, series_asin, author_norm, created)"
-                  " SELECT lang, audible_asin, '', ? FROM edition WHERE series_id=? AND audible_asin IS NOT NULL",
-                  (datetime.now(timezone.utc).isoformat(), sid))
-        for table in ("toread", "playlist_item", "toread_rec"):
-            c.execute(f"DELETE FROM {table} WHERE (kind='edition' AND ref_id IN ({editions}))"
-                      f" OR (kind='book' AND ref_id IN ({books}))", (sid, sid))
-        for table in ("toread_dismiss", "toread_skip", "edition_alias"):
-            c.execute(f"DELETE FROM {table} WHERE edition_id IN ({editions})", (sid,))
-        for table in ("book_search", "ebook_job", "user_progress"):
-            c.execute(f"DELETE FROM {table} WHERE book_id IN ({books})", (sid,))
-        for table in ("follow", "follow_mute"):
-            c.execute(f"DELETE FROM {table} WHERE kind='series' AND key=?", (str(sid),))
-        c.execute("DELETE FROM watchlist WHERE series_id=?", (sid,))
-        c.execute(f"DELETE FROM book WHERE edition_id IN ({editions})", (sid,))
-        c.execute("DELETE FROM edition WHERE series_id=?", (sid,))
-        c.execute("DELETE FROM series WHERE id=?", (sid,))
-        c.execute("COMMIT")
-    except Exception:
-        c.execute("ROLLBACK")
-        raise
-    return {"ok": True}
+        return series_remove.remove(sid, body.langs)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.get("/api/pairs")
@@ -1489,7 +1479,9 @@ def config_put(body: ConfigSave):
                 raise HTTPException(400, f"{name}: Adresse muss mit http:// oder https:// beginnen")
             if f.kind == "ids" and value and not re.fullmatch(r"\d+(\s*,\s*\d+)*", value):
                 raise HTTPException(400, f"{name}: nur Zahlen mit Komma getrennt")
-            if f.kind == "path" and value and not value.startswith("/"):
+            # Der Speicherordner gehört dem Download-Programm, das auch unter Windows laufen kann (C:\…, \\Server\…)
+            foreign = name == "QBIT_SAVE_ROOT" and re.match(r"[A-Za-z]:[\\/]|\\\\", value)
+            if f.kind == "path" and value and not value.startswith("/") and not foreign:
                 raise HTTPException(400, f"{name}: Pfad muss mit / beginnen")
             if f.kind == "keys" and value and not re.fullmatch(r"[\w-]+(\s*,\s*[\w-]+)*", value):
                 raise HTTPException(400, f"{name}: nur Kennungen mit Komma getrennt")

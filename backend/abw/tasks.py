@@ -143,6 +143,7 @@ def loop(keys) -> None:
 
 def start() -> None:
     db.conn().execute("UPDATE task_run SET status='error', message='Durch Neustart abgebrochen', finished=started WHERE status='running'")
+    convert.recover()
     # Jede Aufgabe läuft für sich; nur die beiden Audible-Aufgaben teilen sich einen Faden (Abfragetempo)
     for group in [(k,) for k in TASKS if k not in SLOW] + [SLOW]:
         threading.Thread(target=loop, args=(group,), daemon=True, name="abw-" + group[0]).start()

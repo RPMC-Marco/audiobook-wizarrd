@@ -230,7 +230,7 @@ def reload(conn=None) -> None:
     for name in (*LIBRARY_ROOT_FIELDS, "LIBRARY_TRASH", "USENET_COMPLETE_ROOT", "TORRENT_COMPLETE_ROOT"):
         if g[name] is None:
             g[name] = Path(FIELDS[name].default)
-    g["QBIT_SAVE_ROOT"] = str(g["QBIT_SAVE_ROOT"] or "").rstrip("/")
+    g["QBIT_SAVE_ROOT"] = str(g["QBIT_SAVE_ROOT"] or "").rstrip("/\\")
     g["WHISPER_CACHE"] = str(g["WHISPER_CACHE"] or "")
     g["ABS_LIBRARIES"] = {lang: g[f"ABS_LIBRARY_{lang.upper()}"] for lang in CONTENT_LANGS}  # Sprache -> Hauptbibliothek
     g["LIBRARY_ROOT"] = {lang: g[f"LIBRARY_{lang.upper()}_ROOT"] for lang in CONTENT_LANGS}

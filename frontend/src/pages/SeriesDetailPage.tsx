@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, BookOpen, CalendarClock, CheckCircle2, Chevro
 import { api, cached, fmtDate, langName, langWord, useData, type Book, type Candidate, type Edition, type Lang, type Series, type SeriesDetail } from '../api'
 import { AuthorLink, Badge, Cover, ErrorBox, Page, Section, ask, roundBtn, rowBtn, shownFlags, tell } from '../ui'
 import { SearchDialog } from '../SearchDialog'
+import { RemoveSeries } from '../RemoveSeries'
 import { VersionPanel } from '../Versions'
 import { Switch } from '../Automation'
 import { FollowButton } from '../Follow'
@@ -192,10 +193,9 @@ function CoverFan({ books, fallback, name }: { books: Book[]; fallback: string |
 }
 
 /** Alles, was man selten braucht: Suchen, Automatik, Überwachung, Lesungen und Zuordnung. */
-function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload }: {
-  s: SeriesDetail; e: Edition; open: Book[]; onClose: () => void; onAuto: () => void; onGuided: () => void; onVersions: () => void; reload: () => void
+function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, onRemove, reload }: {
+  s: SeriesDetail; e: Edition; open: Book[]; onClose: () => void; onAuto: () => void; onGuided: () => void; onVersions: () => void; onRemove: () => void; reload: () => void
 }) {
-  const navigate = useNavigate()
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const run = async (key: string, call: () => Promise<unknown>) => {
@@ -225,10 +225,6 @@ function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload
       ? t('Die Fassung «{{v0}}» ist hier nicht richtig zugeordnet? Sie wird gelöst und nicht wieder automatisch zugeordnet. Bücher werden dabei nicht verändert.', { v0: t(e.variant ?? '') })
       : t('Die Fassung «{{v0}}» von dieser Serie trennen? Bücher werden dabei nicht verändert.', { v0: e.name })
     if (await ask(text, t('Trennen'))) { await run('unlink', () => post(`/series/${s.id}/unlink/${e.id}`)); onClose() }
-  }
-  const remove = async () => {
-    if (!await ask(t('Serie «{{v0}}» entfernen? Alle fehlenden Bände verschwinden aus ABW.', { v0: s.name }), t('Entfernen'))) return
-    try { await post(`/series/${s.id}/remove`); navigate('/') } catch (x) { setMsg((x as Error).message) }
   }
   const head = 'mt-6 font-[family-name:var(--font-sans)] text-sm font-semibold tracking-normal text-accent first:mt-0'
   const sub = 'block text-[0.8125rem] text-muted'
@@ -260,7 +256,7 @@ function ManageSheet({ s, e, open, onClose, onAuto, onGuided, onVersions, reload
         <button type="button" disabled={busy !== null} onClick={unlink} className={rowBtn} style={{ color: 'var(--bad)' }}><Unlink size={20} aria-hidden className="shrink-0" /><span>{t('Trennen')}
           <span className={sub}>{e.link_source === 'auto-titel' ? t('ABW hat diese Fassung trotz anderem Titel selbst zugeordnet: einzige offene Serie des Autors, erster Band ähnlich lang. Falsch? Dann «Trennen».') : e.extra ? t('Diese Fassung gehört nicht zu dieser Serie oder ist falsch aufgeteilt') : t('Diese Sprachfassung gehört nicht zu dieser Serie')}</span></span></button>
       )}
-      {s.editions.every(x => x.owned === 0) && <button type="button" onClick={remove} className={rowBtn} style={{ color: 'var(--bad)' }}><X size={20} aria-hidden className="shrink-0" />{t('Serie entfernen')}</button>}
+      <button type="button" onClick={() => { onClose(); onRemove() }} className={rowBtn} style={{ color: 'var(--bad)' }}><X size={20} aria-hidden className="shrink-0" />{t('Serie entfernen')}</button>
     </Sheet>
   )
 }
@@ -302,6 +298,8 @@ function SeriesDetailView({ id }: { id: string }) {
   const [asked] = useState(() => searchBook ?? (Number(params.get('buch')) || null))
   const [filter, setFilter] = useState<'all' | 'open'>('all')
   const [manage, setManage] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const navigate = useNavigate()
   const [versions, setVersions] = useState(false)
   const [autoOpen, setAutoOpen] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -457,7 +455,8 @@ function SeriesDetailView({ id }: { id: string }) {
           {admin && (Object.entries(s.candidates) as [Lang, Candidate[]][]).map(([lang, items]) => <Candidates key={lang} lang={lang} items={items} sid={s.id} onChange={reload} />)}
         </div>
       </main>
-      {manage && e && <ManageSheet s={s} e={e} open={open} onClose={() => setManage(false)} onAuto={startAuto} onGuided={() => setSearchBook((here[0] ?? open[0]).id)} onVersions={showVersions} reload={reload} />}
+      {manage && e && <ManageSheet s={s} e={e} open={open} onClose={() => setManage(false)} onAuto={startAuto} onGuided={() => setSearchBook((here[0] ?? open[0]).id)} onVersions={showVersions} onRemove={() => setRemoving(true)} reload={reload} />}
+      {admin && removing && <RemoveSeries sid={s.id} name={s.name} onClose={() => setRemoving(false)} onDone={gone => { setRemoving(false); if (gone) navigate('/'); else reload() }} />}
       {admin && searchBook !== null && open.length > 0 && (
         <SearchDialog books={open} initial={open.some(b => b.id === searchBook) ? searchBook : open[0].id}
           onClose={() => setSearchBook(null)} onStarted={reload} />

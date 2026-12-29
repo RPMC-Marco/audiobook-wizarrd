@@ -12,6 +12,12 @@ export function releases(): NewsRelease[] {
     { app: '2.26', items: [
       { text: t('Fehlermeldungen der App erscheinen auf Englisch und Französisch nicht mehr teilweise auf Deutsch.') },
     ] },
+    { version: '0.39.0', items: [
+      { text: t('Serie verwalten: «Serie entfernen» geht jetzt auch mit vorhandenen Büchern, je Sprache wählbar. Die Ordner kommen in den Papierkorb der Bibliothek.'), admin: true },
+    ] },
+    { version: '0.38.1', items: [
+      { text: t('Eine durch einen Neustart unterbrochene Umwandlung in M4B wird beim nächsten Start aufgeräumt und wiederholt.'), admin: true },
+    ] },
     { version: '0.38.0', items: [
       { text: t('«Entdecken», Toplisten: Bestseller und Meistgehörtes kommen jetzt aus Audibles eigenen Verkaufslisten, wählbar nach Genre.') },
       { text: t('Neu unter den Toplisten für englische Titel: Beste des Jahres, Audie Awards und Goodreads Choice Awards, nach Jahr und Kategorie.') },

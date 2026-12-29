@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -212,6 +213,29 @@ def run_job(book_id: int) -> dict:
         raise
     finally:
         progress_now.clear()
+
+
+def recover() -> None:
+    """Beim Start: Aufträge, die ein Neustart unterbrochen hat. Ihre halbfertige Datei weg und den Auftrag löschen, dann
+    gilt das Buch wieder als offen. Fehlen Einzeldateien (Neustart während des Verschiebens in den Papierkorb), bleibt die
+    Teil-Datei liegen und der Auftrag gilt als gescheitert. Ist der Ordner nicht erreichbar: beim nächsten Start."""
+    c = db.conn()
+    for r in c.execute("SELECT j.id jid, b.* FROM convert_job j LEFT JOIN book b ON b.id=j.book_id WHERE j.state='running'").fetchall():
+        try:
+            if r["rel_path"]:
+                folder = folder_of(dict(r))
+                if not folder.is_dir():
+                    continue
+                parts = list(folder.glob(".abw-teil-*.m4b"))
+                if parts and len(sources(folder)) < max(2, r["num_files"] or 0):
+                    c.execute("UPDATE convert_job SET state='failed', finished=?, message=? WHERE id=?",
+                              (_now(), "Durch Neustart beim Verschieben der Originale unterbrochen, bitte Ordner und Papierkorb prüfen", r["jid"]))
+                    continue
+                for part in parts:
+                    part.unlink()
+            c.execute("DELETE FROM convert_job WHERE id=?", (r["jid"],))
+        except Exception:  # noqa: BLE001 - der Start darf daran nicht scheitern
+            traceback.print_exc()
 
 
 def pending_sql() -> str:

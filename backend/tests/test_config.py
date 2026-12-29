@@ -41,6 +41,15 @@ def test_pruefung_der_eingaben(client):
     assert client.put("/api/config", json={"values": {"GIBTS_NICHT": "x"}}).status_code == 400
 
 
+def test_speicherordner_des_download_programms_unter_windows(client):
+    for value, stored in (("D:\\Downloads\\abw\\", "D:\\Downloads\\abw"), ("D:/Downloads/abw/", "D:/Downloads/abw"),
+                          ("\\\\nas\\downloads", "\\\\nas\\downloads"), ("/downloads/", "/downloads")):
+        assert client.put("/api/config", json={"values": {"QBIT_SAVE_ROOT": value}}).status_code == 200
+        assert config.QBIT_SAVE_ROOT == stored
+    for name, value in (("QBIT_SAVE_ROOT", "relativ"), ("QBIT_SAVE_ROOT", "D:abw"), ("TORRENT_COMPLETE_ROOT", "D:\\abw")):
+        assert client.put("/api/config", json={"values": {name: value}}).status_code == 400
+
+
 def test_sprachen_folgen_den_bibliotheken(client):
     assert config.LANGS == ["en"] and client.get("/api/auth/state").json()["langs"] == ["en"]
     client.put("/api/config", json={"values": {"ABS_LIBRARY_DE": "lib-de"}})

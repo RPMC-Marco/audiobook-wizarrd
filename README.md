@@ -530,7 +530,7 @@ There are two layers:
 | `ABW_DATA` | `/data` | Database, keys, caches. **Back this up.** |
 | `MUSIC_ROOT_HOST` | `/library-root` | Folder containing your library folders (`LIBRARY_EN_DIR`, `LIBRARY_DE_DIR`, `LIBRARY_FR_DIR`, `LIBRARY_NL_DIR`) and the trash |
 | `USENET_COMPLETE_HOST` | `/usenet-complete` | SABnzbd's finished folder for ABW's category |
-| `TORRENT_COMPLETE_HOST` | `/torrent-complete` | qBittorrent's save folder for ABW (`QBIT_SAVE_ROOT` is the same folder as qBittorrent sees it) |
+| `TORRENT_COMPLETE_HOST` | `/torrent-complete` | qBittorrent's save folder for ABW (`QBIT_SAVE_ROOT` is the same folder as qBittorrent sees it; a Windows path such as `D:\Downloads\abw` works if the client runs on Windows) |
 | `WHISPER_MODELS_HOST` | `/models/whisper` | Optional cache for the speech model |
 | `ABW_PLUGINS_HOST` | `/plugins` | Optional extensions |
 

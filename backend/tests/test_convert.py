@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from abw import config, convert
+from abw import config, convert, db
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg fehlt")
 
@@ -84,3 +84,39 @@ def test_cpu_usage_counts_iowait_as_idle(monkeypatch):
     monkeypatch.setattr(convert, "_cpu_times", lambda: next(reads))
     monkeypatch.setattr(convert.time, "sleep", lambda s: None)
     assert convert.cpu_usage() == 10.0
+
+
+def interrupted(tmp_path, monkeypatch, moved=0):
+    """Stand nach einem Neustart mitten in der Umwandlung: Auftrag «running», halbfertige Datei im Ordner."""
+    book, folder, _ = make_book(tmp_path, monkeypatch)
+    db.init()
+    c = db.conn()
+    c.execute("DELETE FROM convert_job")
+    bid = c.execute("INSERT INTO book(title, lang, rel_path, owned, num_files) VALUES('Test: Buch', 'en', ?, 1, 3)", (book["rel_path"],)).lastrowid
+    c.execute("INSERT INTO convert_job(book_id, state, started) VALUES(?, 'running', '2026-01-01')", (bid,))
+    (folder / ".abw-teil-Test Buch.m4b").write_bytes(b"halb")
+    for f in sorted(folder.glob("*.mp3"))[:moved]:
+        f.unlink()
+    return c, bid, folder
+
+
+def test_restart_removes_partial_file_and_book_is_pending_again(tmp_path, monkeypatch):
+    c, bid, folder = interrupted(tmp_path, monkeypatch)
+    convert.recover()
+    assert not list(folder.glob(".abw-teil-*")) and len(list(folder.glob("*.mp3"))) == 3
+    assert bid in [r["id"] for r in c.execute(convert.pending_sql())]
+
+
+def test_restart_while_moving_originals_keeps_partial_file(tmp_path, monkeypatch):
+    c, bid, folder = interrupted(tmp_path, monkeypatch, moved=1)
+    convert.recover()
+    assert (folder / ".abw-teil-Test Buch.m4b").exists()
+    assert c.execute("SELECT state FROM convert_job").fetchone()["state"] == "failed"
+    c.execute("DELETE FROM convert_job")
+
+
+def test_restart_with_unreachable_folder_waits_for_next_start(tmp_path, monkeypatch):
+    c, bid, folder = interrupted(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "LIBRARY_ROOT", {"en": tmp_path / "weg", "de": tmp_path / "weg"})
+    convert.recover()
+    assert c.execute("SELECT state FROM convert_job").fetchone()["state"] == "running"
