@@ -92,9 +92,15 @@ def test_legacy_library_survives_upstream_migrations(tmp_path, monkeypatch):
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"shelf", "listen_goal", "book_report", "preflight_log"} <= tables
         assert {"playlist", "playlist_item", "playlist_abs", "narrator_rating", "volume_pick"} <= tables
+        book_cols = {r["name"] for r in c.execute("PRAGMA table_info(book)")}
+        dl_cols = {r["name"] for r in c.execute("PRAGMA table_info(download)")}
+        assert "publisher" in book_cols  # 0.36.2+
+        assert "edition" in dl_cols  # 0.38.0 alternate narration on manual import
         assert c.execute("SELECT value FROM setting WHERE key='auto_search'").fetchone()["value"] == "0"
         assert db.stored("auto_libsplit") == "1"  # upstream default when the key is absent
         assert db.stored("auto_abs_lists") == "1"  # new in 0.34.1; live instance must keep this off
+        assert db.stored("auto_library_trash_purge") == "0"  # 0.36.2; live instance must stay off
+        assert db.stored("library_trash_keep_days") == "14"
     finally:
         try:
             db.conn().close()

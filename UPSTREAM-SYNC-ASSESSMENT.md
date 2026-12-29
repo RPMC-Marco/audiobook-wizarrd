@@ -1,5 +1,15 @@
 # AudioBook Wizarrd — Upstream synchronization assessment
 
+## ext-v0.3.7 candidate — 28 December 2026
+
+Prepared extended release `ext-v0.3.7` from branch `sync/upstream-v0.38.0`. Cherry-pick of peeled tags `v0.36.2` `16c7c5e`, `v0.37.0` `a44c237`, `v0.37.1` `1cccd95`, `v0.38.0` `df2c511` onto `origin/dev` `6994c85`. Upstream `main` matched `df2c511`. PR #61 remains open and is not included. Native #57 files (`bundle.py`, `scoring.py`, `test_shared_prefix_bundles.py`) match v0.38.0.
+
+Retained: caller-scoped MCP `library_stats`, `listening_overview` `scope=all`, linked API-key identity, remaining preview tools, RD Inventory, optional VPN location selection, `unar`/`lsar` beside `bsdtar`. Technical retry stays shelved. Custom image still required.
+
+The W03 candidate below is preserved as history.
+
+---
+
 ## W03 candidate — 20 December 2026
 
 Prepared extended release `ext-v0.3.0` from branch `sync/upstream-v0.22.1`. Production remains `ext-v0.2.0` until a later approved deploy. The `release` branch is unchanged.
