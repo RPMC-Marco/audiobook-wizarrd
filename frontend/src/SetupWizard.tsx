@@ -67,11 +67,30 @@ function DisplayStep() {
   )
 }
 
+const TRASH_DAYS = [30, 14, 7, 3, 1]
+
+/** Papierkorb: Wie lange Ersetztes und Entferntes liegen bleibt. Gilt für beide Papierkörbe, gespeichert wird beim Abschluss. */
+function TrashStep({ days, onChange }: { days: number; onChange: (days: number) => void }) {
+  return (
+    <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
+      <h2 className="font-display text-lg font-semibold">{t('Papierkorb')}</h2>
+      <p className="text-muted">{t('Entfernte und ersetzte Bücher und die Reste von Downloads kommen zuerst in einen Papierkorb. Wie soll er geleert werden?')}</p>
+      <label htmlFor="w-trash" className="block font-semibold">{t('Endgültig löschen')}</label>
+      <select id="w-trash" className={input} value={days} onChange={e => onChange(Number(e.target.value))}>
+        {TRASH_DAYS.map(v => <option key={v} value={v}>{v === 1 ? t('automatisch nach 1 Tag') : t('automatisch nach {{v0}} Tagen', { v0: v })}</option>)}
+        <option value={0}>{t('nie automatisch, ich leere selbst')}</option>
+      </select>
+      <p className="text-muted">{t('Du kannst das später in der Verwaltung ändern, getrennt für Bibliothek und Downloads.')}</p>
+    </div>
+  )
+}
+
 /** Setup-Wizard für eine neue Installation: Konto, Datum und Uhrzeit, Audiobookshelf (Pflicht), dann optionale Dienste. Die Automatik bleibt danach aus. */
 export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () => void }) {
   const cfg = useData<CfgView>('/config')
   const [setup, setSetup] = useState(state)
-  const steps = ['welcome', 'features', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.filter(g => !g.later).map(g => g.key), 'done']
+  const steps = ['welcome', 'features', ...(state.auth ? [] : ['account']), 'display', ...GROUPS.filter(g => !g.later).map(g => g.key), 'trash', 'done']
+  const [trashDays, setTrashDays] = useState(30)
   const [i, setI] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const step = steps[i]
@@ -80,7 +99,12 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
   const next = () => setI(n => Math.min(n + 1, steps.length - 1))
   const finish = async () => {
     setErr(null)
-    try { await api('/setup/done', { method: 'POST' }); onDone() } catch (e) { setErr((e as Error).message) }
+    try {
+      const trash = JSON.stringify(trashDays ? { keep_days: trashDays, auto_purge: true } : { auto_purge: false })
+      await api('/convert/trash/settings', { method: 'POST', body: trash })
+      await api('/cleanup/settings', { method: 'POST', body: trash })
+      await api('/setup/done', { method: 'POST' }); onDone()
+    } catch (e) { setErr((e as Error).message) }
   }
   // Erst der Zugang zu Audiobookshelf, dann mindestens eine Bibliothek; beides lässt sich einzeln speichern
   const blocked = (step === 'abs' && !setup.abs_conn) || (step === 'library' && !setup.abs_ok)
@@ -111,6 +135,7 @@ export function SetupWizard({ state, onDone }: { state: SetupState; onDone: () =
             <GroupForm key={group.key} group={group} cfg={cfg.data} saveLabel={t('Speichern')} onSaved={() => { cfg.reload(); refresh() }} />
           </>
         : <div className="skeleton h-64 rounded-2xl" />)}
+      {step === 'trash' && <TrashStep days={trashDays} onChange={setTrashDays} />}
       {step === 'done' && (
         <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-sm">
           <p className="font-semibold">{t('Fertig eingerichtet.')}</p>

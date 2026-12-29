@@ -1,4 +1,9 @@
 {
+ "Entfernte und ersetzte Bücher und die Reste von Downloads kommen zuerst in einen Papierkorb. Wie soll er geleert werden?": "Les livres supprimés ou remplacés et les restes de téléchargements passent d’abord par une corbeille. Comment faut-il la vider ?",
+ "automatisch nach 1 Tag": "automatiquement après 1 jour",
+ "automatisch nach {{v0}} Tagen": "automatiquement après {{v0}} jours",
+ "nie automatisch, ich leere selbst": "jamais automatiquement, je la vide moi-même",
+ "Du kannst das später in der Verwaltung ändern, getrennt für Bibliothek und Downloads.": "Vous pourrez le modifier plus tard dans l’administration, séparément pour la bibliothèque et les téléchargements.",
  "Serie entfernen": "Supprimer la série",
  "Serie verwalten: «Serie entfernen» geht jetzt auch mit vorhandenen Büchern, je Sprache wählbar. Die Ordner kommen in den Papierkorb der Bibliothek.": "Gérer la série : « Retirer la série » fonctionne désormais aussi avec des livres présents, au choix par langue. Les dossiers vont dans la corbeille de la bibliothèque.",
  "Ordner in den Papierkorb verschoben: {{v0}}": "Dossiers déplacés dans la corbeille : {{v0}}",

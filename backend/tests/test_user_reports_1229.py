@@ -65,3 +65,11 @@ def test_unreachable_folder_is_tried_again_after_a_day():
     assert not c.execute(convert.pending_sql()).fetchall()
     c.execute("UPDATE convert_job SET finished='2020-01-01T00:00:00+00:00'")
     assert [r["id"] for r in c.execute(convert.pending_sql())] == [bid]
+
+
+def test_title_ignores_promo_and_series_suffix_but_keeps_real_subtitles():
+    same = api._same_title
+    assert same("Kin: Oprah's Book Club") == same("Kin (Unabridged)") == same("Kin: A Novel")
+    assert same("Carl's Doomsday Scenario: Dungeon Crawler Carl, Book 2") == same("Carl's Doomsday Scenario")
+    assert same("Mistborn: The Final Empire") != same("Mistborn: The Well of Ascension")
+    assert same("Some Saga: Some Saga, Book 2") != same("Some Saga")

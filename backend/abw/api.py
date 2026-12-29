@@ -2746,9 +2746,22 @@ def author_detail(key: str, request: Request):
 
 # ---------- Entdecken, Merkliste, Kalender ----------
 
+_PROMO = re.compile(r"\bbook club\b|^\s*read with jenna|^\s*a (?:novel|memoir)\s*$", re.I)
+_SERIES_NO = re.compile(r"^\s*(.+?),\s*(?:book|band|volume|livre|tome)\s*\d+\s*$", re.I)
+
+
 def _same_title(title: str | None) -> str:
-    """Titel ohne Zusätze in Klammern («(Unabridged)», «(Dramatized Adaptation)»), Untertitel zählen mit."""
-    return db.norm(re.sub(r"[\[(][^\])]*[\])]", " ", title or ""))
+    """Titel ohne Zusätze in Klammern («(Unabridged)»), ohne Werbezusätze («: Oprah's Book Club», «: A Novel») und ohne
+    angehängte Reihenangabe («: Serie, Book 2»). Andere Untertitel zählen mit, sonst gelten verschiedene Bände als gleich."""
+    t = re.sub(r"[\[(][^\])]*[\])]", " ", title or "").strip()
+    while m := re.match(r"^(.+)(?::| - )\s*([^:]+)$", t):
+        head, tail = m.group(1).strip(), m.group(2)
+        series = _SERIES_NO.match(tail)
+        # «Serie: Serie, Book 2» bliebe sonst als blosser Serienname übrig und träfe jeden Band
+        if not (_PROMO.search(tail) or (series and db.norm(series.group(1)) != db.norm(head))):
+            break
+        t = head
+    return db.norm(t)
 
 
 def _annotate(items: list[dict], user_id: int | None = None) -> list[dict]:
