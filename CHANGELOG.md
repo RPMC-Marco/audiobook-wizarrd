@@ -2,7 +2,7 @@
 
 ## [0.3.8] - 2026-12-30
 
-Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.8` (digest recorded after publish). AudioBook Wizarrd **0.39.8** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.7` at `sha256:50cbae7fcfa7cb972c37368e128dd0c31fcb865d698b30ff7d214205e5b8f223` **plus** a matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
+Extended image `ghcr.io/rpmc-marco/audiobook-wizarrd:ext-v0.3.8` at `sha256:1797fa0ce28de00e24fcb24beb775a5a440f059a239d65f0e1ea32c09ed942b7`. AudioBook Wizarrd **0.39.8** with remaining extension **0.2.0** and optional VPN module. Rollback is `ext-v0.3.7` at `sha256:50cbae7fcfa7cb972c37368e128dd0c31fcb865d698b30ff7d214205e5b8f223` **plus** a matching pre-upgrade database. No `latest` tag. Speech-to-text is not included.
 
 - Upstream 0.38.0 → 0.39.8 (series removal via library trash, interrupted M4B conversion recovery, native #61 split order)
 - Native #57 and #61 used as-is; no replay

@@ -2,7 +2,7 @@
 
 Upstream **0.39.8**. Remaining extension **0.2.0**, mode **preview**. Extended release **ext-v0.3.8**. Previous live tag **ext-v0.3.7**.
 
-Tag `ext-v0.3.8` is the current candidate. Image digest is recorded after GHCR publish. Rollback image is `ext-v0.3.7` at `sha256:50cbae7fcfa7cb972c37368e128dd0c31fcb865d698b30ff7d214205e5b8f223`.
+Tag `ext-v0.3.8` is live. Image digest is `sha256:1797fa0ce28de00e24fcb24beb775a5a440f059a239d65f0e1ea32c09ed942b7`. Rollback image is `ext-v0.3.7` at `sha256:50cbae7fcfa7cb972c37368e128dd0c31fcb865d698b30ff7d214205e5b8f223`.
 
 ## Included
 
