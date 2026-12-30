@@ -1,5 +1,34 @@
 # AudioBook Wizarrd — Upstream synchronization assessment
 
+## ext-v0.3.8 candidate — 30 December 2026
+
+Prepared extended release `ext-v0.3.8` from branch `sync/upstream-v0.39.8`. Cherry-pick of peeled tags `v0.39.1` `121054f`, `v0.39.4` `981c62c`, `v0.39.6` `d8ccc69`, `v0.39.8` `b92f2ac` onto `origin/dev` `658b988`. Upstream `main` matched `b92f2ac`. Native #61 blobs match contribution `e1e155f` (`bundle.py` `0f7632eb`, `test_issue_58_split_order.py` `315b0c68`). Native #57 remains identical. Not replayed.
+
+### Fork footprint (existing upstream application files)
+
+Before (dev `658b988` vs v0.38.0): **15** files, **+363/−21** core application lines (plus additive modules/docs/tests). After (this branch vs v0.39.8): the same **15** files, still **+363/−21** of the same kind (VPN flags, MCP privacy, linked identity, `plugins.load()`, `mark_hit`, `unar` + COPY). No new core file was patched. Additive VPN pages and locale keys sit beside upstream, not instead of it.
+
+| Patch | Verdict | Why |
+|---|---|---|
+| MCP `library_stats` caller-scoped hours | **Retain** | Native admin path still returns aggregate hours. `register_tool` cannot replace an existing name. |
+| `listening_overview` requires `scope=all` | **Retain** | Native still has no required scope. Permission boundary. |
+| `auth.linked_account` + token `abs_*` columns | **Retain** | API keys otherwise lack linked identity. |
+| `plugins.load()` in MCP list/call | **Retain** | Native startup does not load plugins; first `tools/list` would miss plugin tools. |
+| `search.mark_hit` plugin hook | **Retain** | RD Inventory listing/adopt. Four lines on the native plugin object. |
+| Remaining `abw_ext` tools | **Retain** | Still no native `list_series` / `catalogue_status` / maintain and chapter previews. Host `/plugins` bind-mount would hide an image copy, so the package stays `COPY`'d to `/app`. |
+| Optional `abw_vpn` | **Retain** | Not an upstream feature. Isolated package + small `api.py`/`App.tsx` attach. |
+| `unar`/`lsar` in Dockerfile | **Retain** | RD Inventory member/symlink/encrypted-archive checks. Native `bsdtar` unpacks whole client downloads only. |
+| Technical-retry core patch | **Stay shelved** | Native conversion recovery is M4B restart cleanup, not acquisition retry. |
+| PR #61 / #57 | **Adopted native** | Identical blobs; no fork copy. |
+
+**Not retired:** none of the remaining core patches have native functional and security parity in 0.39.8. Shrinking them would weaken privacy, identity, archive checks, or inventory.
+
+**Future upstream contributions (not filed):** caller-scoped MCP hours; required `scope=all` on aggregate listening; `plugins.load()` before `tools/list`; optional `unar` in the official image. No new issues or PRs in this cycle.
+
+The ext-v0.3.7 candidate below is preserved as history.
+
+---
+
 ## ext-v0.3.7 candidate — 28 December 2026
 
 Prepared extended release `ext-v0.3.7` from branch `sync/upstream-v0.38.0`. Cherry-pick of peeled tags `v0.36.2` `16c7c5e`, `v0.37.0` `a44c237`, `v0.37.1` `1cccd95`, `v0.38.0` `df2c511` onto `origin/dev` `6994c85` because upstream still rewrites history. Cherry-pick is not used to skip tagged improvements. Upstream `main` matched `df2c511`. The 79-file tagged delta is on this branch.
